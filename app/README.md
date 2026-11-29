@@ -9,7 +9,8 @@ Electron 主进程 + React 渲染层的本地优先桌面应用。界面只负�
 | 渲染层 | `src/` | React 19 + zustand：三栏布局、阅读器、笔记、课程、资料库、设置 |
 | 预加载 | `electron/preload.cjs` | contextBridge 暴露的窗口 API；渲染层不开 nodeIntegration |
 | 主进程 | `electron/main.cjs` | 窗口、IPC、`app://` 协议、CSP、单实例、关闭前落盘 |
-| 存储 | `electron/store.cjs` | `state.json`、逐页文本、safeStorage 加密密钥 |
+| 存储 | `electron/store.cjs` | `state.json`、逐页文本、转换 PDF 缓存、safeStorage 加密密钥 |
+| 办公转换 | `electron/office.cjs` | Microsoft Office COM / LibreOffice 探测、PDF 转换缓存、Markdown 本地相对图片安全读取 |
 | 请求层 | `electron/ai.cjs`、`ai.mjs` | AI SDK 流式请求、模型列表、协议适配与请求头修正 |
 | 凭证 | `electron/oauth.cjs`、`subscriptions.cjs` | PKCE 回环 OAuth、CLI 凭证导入与续期、Copilot 设备码 |
 
@@ -38,6 +39,7 @@ Electron 主进程 + React 渲染层的本地优先桌面应用。界面只负�
 - 放大到页面宽于视口后可以抓住纸面平移：工具栏切到「拖拽」后任意位置拖动、按住空格拖动、按中键拖动，或直接拖页边、页间空白；停在文字上左键拖动仍然是选中，方便边放大边标注。
 - 标注保存为页面归一化坐标 `[x, y, w, h]`，与缩放无关；窗口尺寸变化后按当前视口重新投影。
 - 每份文件的逐页文本存在 `texts/<fileId>.json`，同时作为问答上下文和引文核对依据。
+- 多格式预览：Markdown 渲染支持 KaTeX 数学公式、highlight.js 代码高亮、目录大纲、源码切换、CSS Highlight 逐处查找、选区提问与本地相对图片；DOCX/PPTX 在主进程按顺序探测转换引擎（优先本机 Microsoft Office COM，其次应用内置 `resources/libreoffice` / `vendor/libreoffice`、本地运行时 `userData/runtime/libreoffice` 与本机 LibreOffice），自动转换为 PDF 并缓存于 `previews/`，完整复用 `PdfViewer` 的阅读、批注与视觉识图能力。
 - 引文定位先做归一化（空白、标点、全半角），再按选区提示页 → 当前页 → 全文的顺序查找；定位失败会提示，不把引用挂到别的内容上。
 - 笔记来源锚点形如 `csref:r1`，由链接服务解析成「文件 + 页码 + 摘录」，点击时打开对应资料并定位。
 

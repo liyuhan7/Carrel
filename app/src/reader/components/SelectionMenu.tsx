@@ -10,6 +10,8 @@ interface SelectionMenuProps {
   y: number
   text: string
   initialNote?: boolean
+  /** False for pure-JS previews that do not yet persist highlight/note annotations. */
+  allowAnnotate?: boolean
   onClose: () => void
   onHighlight: (kind: Extract<AnnotationKind, 'highlight' | 'underline' | 'strikethrough'>) => void
   onNote: (body: string) => void
@@ -26,6 +28,7 @@ export function SelectionMenu ({
   y,
   text,
   initialNote,
+  allowAnnotate = true,
   onClose,
   onHighlight,
   onNote,
@@ -95,18 +98,22 @@ export function SelectionMenu ({
 
   return (
     <div className="selection-pop" role="menu" style={{ left, top }}>
-      <button type="button" onClick={() => onHighlight('highlight')}>
-        高亮
-      </button>
-      <button type="button" onClick={() => onHighlight('underline')}>
-        下划线
-      </button>
-      <button type="button" onClick={() => onHighlight('strikethrough')}>
-        删除线
-      </button>
-      <button type="button" onClick={() => setNoteMode(true)}>
-        批注
-      </button>
+      {allowAnnotate ? (
+        <>
+          <button type="button" onClick={() => onHighlight('highlight')}>
+            高亮
+          </button>
+          <button type="button" onClick={() => onHighlight('underline')}>
+            下划线
+          </button>
+          <button type="button" onClick={() => onHighlight('strikethrough')}>
+            删除线
+          </button>
+          <button type="button" onClick={() => setNoteMode(true)}>
+            批注
+          </button>
+        </>
+      ) : null}
       <button type="button" onClick={onCopy}>
         复制
       </button>

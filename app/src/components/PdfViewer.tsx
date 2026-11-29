@@ -65,6 +65,8 @@ export interface PdfRegionPayload extends PdfPointPayload {
 
 interface Props {
   file: FileRec
+  /** Optional path override for converted Office PDF previews. */
+  pdfPath?: string
   page: number
   zoom: number
   focusQuote: { page: number; quote: string; nonce: number } | null
@@ -150,6 +152,7 @@ function pixelRatioFor (width: number, height: number): number {
 
 export function PdfViewer ({
   file,
+  pdfPath,
   page,
   zoom,
   focusQuote,
@@ -308,6 +311,8 @@ export function PdfViewer ({
     measure()
   }, [measure])
 
+  const targetPdfPath = pdfPath || file.path
+
   // Load the document, then every page box so the stack has a stable height.
   useEffect(() => {
     let cancelled = false
@@ -325,7 +330,7 @@ export function PdfViewer ({
       try {
         let loaded = cachedPdf(file.id)
         if (!loaded) {
-          const bytes = await window.cs.readBytes(file.path)
+          const bytes = await window.cs.readBytes(targetPdfPath)
           loaded = await loadPdf(file.id, bytes)
         }
         const proxy = loaded
@@ -357,7 +362,7 @@ export function PdfViewer ({
     return () => {
       cancelled = true
     }
-  }, [file.id, file.path])
+  }, [file.id, targetPdfPath])
 
   useEffect(() => {
     const host = hostRef.current

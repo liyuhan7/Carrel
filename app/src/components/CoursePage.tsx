@@ -233,7 +233,7 @@ export function CoursePage () {
                       </button>
                     </td>
                     <td className="muted">{file.ext.toUpperCase()}</td>
-                    <td className="num muted">{file.kind === 'pdf' ? file.pageCount || 1 : '—'}</td>
+                    <td className="num muted">{file.pageCount > 0 ? file.pageCount : '—'}</td>
                     <td>
                       <CourseSelect
                         value={file.courseId}

@@ -5,6 +5,8 @@ import { PdfViewer, type PdfPointPayload, type PdfRegionPayload, type PdfSelectP
 import { DocViewer } from './DocViewer'
 import { TypeBadge } from './TypeBadge'
 import { formatBytes } from '../lib/format'
+import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
+import type { DomSelectPayload } from '../lib/domPreview'
 import type { AnnotationStyle, ResolvedAnnotation, SelectionDraft } from '../shared/contracts/reader'
 // >>> integration:course-reading-annotation
 // The reader shell now uses the annotation module for tools, overlay, sidebar,
@@ -32,11 +34,13 @@ import {
 type AnnotationDraft = SelectionDraft
 
 interface SelectionPopup {
-  draft: AnnotationDraft
+  draft: AnnotationDraft | null
   text: string
+  page: number
   x: number
   y: number
   note: boolean
+  allowAnnotate: boolean
 }
 
 function styleFor (kind: string, color: string): AnnotationStyle {
@@ -66,6 +70,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const importDialog = useStore((s) => s.importDialog)
   const setReaderPanel = useStore((s) => s.setReaderPanel)
   const setZoom = useStore((s) => s.setZoom)
+  const convertingFiles = useStore((s) => s.convertingFiles)
+  const convertFileToPdf = useStore((s) => s.convertFileToPdf)
   const removeAnnotation = useStore((s) => s.removeAnnotation)
   const updateAnnotation = useStore((s) => s.updateAnnotation)
   const createAnnotation = useStore((s) => s.createAnnotation)
@@ -86,6 +92,9 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [matchAt, setMatchAt] = useState(0)
+  const [domMatchCount, setDomMatchCount] = useState(0)
+  const [mdShowToc, setMdShowToc] = useState(false)
+  const [mdShowSource, setMdShowSource] = useState(false)
   const [draft, setDraft] = useState('1')
   // >>> integration:course-reading-annotation
   const [resourceId, setResourceId] = useState<string | null>(null)
@@ -107,23 +116,32 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   const file = files.find((item) => item.id === workspace.activeTab)
+  const pdfMode = isPdfMode(file)
+  const pagedMode = isPagedFile(file)
+  const converting = Boolean(file && convertingFiles[file.id])
   const page = file ? workspace.pages[file.id] ?? 1 : 1
   const pageCount = file?.pageCount || 1
   const zoom = workspace.zoom
 
+  useEffect(() => {
+    setDomMatchCount(0)
+    setMatchAt(0)
+  }, [file?.id, file?.pdfPreview?.pdfHash])
+
   // >>> integration:course-reading-annotation
   const adapter = useMemo<PdfAdapter | null>(() => {
-    if (!file || file.kind !== 'pdf' || !resourceId) return null
+    if (!file || !pdfMode || !resourceId) return null
+    const revision = effectivePdfRevision(file)
     return createPdfAdapter({
       resourceId,
       fileId: file.id,
-      revision: () => file.hash,
+      revision: () => revision,
       pageText: (target) => textCache.get(file.id)?.[target - 1],
       pageCount: () => file.pageCount || 1,
       goToPage: (target) => setPage(file.id, target),
       flashQuote: (target, quote) => focusOn(file.id, target, quote)
     })
-  }, [file?.id, file?.hash, file?.pageCount, resourceId, setPage, focusOn])
+  }, [file?.id, file?.hash, file?.pdfPreview?.pdfHash, file?.pageCount, pdfMode, resourceId, setPage, focusOn])
 
   useEffect(() => {
     adapterRef.current = adapter
@@ -214,7 +232,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     return resolveAnnotations(
       annotations.filter((annotation) => annotation.resourceId === resourceId),
       {
-        revision: file.hash,
+        revision: pdfMode ? effectivePdfRevision(file) : file.hash,
         pageCount: file.pageCount || 1,
         pageText: (target) => textCache.get(file.id)?.[target - 1],
         rotationFor: (target) => (target === page ? rotation : undefined),
@@ -222,7 +240,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
         resourceAvailable: !file.missing && resource?.availability !== 'missing' && resource?.availability !== 'deleted'
       }
     )
-  }, [annotations, anchors, resources, resourceId, file?.hash, file?.missing, file?.pageCount, page, rotation])
+  }, [annotations, anchors, resources, resourceId, file?.hash, file?.pdfPreview?.pdfHash, file?.missing, file?.pageCount, pdfMode, page, rotation])
 
   const displayResolved = useMemo(
     () => resolved.map((item) => {
@@ -267,16 +285,20 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const canUndo = resourceId ? useStore.getState().annotationService.canUndo(resourceId) : false
   const undoLabel = resourceId ? useStore.getState().annotationService.undoLabel(resourceId) : null
 
+  const usesDomFind = Boolean(file && file.kind === 'md')
+
   const matches = useMemo(() => {
-    if (!file || !query.trim()) return []
+    if (!file || !query.trim() || usesDomFind) return []
     const pages = textCache.get(file.id) || []
-    const keyword = query.trim()
+    const keyword = query.trim().toLowerCase()
     const hits: number[] = []
     pages.forEach((text, index) => {
-      if (text.includes(keyword)) hits.push(index + 1)
+      if (text.toLowerCase().includes(keyword)) hits.push(index + 1)
     })
     return hits
-  }, [file?.id, file?.hash, query])
+  }, [file?.id, file?.hash, query, usesDomFind])
+
+  const matchTotal = usesDomFind ? domMatchCount : matches.length
 
   const commitPage = () => {
     if (!file) return
@@ -286,10 +308,10 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   }
 
   const goMatch = (direction: number) => {
-    if (!file || matches.length === 0) return
-    const next = (matchAt + direction + matches.length) % matches.length
+    if (!file || matchTotal === 0) return
+    const next = (matchAt + direction + matchTotal) % matchTotal
     setMatchAt(next)
-    setPage(file.id, matches[next])
+    if (!usesDomFind && matches[next]) setPage(file.id, matches[next])
   }
 
   const handleViewState = useCallback((state: PdfViewState) => {
@@ -352,8 +374,20 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
       void commitCreate(draftInput, tool)
       return
     }
-    setPopup({ draft: draftInput, text: payload.text, x: payload.x, y: payload.y, note: tool === 'note' })
+    setPopup({ draft: draftInput, text: payload.text, page, x: payload.x, y: payload.y, note: tool === 'note', allowAnnotate: true })
   }
+
+  const handleDomSelect = useCallback((payload: DomSelectPayload) => {
+    setPopup({
+      draft: null,
+      text: payload.text,
+      page: payload.page,
+      x: payload.x,
+      y: payload.y,
+      note: false,
+      allowAnnotate: false
+    })
+  }, [])
 
   const handleAnnotationClick = (payload: PdfPointPayload) => {
     if (!file || !resourceId) return
@@ -375,7 +409,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
         0.024
       ]
       const draftInput = adapterRef.current?.captureRegion(payload.page, rect)
-      if (draftInput) setPopup({ draft: draftInput, text: '页面位置批注', x: payload.x, y: payload.y, note: true })
+      if (draftInput) setPopup({ draft: draftInput, text: '页面位置批注', page: payload.page, x: payload.x, y: payload.y, note: true, allowAnnotate: true })
     }
   }
 
@@ -575,31 +609,35 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
       ) : (
         <>
           <div className="reader-tools">
-            <div className="tool-group">
-              <button type="button" className="tool" title="上一页" disabled={page <= 1} onClick={() => setPage(file.id, page - 1)}>
-                ‹
-              </button>
-              <label className="page-input">
-                <input
-                  value={draft}
-                  aria-label="页码"
-                  onChange={(event) => setDraft(event.target.value)}
-                  onBlur={commitPage}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      commitPage()
-                      event.currentTarget.blur()
-                    }
-                  }}
-                />
-                <span>/ {pageCount}</span>
-              </label>
-              <button type="button" className="tool" title="下一页" disabled={page >= pageCount} onClick={() => setPage(file.id, page + 1)}>
-                ›
-              </button>
-            </div>
+            {pagedMode ? (
+              <>
+                <div className="tool-group">
+                  <button type="button" className="tool" title="上一页" disabled={page <= 1} onClick={() => setPage(file.id, page - 1)}>
+                    ‹
+                  </button>
+                  <label className="page-input">
+                    <input
+                      value={draft}
+                      aria-label="页码"
+                      onChange={(event) => setDraft(event.target.value)}
+                      onBlur={commitPage}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          commitPage()
+                          event.currentTarget.blur()
+                        }
+                      }}
+                    />
+                    <span>/ {pageCount}</span>
+                  </label>
+                  <button type="button" className="tool" title="下一页" disabled={page >= pageCount} onClick={() => setPage(file.id, page + 1)}>
+                    ›
+                  </button>
+                </div>
 
-            <span className="tool-sep" />
+                <span className="tool-sep" />
+              </>
+            ) : null}
 
             <div className="tool-group">
               <button type="button" className="tool" title="缩小" onClick={() => setZoom(zoom - 0.15)}>
@@ -613,43 +651,74 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               </button>
             </div>
 
-            <span className="tool-sep" />
+            {pdfMode ? (
+              <>
+                <span className="tool-sep" />
+                <div className="seg seg-small" role="group" aria-label="阅读区视图">
+                  <button type="button" aria-pressed={workspace.readerPanel === 'doc'} onClick={() => setReaderPanel('doc')}>
+                    阅读
+                  </button>
+                  <button type="button" aria-pressed={workspace.readerPanel === 'ann'} onClick={() => setReaderPanel('ann')}>
+                    标注 {pageAnnotations.length > 0 ? pageAnnotations.length : ''}
+                  </button>
+                </div>
+              </>
+            ) : null}
 
-            <div className="seg seg-small" role="group" aria-label="阅读区视图">
-              <button type="button" aria-pressed={workspace.readerPanel === 'doc'} onClick={() => setReaderPanel('doc')}>
-                阅读
-              </button>
-              <button type="button" aria-pressed={workspace.readerPanel === 'ann'} onClick={() => setReaderPanel('ann')}>
-                标注 {pageAnnotations.length > 0 ? pageAnnotations.length : ''}
-              </button>
-            </div>
+            {file.kind === 'md' ? (
+              <>
+                <span className="tool-sep" />
+                <button
+                  type="button"
+                  className={`tool${mdShowToc ? ' is-active' : ''}`}
+                  title="文档目录"
+                  aria-pressed={mdShowToc}
+                  disabled={mdShowSource}
+                  onClick={() => setMdShowToc((v) => !v)}
+                >
+                  目录
+                </button>
+                <div className="seg seg-small" role="group" aria-label="Markdown 视图">
+                  <button type="button" aria-pressed={!mdShowSource} onClick={() => setMdShowSource(false)}>
+                    预览
+                  </button>
+                  <button type="button" aria-pressed={mdShowSource} onClick={() => setMdShowSource(true)}>
+                    源码
+                  </button>
+                </div>
+              </>
+            ) : null}
 
             <span className="tool-spacer" />
 
-            <button type="button" className={`icon-btn${searchOpen ? ' is-active' : ''}`} title="在资料中查找" onClick={() => setSearchOpen(!searchOpen)}>
-              ⌕
-            </button>
+            {pdfMode || file.kind === 'md' ? (
+              <button type="button" className={`icon-btn${searchOpen ? ' is-active' : ''}`} title="在资料中查找" onClick={() => setSearchOpen(!searchOpen)}>
+                ⌕
+              </button>
+            ) : null}
           </div>
 
           {/* >>> integration:course-reading-annotation */}
-          <ReaderToolbar
-            tool={tool}
-            onTool={setTool}
-            color={color}
-            onColor={setColor}
-            showAnnotations={showAnnotations}
-            onToggleAnnotations={(visible) => {
-              setShowAnnotations(visible)
-              if (resourceId) setReadingState(resourceId, { showAnnotations: visible })
-            }}
-            pan={panMode}
-            onPan={setPanMode}
-            canUndo={canUndo}
-            undoLabel={undoLabel}
-            onUndo={() => void undo()}
-            filters={filters}
-            onFilters={setFilters}
-          />
+          {pdfMode ? (
+            <ReaderToolbar
+              tool={tool}
+              onTool={setTool}
+              color={color}
+              onColor={setColor}
+              showAnnotations={showAnnotations}
+              onToggleAnnotations={(visible) => {
+                setShowAnnotations(visible)
+                if (resourceId) setReadingState(resourceId, { showAnnotations: visible })
+              }}
+              pan={panMode}
+              onPan={setPanMode}
+              canUndo={canUndo}
+              undoLabel={undoLabel}
+              onUndo={() => void undo()}
+              filters={filters}
+              onFilters={setFilters}
+            />
+          ) : null}
           {/* <<< integration:course-reading-annotation */}
 
           {searchOpen ? (
@@ -664,17 +733,17 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                   setMatchAt(0)
                 }}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') goMatch(1)
+                  if (event.key === 'Enter') goMatch(event.shiftKey ? -1 : 1)
                   if (event.key === 'Escape') setSearchOpen(false)
                 }}
               />
               <span className="muted">
-                {query ? (matches.length ? `${matchAt + 1} / ${matches.length}` : '没有匹配') : ''}
+                {query ? (matchTotal ? `${(matchAt % matchTotal) + 1} / ${matchTotal}` : '没有匹配') : ''}
               </span>
-              <button type="button" className="icon-btn" title="上一处" disabled={!matches.length} onClick={() => goMatch(-1)}>
+              <button type="button" className="icon-btn" title="上一处" disabled={!matchTotal} onClick={() => goMatch(-1)}>
                 ↑
               </button>
-              <button type="button" className="icon-btn" title="下一处" disabled={!matches.length} onClick={() => goMatch(1)}>
+              <button type="button" className="icon-btn" title="下一处" disabled={!matchTotal} onClick={() => goMatch(1)}>
                 ↓
               </button>
               <button
@@ -693,7 +762,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
 
           <div className="reader-body">
             {/* >>> integration:course-reading-annotation */}
-            {workspace.readerPanel === 'ann' ? (
+            {pdfMode && workspace.readerPanel === 'ann' ? (
               <AnnotationSidebar
                 resourceId={resourceId ?? ''}
                 resolved={filteredResolved}
@@ -709,9 +778,10 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                   void navigation.navigateToLink(linkId).catch((error: Error) => notify(error.message || '无法打开关联来源', 'error'))
                 }}
               />
-            ) : file.kind === 'pdf' ? (
+            ) : pdfMode ? (
               <PdfViewer
                 file={file}
+                pdfPath={effectivePdfPath(file)}
                 page={page}
                 zoom={zoom}
                 tool={tool}
@@ -728,7 +798,18 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                 onVisiblePage={(target) => setPage(file.id, target)}
               />
             ) : (
-              <DocViewer file={file} zoom={zoom} />
+              <DocViewer
+                file={file}
+                zoom={zoom}
+                searchTerm={searchOpen ? query.trim() : ''}
+                matchIndex={matchAt}
+                mdShowToc={mdShowToc}
+                mdShowSource={mdShowSource}
+                converting={converting}
+                onMatchCount={setDomMatchCount}
+                onSelect={handleDomSelect}
+                onRetryConvert={() => void convertFileToPdf(file.id)}
+              />
             )}
           </div>
 
@@ -745,27 +826,32 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               y={popup.y}
               text={popup.text}
               initialNote={popup.note}
+              allowAnnotate={popup.allowAnnotate}
               onClose={() => setPopup(null)}
-              capture={{ fileId: file.id, fileName: file.name, page }}
-              onHighlight={(kind) => void commitCreate(popup.draft, kind)}
-              onNote={(body) => void commitCreate(popup.draft, 'note', body)}
+              capture={{ fileId: file.id, fileName: file.name, page: popup.page }}
+              onHighlight={(kind) => {
+                if (popup.draft) void commitCreate(popup.draft, kind)
+              }}
+              onNote={(body) => {
+                if (popup.draft) void commitCreate(popup.draft, 'note', body)
+              }}
               onCopy={() => {
                 void navigator.clipboard.writeText(popup.text)
                 notify('已复制选中内容')
                 setPopup(null)
               }}
               onAsk={() => {
-                setSelection({ fileId: file.id, page, text: popup.text, draft: popup.draft })
+                setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
                 focusComposer()
               }}
               onExplain={() => {
-                setSelection({ fileId: file.id, page, text: popup.text, draft: popup.draft })
+                setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
                 void sendQuestion('请解释这段内容的含义。')
               }}
               onAddToNote={() => {
-                setSelection({ fileId: file.id, page, text: popup.text })
+                setSelection({ fileId: file.id, page: popup.page, text: popup.text })
                 insertSelectionToNote()
                 setPopup(null)
               }}

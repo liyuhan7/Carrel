@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type {
   ActiveModel, AIMessage, ChatMessage, Course, CredentialSource, DeviceCode, FileKind, FileRec,
-  Note, NoteRef, PersistedState, ProviderAuthState, ProviderConnection, Rect, RewriteState, Session,
+  Note, NoteRef, OfficeConverterStatus, PersistedState, ProviderAuthState, ProviderConnection, Rect, RewriteState, Session,
   SourceDetection, WorkspaceState
 } from './types'
 // >>> integration:course-reading-annotation
@@ -24,6 +24,7 @@ import {
   reconcileEnabled, routeOf, supportsImage
 } from './lib/providers'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
+import { isOfficeDocument, isPdfMode } from './lib/office'
 import { parseAnswer } from './lib/verify'
 import { uid } from './lib/format'
 import type {
@@ -59,6 +60,8 @@ interface Toast { id: string; text: string; tone: 'info' | 'error' }
 interface Store extends PersistedState {
   hydrated: boolean
   view: View
+  officeConverters: OfficeConverterStatus | null
+  convertingFiles: Record<string, boolean>
   /** Course shown by the course detail view; null is 未归类. */
   courseId: string | null
   saveStatus: 'saved' | 'saving' | 'error'
@@ -119,6 +122,8 @@ interface Store extends PersistedState {
   setPage: (fileId: string, page: number) => void
   setZoom: (zoom: number) => void
   setReaderPanel: (panel: 'doc' | 'ann') => void
+  detectOfficeConverters: () => Promise<OfficeConverterStatus>
+  convertFileToPdf: (fileId: string) => Promise<boolean>
   setContextScope: (scope: WorkspaceState['contextScope']) => void
   toggleFavorite: (id: string) => void
   removeFile: (id: string) => void
@@ -213,6 +218,8 @@ const SYSTEM_PROMPT = `你是 Carrel 的学习助手，服务对象是正在阅�
 
 function kindOf (ext: string): FileKind {
   if (ext === 'pdf') return 'pdf'
+  if (ext === 'docx') return 'docx'
+  if (ext === 'pptx') return 'pptx'
   if (ext === 'md' || ext === 'markdown' || ext === 'txt') return 'md'
   if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) return 'image'
   return 'other'
@@ -476,6 +483,8 @@ export const useStore = create<Store>((set, get) => {
     // <<< integration:course-reading-annotation
     hydrated: false,
     view: 'home',
+    officeConverters: null,
+    convertingFiles: {},
     courseId: null,
     saveStatus: 'saved',
     selection: null,
@@ -513,8 +522,12 @@ export const useStore = create<Store>((set, get) => {
           activeSessionId: null
         }
         const saved = state as unknown as { courses?: Course[]; sessions?: Session[] }
+        const normalizedFiles = (state.files ?? []).map((f) => {
+          const nextKind = f.kind === 'other' ? kindOf(f.ext) : f.kind
+          return nextKind !== f.kind ? { ...f, kind: nextKind } : f
+        })
         const migrated = migrateCourseState({
-          files: state.files ?? [],
+          files: normalizedFiles,
           notes: state.notes ?? [],
           messages: state.messages ?? [],
           workspace: { ...defaults, ...state.workspace },
@@ -823,12 +836,35 @@ export const useStore = create<Store>((set, get) => {
             const pages = await extractPageTexts(doc)
             textCache.set(rec.id, pages)
             await window.cs.saveText(rec.id, pages)
+          } else if (kind === 'docx' || kind === 'pptx') {
+            get().notify(`正在转换为 PDF：${info.name}`)
+            const result = await window.cs.convertToPdf(filePath, rec.hash)
+            if (result.ok && result.pdfPath && result.pdfHash && result.engine) {
+              const pdfBytes = await window.cs.readBytes(result.pdfPath)
+              const doc = await loadPdf(rec.id, pdfBytes)
+              rec.pageCount = doc.numPages
+              rec.pdfPreview = {
+                path: result.pdfPath,
+                sourceHash: rec.hash,
+                pdfHash: result.pdfHash,
+                engine: result.engine,
+                pageCount: doc.numPages,
+                generatedAt: Date.now()
+              }
+              const pages = await extractPageTexts(doc)
+              textCache.set(rec.id, pages)
+              await window.cs.saveText(rec.id, pages)
+            } else {
+              rec.previewError = result.message || '无法转换为 PDF 预览'
+              get().notify(`${info.name}：${rec.previewError}`, 'error')
+            }
           } else if (kind === 'md') {
             const text = await window.cs.readText(filePath)
+            rec.pageCount = 1
             textCache.set(rec.id, [text])
             await window.cs.saveText(rec.id, [text])
           } else if (kind === 'other') {
-            get().notify(`${info.name}：首版暂不支持该格式的版面渲染`, 'error')
+            get().notify(`${info.name}：暂不支持该格式的版面渲染`, 'error')
           }
           set((s) => ({ files: [rec, ...s.files] }))
           opened.push(rec.id)
@@ -878,7 +914,35 @@ export const useStore = create<Store>((set, get) => {
       // <<< integration:course-reading-annotation
       if (!textCache.has(id)) {
         const pages = await window.cs.getText(id)
-        if (pages) textCache.set(id, pages)
+        if (pages) {
+          textCache.set(id, pages)
+        } else if (file.kind === 'md') {
+          try {
+            const text = await window.cs.readText(file.path)
+            textCache.set(id, [text])
+            await window.cs.saveText(id, [text])
+          } catch {
+            // Viewer handles read errors cleanly.
+          }
+        }
+      }
+
+      // Check whether an Office file needs PDF conversion (missing cache, stale hash, or changed file).
+      let needsPdfConvert = false
+      if (isOfficeDocument(file)) {
+        const cache = file.pdfPreview
+        if (!cache || cache.sourceHash !== file.hash) {
+          needsPdfConvert = true
+        } else {
+          const missingMap = await window.cs.missing([cache.path])
+          if (missingMap[cache.path]) {
+            dropPdf(id)
+            set((s) => ({
+              files: s.files.map((f) => (f.id === id ? { ...f, pdfPreview: undefined } : f))
+            }))
+            needsPdfConvert = true
+          }
+        }
       }
       // >>> integration:course-reading-annotation
       await get().ensureFileResource(id)
@@ -906,6 +970,9 @@ export const useStore = create<Store>((set, get) => {
         }
       })
       persist()
+      if (needsPdfConvert) {
+        void get().convertFileToPdf(id)
+      }
     },
 
     openFromLibrary: async (id) => {
@@ -919,7 +986,11 @@ export const useStore = create<Store>((set, get) => {
           // instead of silently drawing at stale coordinates.
           dropPdf(id)
           textCache.delete(id)
-          set((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, changed: true, hash: info.hash } : f)) }))
+          set((s) => ({
+            files: s.files.map((f) =>
+              f.id === id ? { ...f, changed: true, hash: info.hash, pdfPreview: undefined, previewError: undefined } : f
+            )
+          }))
           // <<< integration:course-reading-annotation
           get().notify('文件已在外部修改，已有标注可能错位', 'error')
         }
@@ -991,6 +1062,86 @@ export const useStore = create<Store>((set, get) => {
     },
 
     setReaderPanel: (panel) => set((s) => ({ workspace: { ...s.workspace, readerPanel: panel } })),
+
+    detectOfficeConverters: async () => {
+      const existing = get().officeConverters
+      if (existing) return existing
+      try {
+        const status = await window.cs.officeConverters()
+        set({ officeConverters: status })
+        return status
+      } catch {
+        const fallback: OfficeConverterStatus = { available: false, engines: [] }
+        set({ officeConverters: fallback })
+        return fallback
+      }
+    },
+
+    convertFileToPdf: async (fileId) => {
+      const file = get().files.find((f) => f.id === fileId)
+      if (!file || !isOfficeDocument(file)) return false
+      if (file.missing) {
+        get().notify('原始文件已不在原位置，无法转换', 'error')
+        return false
+      }
+      if (get().convertingFiles[fileId]) return false
+      set((s) => ({
+        convertingFiles: { ...s.convertingFiles, [fileId]: true },
+        files: s.files.map((f) => (f.id === fileId ? { ...f, previewError: undefined } : f))
+      }))
+      try {
+        const result = await window.cs.convertToPdf(file.path, file.hash)
+        if (!result.ok || !result.pdfPath || !result.pdfHash || !result.engine) {
+          const message = result.message || '无法转换为 PDF 预览'
+          set((s) => ({
+            files: s.files.map((f) => (f.id === fileId ? { ...f, previewError: message } : f))
+          }))
+          get().notify(message, 'error')
+          return false
+        }
+        const pdfBytes = await window.cs.readBytes(result.pdfPath)
+        dropPdf(fileId)
+        const doc = await loadPdf(fileId, pdfBytes)
+        const pages = await extractPageTexts(doc)
+        textCache.set(fileId, pages)
+        await window.cs.saveText(fileId, pages)
+        const pdfPreview = {
+          path: result.pdfPath,
+          sourceHash: file.hash,
+          pdfHash: result.pdfHash,
+          engine: result.engine,
+          pageCount: doc.numPages,
+          generatedAt: Date.now()
+        }
+        set((s) => {
+          const curPage = s.workspace.pages[fileId] ?? 1
+          return {
+            files: s.files.map((f) =>
+              f.id === fileId ? { ...f, pageCount: doc.numPages, pdfPreview, previewError: undefined } : f
+            ),
+            workspace: {
+              ...s.workspace,
+              pages: { ...s.workspace.pages, [fileId]: Math.min(curPage, Math.max(1, doc.numPages)) }
+            }
+          }
+        })
+        persist()
+        return true
+      } catch (err) {
+        const message = (err as Error).message || 'PDF 转换失败'
+        set((s) => ({
+          files: s.files.map((f) => (f.id === fileId ? { ...f, previewError: message } : f))
+        }))
+        get().notify(`PDF 转换失败：${message}`, 'error')
+        return false
+      } finally {
+        set((s) => {
+          const next = { ...s.convertingFiles }
+          delete next[fileId]
+          return { convertingFiles: next }
+        })
+      }
+    },
     setContextScope: (scope) => {
       set((s) => ({ workspace: { ...s.workspace, contextScope: scope } }))
       persist()
@@ -1705,7 +1856,7 @@ export const useStore = create<Store>((set, get) => {
           }
       const scope = state.workspace.contextScope
       const { contextText, label } = buildContext({ file, page, pages, scope, selection })
-      const wantsImage = supportsImage(model) && state.workspace.attachPageImage && file.kind === 'pdf'
+      const wantsImage = supportsImage(model) && state.workspace.attachPageImage && isPdfMode(file)
       let image: PageImage | null = null
       if (wantsImage) {
         try {

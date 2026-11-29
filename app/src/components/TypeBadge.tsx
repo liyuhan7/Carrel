@@ -2,6 +2,8 @@ import type { FileKind } from '../types'
 
 const LABEL: Record<FileKind, string> = {
   pdf: 'PDF',
+  docx: 'DOCX',
+  pptx: 'PPTX',
   md: 'MD',
   image: 'IMG',
   other: 'FILE'

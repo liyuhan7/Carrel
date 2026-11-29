@@ -1,26 +1,41 @@
-// Preview for a library file: page one for PDFs, the real text opening for
-// Markdown, the image itself for pictures, and a compact label otherwise.
+// Preview for a library file: page one for PDFs and converted Office PDFs,
+// the real text opening for Markdown, the image itself for pictures, and a badge otherwise.
 import { useEffect, useState } from 'react'
 import type { FileRec } from '../types'
 import { TypeBadge } from './TypeBadge'
 import { cachedPdf, loadPdf } from '../lib/pdf'
+import { effectivePdfPath, isPdfMode } from '../lib/office'
+import { textCache as storeTextCache } from '../store'
 
-const cache = new Map<string, string>()
-const textCache = new Map<string, string[]>()
-
-function keyOf (file: FileRec, width: number): string {
-  return `${file.id}:${file.hash}:${width}`
+interface ThumbEntry {
+  url: string
+  landscape: boolean
 }
 
-async function renderPdfThumb (file: FileRec, width: number): Promise<string | null> {
-  let doc = cachedPdf(file.id)
+const imageCache = new Map<string, ThumbEntry>()
+const textOpeningCache = new Map<string, string[]>()
+
+function keyOf (file: FileRec, width: number): string {
+  const pdfHash = file.pdfPreview?.sourceHash === file.hash ? file.pdfPreview.pdfHash : ''
+  const dpr = typeof window !== 'undefined' ? Math.round((window.devicePixelRatio || 1) * 10) : 20
+  return `${file.id}:${file.hash}:${pdfHash}:${width}:${dpr}`
+}
+
+async function renderPdfThumb (file: FileRec, pdfPath: string, width: number): Promise<ThumbEntry | null> {
+  let doc = file.kind === 'pdf' ? cachedPdf(file.id) : undefined
   if (!doc) {
-    const bytes = await window.cs.readBytes(file.path)
-    doc = await loadPdf(file.id, bytes)
+    const bytes = await window.cs.readBytes(pdfPath)
+    const cacheKey = file.kind === 'pdf' ? file.id : `${file.id}:thumb:${file.pdfPreview?.pdfHash ?? ''}`
+    doc = await loadPdf(cacheKey, bytes)
   }
   const page = await doc.getPage(1)
   const base = page.getViewport({ scale: 1 })
-  const viewport = page.getViewport({ scale: width / base.width })
+  const landscape = base.width > base.height * 1.1
+  // Render at >=2x device pixel density so fine text stays crisp on HiDPI screens.
+  const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1))
+  const targetWidth = Math.min(1280, Math.round((landscape ? Math.max(width, 280) : width) * dpr))
+  const scale = targetWidth / Math.max(1, base.width)
+  const viewport = page.getViewport({ scale })
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.floor(viewport.width))
   canvas.height = Math.max(1, Math.floor(viewport.height))
@@ -29,21 +44,28 @@ async function renderPdfThumb (file: FileRec, width: number): Promise<string | n
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, canvas.width, canvas.height)
   await page.render({ canvas, canvasContext: context, viewport }).promise
-  return canvas.toDataURL('image/jpeg', 0.82)
+  return { url: canvas.toDataURL('image/png'), landscape }
 }
 
-async function renderImageThumb (file: FileRec): Promise<string | null> {
+async function renderImageThumb (file: FileRec): Promise<ThumbEntry | null> {
   const bytes = await window.cs.readBytes(file.path)
   const ext = file.ext.toLowerCase() === 'jpg' ? 'jpeg' : file.ext.toLowerCase()
   const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-  return URL.createObjectURL(new Blob([buffer], { type: `image/${ext}` }))
+  const url = URL.createObjectURL(new Blob([buffer], { type: `image/${ext}` }))
+  const landscape = await new Promise<boolean>((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(img.naturalWidth > img.naturalHeight * 1.1)
+    img.onerror = () => resolve(false)
+    img.src = url
+  })
+  return { url, landscape }
 }
 
-/** First readable lines of a Markdown/text file, with light syntax stripped. */
 async function renderTextOpening (file: FileRec): Promise<string[] | null> {
-  const cached = textCache.get(file.id)
+  const key = `${file.id}:${file.hash}`
+  const cached = textOpeningCache.get(key)
   if (cached) return cached
-  const raw = await window.cs.readText(file.path)
+  const raw = storeTextCache.get(file.id)?.[0] ?? (await window.cs.readText(file.path))
   if (!raw.trim()) return null
   const lines = raw
     .split('\n')
@@ -59,8 +81,8 @@ async function renderTextOpening (file: FileRec): Promise<string[] | null> {
     )
     .filter(Boolean)
     .slice(0, 9)
-  textCache.set(file.id, lines)
-  return lines
+  if (lines.length) textOpeningCache.set(key, lines)
+  return lines.length ? lines : null
 }
 
 export function FilePreview ({ file, width = 180, className = '', fill = false }: {
@@ -70,24 +92,34 @@ export function FilePreview ({ file, width = 180, className = '', fill = false }
   /** Let CSS own the box (full-bleed previews); width only sets render resolution. */
   fill?: boolean
 }) {
-  const [src, setSrc] = useState<string | null>(() => cache.get(keyOf(file, width)) ?? null)
-  const [lines, setLines] = useState<string[] | null>(() => textCache.get(file.id) ?? null)
+  const key = keyOf(file, width)
+  const textKey = `${file.id}:${file.hash}`
+  const [thumb, setThumb] = useState<ThumbEntry | null>(() => imageCache.get(key) ?? null)
+  const [lines, setLines] = useState<string[] | null>(() => textOpeningCache.get(textKey) ?? null)
+
+  const usePdf = isPdfMode(file)
 
   useEffect(() => {
-    if (file.kind === 'md') {
-      setSrc(null)
-      const hit = textCache.get(file.id)
+    let cancelled = false
+
+    if (usePdf || file.kind === 'image') {
+      setLines(null)
+      const hit = imageCache.get(key)
       if (hit) {
-        setLines(hit)
+        setThumb(hit)
         return
       }
-      let cancelled = false
+      setThumb(null)
       void (async () => {
         try {
-          const next = await renderTextOpening(file)
-          if (next && !cancelled) setLines(next)
+          const next = usePdf
+            ? await renderPdfThumb(file, effectivePdfPath(file), width)
+            : await renderImageThumb(file)
+          if (!next) return
+          imageCache.set(key, next)
+          if (!cancelled) setThumb(next)
         } catch {
-          // Fall back to the type label.
+          // Fall back to type badge.
         }
       })()
       return () => {
@@ -95,38 +127,41 @@ export function FilePreview ({ file, width = 180, className = '', fill = false }
       }
     }
 
-    if (file.kind !== 'pdf' && file.kind !== 'image') {
-      setSrc(null)
-      return
-    }
-    const key = keyOf(file, width)
-    const hit = cache.get(key)
-    if (hit) {
-      setSrc(hit)
-      return
-    }
-    let cancelled = false
-    void (async () => {
-      try {
-        const next = file.kind === 'pdf' ? await renderPdfThumb(file, width) : await renderImageThumb(file)
-        if (!next) return
-        cache.set(key, next)
-        if (!cancelled) setSrc(next)
-      } catch {
-        // The type label is the fallback; a broken file should not throw here.
+    if (file.kind === 'md') {
+      setThumb(null)
+      const hit = textOpeningCache.get(textKey)
+      if (hit) {
+        setLines(hit)
+        return
       }
-    })()
-    return () => {
-      cancelled = true
+      setLines(null)
+      void (async () => {
+        try {
+          const next = await renderTextOpening(file)
+          if (next && !cancelled) setLines(next)
+        } catch {
+          // Fall back to type badge.
+        }
+      })()
+      return () => {
+        cancelled = true
+      }
     }
-  }, [file.id, file.path, file.hash, file.kind, width])
+
+    setThumb(null)
+    setLines(null)
+  }, [file.id, file.path, file.hash, file.kind, file.pdfPreview?.pdfHash, width, key, textKey, usePdf])
 
   const showText = file.kind === 'md' && lines && lines.length > 0
+  const isLandscape = Boolean(thumb?.landscape)
 
   return (
-    <div className={`file-preview ${showText ? 'is-text' : ''} ${className}`.trim()} style={fill ? undefined : { width }}>
-      {src ? (
-        <img src={src} alt="" loading="lazy" />
+    <div
+      className={`file-preview ${showText ? 'is-text' : ''} ${isLandscape ? 'is-landscape' : ''} ${className}`.trim()}
+      style={fill || isLandscape ? undefined : { width }}
+    >
+      {thumb ? (
+        <img src={thumb.url} alt="" loading="lazy" />
       ) : showText ? (
         <div className="file-preview-text" aria-hidden="true">
           {lines.slice(0, 8).map((line, index) => (

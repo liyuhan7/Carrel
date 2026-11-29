@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEve
 import { useStore } from '../store'
 import type { ChatMessage, ContextScope } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage } from '../lib/providers'
+import { isPdfMode } from '../lib/office'
 import { renderAnswer } from '../lib/markdown'
 import { Popover } from './Popover'
 import { courseNameOf } from './CourseSelect'
@@ -258,7 +259,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
           />
           <div className="composer-foot">
             <div className="composer-meta">
-              {activeFile?.kind === 'pdf' && supportsImage(active?.model) ? (
+              {isPdfMode(activeFile) && supportsImage(active?.model) ? (
                 <label className="image-toggle">
                   <input
                     type="checkbox"

@@ -8,6 +8,7 @@ const store = require('./store.cjs')
 const ai = require('./ai.cjs')
 const oauth = require('./oauth.cjs')
 const subscriptions = require('./subscriptions.cjs')
+const office = require('./office.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
 const DEV_URL = process.env.CS_DEV_URL
@@ -134,8 +135,10 @@ function registerIpc () {
       title: '导入学习资料',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: '支持的文件', extensions: ['pdf', 'md', 'markdown', 'txt', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'pptx', 'docx'] },
+        { name: '支持的文件', extensions: ['pdf', 'docx', 'pptx', 'md', 'markdown', 'txt', 'png', 'jpg', 'jpeg', 'webp', 'gif'] },
         { name: 'PDF', extensions: ['pdf'] },
+        { name: 'Word / PowerPoint', extensions: ['docx', 'pptx'] },
+        { name: 'Markdown / 文本', extensions: ['md', 'markdown', 'txt'] },
         { name: '全部文件', extensions: ['*'] }
       ]
     })
@@ -160,6 +163,30 @@ function registerIpc () {
     if (!/^[a-z0-9-]{8,64}$/i.test(fileId)) throw new Error('非法文件标识')
     return store.loadText(fileId)
   })
+
+  ipcMain.handle('office:converters', async () => {
+    const probe = await office.detectConverters({
+      resourcesPath: process.resourcesPath,
+      userDataDir: app.getPath('userData')
+    })
+    return {
+      available: probe.available,
+      engines: probe.engines,
+      preferred: probe.preferred
+    }
+  })
+
+  ipcMain.handle('office:convertToPdf', (_event, filePath, sourceHash) =>
+    office.convertToPdf({
+      filePath,
+      sourceHash,
+      previewsDir: store.previewsDir(),
+      resourcesPath: process.resourcesPath,
+      userDataDir: app.getPath('userData')
+    })
+  )
+
+  ipcMain.handle('files:readDocAsset', (_event, docPath, relPath) => office.readDocAsset(docPath, relPath))
 
   ipcMain.handle('secret:set', (_event, id, key) => store.setSecret(id, key))
   ipcMain.handle('secret:clear', (_event, id) => store.clearSecret(id))

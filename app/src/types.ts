@@ -7,7 +7,33 @@ import type { Annotation as ReaderAnnotation, ReadingState } from './shared/cont
 import type { LegacyAnnotationRecord } from './reader/migrate'
 // <<< integration:course-reading-annotation
 
-export type FileKind = 'pdf' | 'md' | 'image' | 'other'
+export type FileKind = 'pdf' | 'docx' | 'pptx' | 'md' | 'image' | 'other'
+
+export type OfficeEngine = 'libreoffice-bundled' | 'libreoffice-runtime' | 'libreoffice-system' | 'office-com'
+
+export interface PdfPreviewCache {
+  path: string
+  sourceHash: string
+  pdfHash: string
+  engine: OfficeEngine
+  pageCount: number
+  generatedAt: number
+}
+
+export interface OfficeConverterStatus {
+  available: boolean
+  engines: OfficeEngine[]
+  preferred?: OfficeEngine
+}
+
+export interface OfficeConvertResult {
+  ok: boolean
+  pdfPath?: string
+  pdfHash?: string
+  engine?: OfficeEngine
+  cached?: boolean
+  message?: string
+}
 
 /** A course is the top-level container; null on a file means 未归类. */
 export interface Course {
@@ -49,6 +75,10 @@ export interface FileRec {
   courseId: string | null
   changed?: boolean
   missing?: boolean
+  /** Cached PDF preview generated for docx/pptx files. */
+  pdfPreview?: PdfPreviewCache
+  /** Last conversion error for docx/pptx when PDF preview is unavailable. */
+  previewError?: string
 }
 
 /** [x, y, width, height] normalised to the page box (0..1). */
@@ -392,6 +422,9 @@ export interface Bridge {
   reveal(path: string): Promise<void>
   saveText(fileId: string, pages: string[]): Promise<void>
   getText(fileId: string): Promise<string[] | null>
+  officeConverters(): Promise<OfficeConverterStatus>
+  convertToPdf(filePath: string, sourceHash: string): Promise<OfficeConvertResult>
+  readDocAsset(docPath: string, relPath: string): Promise<{ bytes: Uint8Array; mime: string } | null>
   setKey(id: string, key: string): Promise<void>
   clearKey(id: string): Promise<void>
   setOAuthClient(id: string, secret: string): Promise<void>

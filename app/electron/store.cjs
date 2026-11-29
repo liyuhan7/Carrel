@@ -12,9 +12,11 @@ const dir = () => app.getPath('userData')
 const statePath = () => path.join(dir(), 'state.json')
 const secretsPath = () => path.join(dir(), 'secrets.json')
 const textsDir = () => path.join(dir(), 'texts')
+const previewsDir = () => path.join(dir(), 'previews')
 
 function ensureDirs () {
   fs.mkdirSync(textsDir(), { recursive: true })
+  fs.mkdirSync(previewsDir(), { recursive: true })
 }
 
 function readJSON (file, fallback) {
@@ -136,7 +138,7 @@ function loadText (fileId) {
 }
 
 module.exports = {
-  ensureDirs, loadState, saveState, probe, hashFile,
+  ensureDirs, previewsDir, loadState, saveState, probe, hashFile,
   setSecret, getSecret, clearSecret, hasSecret,
   saveText, loadText
 }

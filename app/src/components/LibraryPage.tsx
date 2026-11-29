@@ -6,9 +6,13 @@ import { TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { CourseSelect, courseNameOf } from './CourseSelect'
 
+import { isPagedFile } from '../lib/office'
+
 const TYPES: { id: 'all' | FileKind; label: string }[] = [
   { id: 'all', label: '全部' },
   { id: 'pdf', label: 'PDF' },
+  { id: 'docx', label: 'Word' },
+  { id: 'pptx', label: 'PPT' },
   { id: 'md', label: 'Markdown' },
   { id: 'image', label: '图片' },
   { id: 'other', label: '其他' }
@@ -214,12 +218,12 @@ export function LibraryPage () {
                     <div><dt>类型</dt><dd>{selected.ext.toUpperCase()}</dd></div>
                     <div><dt>课程</dt><dd>{courseNameOf(selected.courseId, courses)}</dd></div>
                     <div><dt>大小</dt><dd>{formatBytes(selected.size)}</dd></div>
-                    {selected.kind === 'pdf' ? (
+                    {isPagedFile(selected) || selected.pageCount > 1 ? (
                       <div><dt>页数</dt><dd>{selected.pageCount || 1}</dd></div>
                     ) : null}
                     <div><dt>最近打开</dt><dd>{formatTime(selected.lastOpenedAt)}</dd></div>
                   </dl>
-                  {selected.kind === 'pdf' ? (
+                  {isPagedFile(selected) ? (
                     <div className="detail-progress">
                       <div className="progress" role="progressbar" aria-valuenow={Math.round((((workspace.pages[selected.id] ?? 1) / (selected.pageCount || 1)) * 100))} aria-valuemin={0} aria-valuemax={100}>
                         <span style={{ width: `${Math.round((((workspace.pages[selected.id] ?? 1) / (selected.pageCount || 1)) * 100))}%` }} />
@@ -230,7 +234,15 @@ export function LibraryPage () {
                     </div>
                   ) : null}
                   <button type="button" className="btn btn-primary btn-block" onClick={() => void openFromLibrary(selected.id)}>
-                    {selected.kind === 'pdf' ? '打开阅读' : selected.kind === 'md' ? '打开文档' : selected.kind === 'image' ? '查看图片' : '打开文件'}
+                    {selected.kind === 'pdf'
+                      ? '打开阅读'
+                      : selected.kind === 'pptx'
+                        ? '打开演示文稿'
+                        : selected.kind === 'docx' || selected.kind === 'md'
+                          ? '打开文档'
+                          : selected.kind === 'image'
+                            ? '查看图片'
+                            : '打开文件'}
                   </button>
 
                   <section className="detail-notes">

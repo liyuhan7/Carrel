@@ -36,7 +36,6 @@ export function NotesPage () {
       {/* <<< integration:note-capture-editing */}
       <header className="page-head">
         <div>
-          <p className="eyebrow">NOTES</p>
           <h1>笔记</h1>
         </div>
         {/* >>> integration:note-capture-editing */}

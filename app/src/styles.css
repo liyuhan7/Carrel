@@ -1793,9 +1793,10 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 }
 
 .page-tabs {
+  width: 100%;
   display: flex;
   gap: 2px;
-  margin: 2px 0 22px;
+  margin: 2px auto 22px;
   border-bottom: 1px solid var(--border-default);
 }
 .page-tab {

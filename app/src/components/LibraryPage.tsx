@@ -7,6 +7,7 @@ import { FilePreview } from './FilePreview'
 import { CourseSelect, courseNameOf } from './CourseSelect'
 
 import { isPagedFile } from '../lib/office'
+import '../pages-polish.css'
 
 const TYPES: { id: 'all' | FileKind; label: string }[] = [
   { id: 'all', label: '全部' },
@@ -87,7 +88,6 @@ export function LibraryPage () {
     <div className="page library">
       <header className="page-head">
         <div>
-          <p className="eyebrow">YOUR LIBRARY</p>
           <h1>资料</h1>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
@@ -102,43 +102,44 @@ export function LibraryPage () {
             <path d="M30 34h28M30 42h28M30 50h18" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
             <path d="M76 34h20v40H80" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
           </svg>
-          <h2>从一份资料开始</h2>
-          <p>把想读的文章或课件放进来，慢慢建立自己的知识书房。</p>
+          <h2>资料库还是空的</h2>
+          <p>导入课件或文章，随时可以按课程整理，原始文件不会被改动。</p>
           <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
             导入第一份资料
           </button>
         </section>
       ) : (
         <>
-          <div className="toolbar">
+          <div className="toolbar lib-toolbar">
             <label className="search">
               <span aria-hidden="true">⌕</span>
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索文件名" aria-label="搜索文件名" />
             </label>
-            <div className="chips" role="group" aria-label="按类型筛选">
-              {TYPES.map((item) => (
-                <button key={item.id} type="button" aria-pressed={type === item.id} onClick={() => setType(item.id)}>
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <div className="chips" role="group" aria-label="按课程筛选">
-              <button type="button" aria-pressed={course === 'all'} onClick={() => setCourse('all')}>
-                全部课程
+            <label className="lib-select">
+              <span className="lib-select-label">课程</span>
+              <select value={course} onChange={(event) => setCourse(event.target.value)} aria-label="按课程筛选">
+                <option value="all">全部</option>
+                <option value="unfiled">未归类</option>
+                {courses.map((item) => (
+                  <option key={item.id} value={item.id}>{item.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="lib-select">
+              <span className="lib-select-label">排序</span>
+              <select value={sort} onChange={(event) => setSort(event.target.value as 'opened' | 'name')} aria-label="排序方式">
+                <option value="opened">最近打开</option>
+                <option value="name">名称</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="chips lib-types" role="group" aria-label="按类型筛选">
+            {TYPES.map((item) => (
+              <button key={item.id} type="button" aria-pressed={type === item.id} onClick={() => setType(item.id)}>
+                {item.label}
               </button>
-              <button type="button" aria-pressed={course === 'unfiled'} onClick={() => setCourse('unfiled')}>
-                未归类
-              </button>
-              {courses.map((item) => (
-                <button key={item.id} type="button" title={item.name} aria-pressed={course === item.id} onClick={() => setCourse(item.id)}>
-                  {item.name}
-                </button>
-              ))}
-            </div>
-            <select className="select" value={sort} onChange={(event) => setSort(event.target.value as 'opened' | 'name')} aria-label="排序方式">
-              <option value="opened">最近打开</option>
-              <option value="name">名称</option>
-            </select>
+            ))}
           </div>
 
           {filtered.length === 0 ? (
@@ -153,7 +154,6 @@ export function LibraryPage () {
                     <tr>
                       <th scope="col">名称</th>
                       <th scope="col">课程</th>
-                      <th scope="col">类型</th>
                       <th scope="col" className="num">大小</th>
                       <th scope="col">最近打开</th>
                       <th scope="col" aria-label="操作" />
@@ -180,19 +180,25 @@ export function LibraryPage () {
                             onChange={(courseId) => setFileCourse(file.id, courseId)}
                           />
                         </td>
-                        <td className="muted">{file.ext.toUpperCase()}</td>
                         <td className="num muted">{formatBytes(file.size)}</td>
                         <td className="muted">{formatTime(file.lastOpenedAt)}</td>
                         <td className="row-actions" onClick={(event) => event.stopPropagation()}>
-                          <button type="button" title={file.favorite ? '取消收藏' : '收藏'} aria-pressed={file.favorite} onClick={() => toggleFavorite(file.id)}>
+                          <button
+                            type="button"
+                            title={file.favorite ? '取消收藏' : '收藏'}
+                            aria-label={file.favorite ? '取消收藏' : '收藏'}
+                            aria-pressed={file.favorite}
+                            onClick={() => toggleFavorite(file.id)}
+                          >
                             {file.favorite ? '★' : '☆'}
                           </button>
-                          <button type="button" title="在文件夹中显示" onClick={() => revealFile(file.id)}>
+                          <button type="button" title="在文件夹中显示" aria-label="在文件夹中显示" onClick={() => revealFile(file.id)}>
                             ⌖
                           </button>
                           <button
                             type="button"
                             title="从资料库移除"
+                            aria-label="从资料库移除"
                             onClick={() => {
                               if (confirm(`从资料库移除「${file.name}」？原始文件不会被删除。`)) removeFile(file.id)
                             }}

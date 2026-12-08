@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import {
-  CAPABILITY_LABEL, CUSTOM_PRESET_ID, PROTOCOL_LABEL, authLabel, describeModel,
+  CAPABILITY_LABEL, CUSTOM_PRESET_ID, PROTOCOL_LABEL, authLabel, authReady, describeModel,
   enabledModels, modelRows, presetOf, routeOf
 } from '../lib/providers'
 import type { AuthMethod, CredentialSource, DeviceCode, ProviderConnection, SourceDetection } from '../types'
+import '../pages-polish.css'
 
 const AUTH_LABEL: Record<AuthMethod, string> = {
   'api-key': 'API Key',
@@ -80,6 +81,8 @@ export function SettingsModal () {
   const defaultModel = models.find((model) => model.modelId === connection.defaultModelId) ?? models[0]
   const isCustom = connection.presetId === CUSTOM_PRESET_ID
   const authMethods = preset?.auth ?? ['api-key']
+  /** The bundled demo connection needs no endpoint, key or model list. */
+  const demoMode = connection.protocol === 'demo' || connection.authMethod === 'none'
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -295,7 +298,7 @@ export function SettingsModal () {
         if (event.target === event.currentTarget) closeSettings()
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header className="modal-head">
           <h2 id="settings-title">模型服务</h2>
           <button type="button" className="icon-btn" aria-label="关闭" onClick={closeSettings}>
@@ -304,26 +307,33 @@ export function SettingsModal () {
         </header>
 
         <div className="modal-body settings-body">
-          <aside className="provider-list" aria-label="模型服务列表">
-            {groupConnections(connections).map(([group, items]) => (
-              <div key={group}>
-                <p className="provider-group">{group}</p>
-                {items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`provider-item${item.id === connection.id ? ' is-active' : ''}`}
-                    onClick={() => setSelected(item.id)}
-                  >
-                    <span className="provider-name">{item.name}</span>
-                    {item.id === activeModel.connectionId ? <span className="badge">当前</span> : null}
-                    {item.authMethod !== 'none' && !item.hasKey && !item.hasOAuth && !item.hasSubscription ? (
-                      <span className="dot" title="未配置凭证" />
-                    ) : null}
-                  </button>
-                ))}
-              </div>
-            ))}
+          <aside className="settings-providers" aria-label="模型服务列表">
+            <div className="provider-scroll">
+              {groupConnections(connections).map(([group, items]) => (
+                <div key={group}>
+                  <p className="provider-group">{group}</p>
+                  {items.map((item) => {
+                    const ready = authReady(item)
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`provider-item${item.id === connection.id ? ' is-active' : ''}`}
+                        onClick={() => setSelected(item.id)}
+                      >
+                        <span className="provider-name">{item.name}</span>
+                        {item.id === activeModel.connectionId ? <span className="badge">当前</span> : null}
+                        <span
+                          className={`dot${ready ? ' is-ready' : ''}`}
+                          title={ready ? '已就绪' : '未配置凭证'}
+                          aria-hidden="true"
+                        />
+                      </button>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
             <button type="button" className="provider-item provider-add" onClick={() => setSelected(addConnection())}>
               + 自定义服务
             </button>
@@ -345,14 +355,22 @@ export function SettingsModal () {
               </label>
             ) : null}
 
-            <label className="field">
-              <span>接口地址</span>
-              <input
-                value={connection.baseUrl}
-                onChange={(event) => updateConnection(connection.id, { baseUrl: event.target.value })}
-                placeholder="https://api.example.com/v1"
-              />
-            </label>
+            {demoMode ? (
+              <div className="demo-note">
+                <p className="demo-note-title">现在用的是本地演示</p>
+                <p>演示模式不联网，也不读取任何密钥。提问会得到一段示例回答，可以先把阅读、提问和记笔记的流程走一遍。</p>
+                <p>想换成真实模型，在左侧选一个服务商（例如 DeepSeek、智谱 GLM），填入 API Key 保存后就能测试连接。</p>
+              </div>
+            ) : (
+              <label className="field">
+                <span>接口地址</span>
+                <input
+                  value={connection.baseUrl}
+                  onChange={(event) => updateConnection(connection.id, { baseUrl: event.target.value })}
+                  placeholder="https://api.example.com/v1"
+                />
+              </label>
+            )}
 
             {authMethods.length > 1 ? (
               <div className="auth-tabs" role="group" aria-label="凭证方式">
@@ -371,24 +389,28 @@ export function SettingsModal () {
 
             {credentialPane()}
 
-            <div className="form-row">
-              <button type="button" className="btn" disabled={testing} onClick={() => void test()}>
-                {testing ? '测试中…' : '测试连接'}
-              </button>
-              {defaultModel ? (
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={activeModel.connectionId === connection.id && activeModel.modelId === defaultModel.modelId}
-                  onClick={() => {
-                    setActiveModel(connection.id, defaultModel.modelId)
-                    notify(`已切换到 ${defaultModel.displayName}`)
-                  }}
-                >
-                  {activeModel.connectionId === connection.id && activeModel.modelId === defaultModel.modelId ? '正在使用' : '使用默认模型'}
-                </button>
-              ) : null}
-            </div>
+            {!demoMode || (defaultModel && activeModel.connectionId !== connection.id) ? (
+              <div className="form-row">
+                {demoMode ? null : (
+                  <button type="button" className="btn" disabled={testing} onClick={() => void test()}>
+                    {testing ? '测试中…' : '测试连接'}
+                  </button>
+                )}
+                {defaultModel ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={activeModel.connectionId === connection.id && activeModel.modelId === defaultModel.modelId}
+                    onClick={() => {
+                      setActiveModel(connection.id, defaultModel.modelId)
+                      notify(`已切换到 ${defaultModel.displayName}`)
+                    }}
+                  >
+                    {activeModel.connectionId === connection.id && activeModel.modelId === defaultModel.modelId ? '正在使用' : '使用默认模型'}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
 
             {result ? <p className={result.ok ? 'result is-ok' : 'result is-error'}>{result.message}</p> : null}
 
@@ -410,9 +432,11 @@ export function SettingsModal () {
             <div className="model-head">
               <span>模型</span>
               <span className="tool-spacer" />
-              <button type="button" className="btn btn-small" onClick={() => void refreshModels(connection.id)}>
-                拉取模型
-              </button>
+              {demoMode ? null : (
+                <button type="button" className="btn btn-small" onClick={() => void refreshModels(connection.id)}>
+                  拉取模型
+                </button>
+              )}
             </div>
             <div className="model-list">
               {rows.map((model) => (
@@ -447,29 +471,31 @@ export function SettingsModal () {
               ))}
             </div>
 
-            <div className="form-row model-add">
-              <input
-                value={newModel}
-                onChange={(event) => setNewModel(event.target.value)}
-                placeholder="手填模型 ID"
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return
-                  addModel(connection.id, newModel)
-                  setNewModel('')
-                }}
-              />
-              <button
-                type="button"
-                className="btn"
-                disabled={!newModel.trim()}
-                onClick={() => {
-                  addModel(connection.id, newModel)
-                  setNewModel('')
-                }}
-              >
-                添加模型
-              </button>
-            </div>
+            {demoMode ? null : (
+              <div className="form-row model-add">
+                <input
+                  value={newModel}
+                  onChange={(event) => setNewModel(event.target.value)}
+                  placeholder="手填模型 ID"
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return
+                    addModel(connection.id, newModel)
+                    setNewModel('')
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!newModel.trim()}
+                  onClick={() => {
+                    addModel(connection.id, newModel)
+                    setNewModel('')
+                  }}
+                >
+                  添加模型
+                </button>
+              </div>
+            )}
 
             {isCustom ? (
               <button type="button" className="btn btn-ghost" onClick={() => removeConnection(connection.id)}>
@@ -479,8 +505,8 @@ export function SettingsModal () {
           </div>
         </div>
 
-        <footer className="modal-foot">
-          <button type="button" className="btn" onClick={closeSettings}>
+        <footer className="modal-foot settings-foot">
+          <button type="button" className="btn btn-primary" onClick={closeSettings}>
             完成
           </button>
         </footer>

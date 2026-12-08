@@ -5,6 +5,7 @@ import { formatTime } from '../lib/format'
 import { Popover } from './Popover'
 import { CourseSelect } from './CourseSelect'
 import { TypeBadge } from './TypeBadge'
+import '../pages-polish.css'
 
 type Tab = 'files' | 'sessions' | 'notes'
 
@@ -199,7 +200,7 @@ export function CoursePage () {
         <section className="section">
           <div className="section-head">
             <h3>资料</h3>
-            <button type="button" className="btn btn-small" onClick={() => void importDialog(courseId)}>
+            <button type="button" className="btn btn-small btn-primary" onClick={() => void importDialog(courseId)}>
               导入资料
             </button>
           </div>
@@ -211,13 +212,12 @@ export function CoursePage () {
               </button>
             </div>
           ) : (
-            <table className="table course-table">
+            <table className={`table course-table${courseId ? '' : ' is-unfiled'}`}>
               <thead>
                 <tr>
                   <th scope="col">名称</th>
-                  <th scope="col">类型</th>
                   <th scope="col" className="num">页数</th>
-                  <th scope="col">课程</th>
+                  {courseId ? null : <th scope="col">课程</th>}
                   <th scope="col">最近打开</th>
                   <th scope="col" aria-label="操作" />
                 </tr>
@@ -232,19 +232,21 @@ export function CoursePage () {
                         {file.missing ? <span className="flag is-error">文件缺失</span> : null}
                       </button>
                     </td>
-                    <td className="muted">{file.ext.toUpperCase()}</td>
                     <td className="num muted">{file.pageCount > 0 ? file.pageCount : '—'}</td>
-                    <td>
-                      <CourseSelect
-                        value={file.courseId}
-                        onChange={(id) => setFileCourse(file.id, id)}
-                      />
-                    </td>
+                    {courseId ? null : (
+                      <td>
+                        <CourseSelect
+                          value={file.courseId}
+                          onChange={(id) => setFileCourse(file.id, id)}
+                        />
+                      </td>
+                    )}
                     <td className="muted">{formatTime(file.lastOpenedAt)}</td>
                     <td className="row-actions">
                       <button
                         type="button"
                         title="从资料库移除"
+                        aria-label="从资料库移除"
                         onClick={() => {
                           if (confirm(`从资料库移除「${file.name}」？原始文件不会被删除。`)) removeFile(file.id)
                         }}
@@ -264,7 +266,7 @@ export function CoursePage () {
         <section className="section">
           <div className="section-head">
             <h3>会话</h3>
-            <button type="button" className="btn btn-small" disabled={!courseFiles.length} onClick={startSession}>
+            <button type="button" className="btn btn-small btn-primary" disabled={!courseFiles.length} onClick={startSession}>
               新建会话
             </button>
           </div>
@@ -377,7 +379,7 @@ export function CoursePage () {
             <h3>笔记</h3>
             <button
               type="button"
-              className="btn btn-small"
+              className="btn btn-small btn-primary"
               onClick={() => {
                 createNote('未命名笔记', courseId)
                 setView('notes')

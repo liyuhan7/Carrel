@@ -3,6 +3,7 @@ import { formatTime, greeting } from '../lib/format'
 import { TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { courseNameOf } from './CourseSelect'
+import '../pages-polish.css'
 
 const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -35,7 +36,6 @@ export function HomePage () {
     <div className="page home">
       <header className="page-head home-head">
         <div>
-          <p className="eyebrow">YOUR STUDY</p>
           <h1>{greeting()}</h1>
           <p className="page-sub">
             {new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })} · {new Date().toLocaleDateString('zh-CN', { weekday: 'long' })}
@@ -48,9 +48,8 @@ export function HomePage () {
 
       {active ? (
         <section className="continue-card">
-          <FilePreview file={active} width={196} className="continue-thumb" />
+          <FilePreview file={active} width={176} className="continue-thumb" />
           <div className="continue-main">
-            <p className="eyebrow">CONTINUE READING</p>
             <h2>{active.name}</h2>
             <p className="continue-meta">
               {activeCourse ? `${activeCourse.name} · ` : ''}第 {page} 页 / 共 {active.pageCount || 1} 页 · 上次读到 {formatTime(active.lastOpenedAt)}
@@ -73,8 +72,8 @@ export function HomePage () {
             <path d="M28 32h32M28 40h32M28 48h22" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
             <path d="M72 30h26v48H78" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
           </svg>
-          <h2>从一份资料开始</h2>
-          <p>把想读的文章或课件放进来，慢慢建立自己的知识书房。</p>
+          <h2>还没有打开的资料</h2>
+          <p>导入课件或文章，读到哪里都会自动记住。</p>
           <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
             导入第一份资料
           </button>
@@ -87,7 +86,7 @@ export function HomePage () {
           <button type="button" className="link" onClick={() => setView('courses')}>全部课程</button>
         </div>
         {courses.length === 0 ? (
-          <p className="muted">还没有课程。</p>
+          <p className="muted">还没有课程，可以在课程页新建一门。</p>
         ) : (
           <div className="chips">
             {courses.filter((course) => !course.archivedAt).slice(0, 5).map((course) => (

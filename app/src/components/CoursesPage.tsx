@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { formatTime } from '../lib/format'
 import { recentActivity } from './CourseSelect'
+import '../pages-polish.css'
 
 function defaultTerm (): string {
   const now = new Date()
@@ -74,7 +75,6 @@ export function CoursesPage () {
     <div className="page courses-page">
       <header className="page-head">
         <div>
-          <p className="eyebrow">COURSES</p>
           <h1>课程</h1>
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
@@ -109,8 +109,11 @@ export function CoursesPage () {
               <h3>未归类</h3>
             </div>
             <button type="button" className="course-unfiled" onClick={() => openCourse(null)}>
-              <span>未归类</span>
-              <span className="muted">{unfiled.length} 份资料</span>
+              <span className="course-unfiled-main">
+                <span className="course-unfiled-count">{unfiled.length} 份资料</span>
+                <span className="course-unfiled-hint">还没归入任何课程</span>
+              </span>
+              <span className="muted">打开 ›</span>
             </button>
           </section>
 

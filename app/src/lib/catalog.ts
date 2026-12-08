@@ -84,6 +84,7 @@ const CURATED: Array<[string, string]> = [
 
 const DISPLAY_NAME: Record<string, string> = {
   zhipu: '智谱 GLM',
+  deepseek: 'DeepSeek',
   moonshot: 'Kimi',
   dashscope: '阿里云百炼',
   doubao: '火山方舟',
@@ -95,6 +96,17 @@ const DISPLAY_NAME: Record<string, string> = {
   'grok-cli': 'Grok 订阅（Grok Build）',
   'claude-code': 'Claude 订阅（Claude Code）',
   copilot: 'GitHub Copilot'
+}
+
+/**
+ * Registry names arrive in mixed casing (`deepseek`, `ZhiPu`). The sidebar
+ * should read like vendor names, so apply the display map and capitalise any
+ * remaining all-lowercase Latin name. Provider ids stay untouched.
+ */
+function vendorName (id: string, registryName: string): string {
+  const mapped = DISPLAY_NAME[id]
+  if (mapped) return mapped
+  return /^[a-z]/.test(registryName) ? registryName[0].toUpperCase() + registryName.slice(1) : registryName
 }
 
 const AUTH_OVERRIDE: Record<string, AuthMethod[]> = {
@@ -181,7 +193,7 @@ function buildPreset (provider: RegistryProvider): ProviderPreset | null {
     ((provider.authMethods ?? ['api-key']).map((method) => method === 'api-key' ? 'api-key' : method as AuthMethod))
   return {
     id: provider.id,
-    name: DISPLAY_NAME[provider.id] ?? provider.name,
+    name: vendorName(provider.id, provider.name),
     protocol,
     baseUrl,
     auth,

@@ -1,0 +1,212 @@
+/* Page polish layer: library, courses, home, settings.
+   Loaded by the page components, not by styles.css. Everything here is scoped
+   with >=2 classes so it wins over the base rules regardless of bundle order. */
+
+/* ---------- shared type bump for page tables ---------- */
+
+.library-layout .library-table th,
+.course-page .course-table th,
+.courses-page .course-table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ---------- library: filter bar ---------- */
+
+.library .lib-toolbar { margin-bottom: 10px; gap: 10px; align-items: center; }
+.library .lib-toolbar .search { flex: 1 1 260px; min-width: 200px; }
+.library .lib-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 4px 0 11px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: var(--bg-surface);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.library .lib-select:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.library .lib-select-label { color: var(--faint); font-size: 11.5px; }
+.library .lib-select select {
+  max-width: 180px;
+  height: 32px;
+  padding: 0 6px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.library .lib-types { margin-bottom: 14px; }
+.library .lib-types button { height: 26px; padding: 0 10px; font-size: 11.5px; }
+
+/* ---------- library: table ---------- */
+
+.library-layout .library-table th:first-child { width: 46%; }
+.library-layout .library-table th:nth-child(2) { width: 20%; }
+.library-layout .library-table th:nth-child(3) { width: 10%; }
+.library-layout .library-table th:nth-child(4) { width: 15%; }
+.library-layout .library-table th:last-child { width: 116px; }
+
+.library-layout .row-actions { gap: 4px; }
+.library-layout .row-actions button {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+}
+.library-layout .row-actions button:hover { color: var(--ink); }
+
+/* ---------- library: detail panel ---------- */
+
+.library-detail {
+  gap: 10px;
+  padding-bottom: 18px;
+}
+.library-detail .detail-thumb {
+  width: calc(100% + 40px);
+  height: 208px;
+  margin: 0 -20px;
+  padding: 14px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--border-default);
+  border-radius: 0;
+  background: var(--bg-pdf-stage);
+  box-shadow: none;
+}
+.library-detail .detail-thumb img {
+  object-fit: contain;
+  object-position: center top;
+  border-radius: 2px;
+  box-shadow: 0 1px 4px rgba(38, 42, 36, 0.14);
+  background: var(--bg-paper);
+}
+.library-detail .detail-thumb.file-preview.is-text { background: var(--bg-pdf-stage); }
+.library-detail .detail-thumb .file-preview-text { background: var(--bg-paper); border-radius: 2px; box-shadow: 0 1px 4px rgba(38, 42, 36, 0.14); }
+
+.library-detail .detail-title { margin-top: 4px; }
+.library-detail .detail-meta { gap: 8px 14px; }
+.library-detail .detail-meta dt { font-size: 11.5px; }
+.library-detail .detail-meta dd { font-size: 12.5px; }
+.library-detail .detail-progress { gap: 5px; }
+.library-detail .btn-block { margin-top: 2px; }
+.library-detail .detail-notes { padding-top: 10px; gap: 6px; }
+.library-detail .detail-note { padding: 6px 0; }
+
+/* ---------- courses: list page ---------- */
+
+.courses-page .course-unfiled { font-size: 13px; }
+.courses-page .course-unfiled-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.courses-page .course-unfiled-hint { color: var(--faint); font-size: 12px; }
+.courses-page .course-unfiled-count { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.courses-page .section-head .link { font-size: 12.5px; }
+.courses-page .page-sub { font-size: 12.5px; }
+
+/* ---------- course page ---------- */
+
+.course-page .course-table:not(.notes-table) th:first-child { width: 56%; }
+.course-page .course-table:not(.notes-table) th:nth-child(2) { width: 12%; }
+.course-page .course-table:not(.notes-table) th:nth-child(3) { width: 17%; }
+.course-page .course-table:not(.notes-table) th:last-child { width: 64px; }
+.course-page .course-table.is-unfiled th:first-child { width: 42%; }
+.course-page .course-table.is-unfiled th:nth-child(2) { width: 10%; }
+.course-page .course-table.is-unfiled th:nth-child(3) { width: 20%; }
+.course-page .course-table.is-unfiled th:nth-child(4) { width: 17%; }
+.course-page .course-table .row-actions button { width: 28px; height: 28px; border-radius: 7px; font-size: 14px; }
+
+/* ---------- home ---------- */
+
+.home .home-head { margin-bottom: 14px; }
+.home .home-head h1 { font-size: 26px; }
+.home .home-head .page-sub { margin-top: 4px; font-size: 12.5px; }
+.home .continue-card { margin-top: 0; padding: 16px 24px; gap: 24px; }
+.home .continue-thumb { width: 148px; }
+.home .continue-main { gap: 5px; }
+.home .continue-actions { margin-top: 8px; }
+.home .section { margin-top: 16px; }
+.home .home-grid { margin-top: 16px; gap: 24px; }
+.home .home-col { gap: 2px; }
+.home .home-col .section { margin-top: 14px; }
+.home .home-col .section:first-child { margin-top: 0; }
+.home .home-grid > .section { margin-top: 0; }
+
+/* ---------- settings modal ---------- */
+
+.modal.settings-modal .settings-body { grid-template-columns: 208px minmax(0, 1fr); }
+.modal.settings-modal .settings-providers {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  padding-right: 2px;
+}
+.modal.settings-modal .provider-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(62vh, 520px);
+  overflow-y: auto;
+  padding: 0 8px 26px 0;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), rgba(0, 0, 0, 0.12) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), rgba(0, 0, 0, 0.12) 100%);
+}
+.modal.settings-modal .provider-scroll > div { min-width: 0; }
+.modal.settings-modal .provider-add {
+  margin: 6px 0 0;
+  padding: 8px 11px 0;
+  height: auto;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+.modal.settings-modal .provider-add:hover { color: var(--brand-primary); background: var(--brand-soft); }
+
+.modal.settings-modal .dot { background: #b9b5aa; }
+.modal.settings-modal .dot.is-ready { background: var(--brand-primary); }
+
+.modal.settings-modal .model-row input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--bg-paper);
+  flex: 0 0 15px;
+  transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+.modal.settings-modal .model-row input[type='checkbox']:hover { border-color: var(--brand-primary); }
+.modal.settings-modal .model-row input[type='checkbox']:checked {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.4 6.3 4.9 8.7 9.6 3.6' fill='none' stroke='%23f6f4ef' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-size: 11px 11px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.modal.settings-modal .model-row input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 1px;
+}
+
+.modal.settings-modal .demo-note {
+  margin: 2px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-input);
+  background: var(--bg-surface);
+}
+.modal.settings-modal .demo-note p { margin: 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.75; }
+.modal.settings-modal .demo-note p + p { margin-top: 6px; }
+.modal.settings-modal .demo-note .demo-note-title { color: var(--ink); font-weight: 600; }
+
+.modal.settings-modal .settings-foot { justify-content: flex-end; }

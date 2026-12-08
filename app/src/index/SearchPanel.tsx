@@ -25,26 +25,67 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** Index text keeps its Markdown; a snippet should read as plain prose. */
+function cleanSnippet(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\(csref:[^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]\n]{0,120})\](?!\()/g, '$1')
+    .replace(/\[\[\s*p\s*\d+\s*\]\]/gi, ' ')
+    .replace(/\(csref:[^)]*\)/g, ' ')
+    .replace(/^\s{0,3}#{1,6}\s*/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/^\s{0,3}(?:[-*+]|\d+\.)\s+/gm, '')
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/~~(.+?)~~/g, '$1')
+    .replace(/(^|[\s(])([*_])([^*_\s][^*_]*?)\2(?=[\s).,，。]|$)/g, '$1$3')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Clips a label so a long heading does not push the row title around. */
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
 function Snippet({ text, query }: { text: string; query: string }) {
   const terms = query.trim().split(/\s+/).filter(Boolean)
-  if (!terms.length) return <>{text}</>
+  const plain = cleanSnippet(text)
+  if (!terms.length) return <>{plain}</>
   const pattern = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi')
   const lower = terms.map((term) => term.toLowerCase())
   return (
     <>
-      {text.split(pattern).map((part, index) =>
+      {plain.split(pattern).map((part, index) =>
         lower.includes(part.toLowerCase()) ? <mark key={index}>{part}</mark> : <span key={index}>{part}</span>
       )}
     </>
   )
 }
 
+/** Note blocks carry their own kind, so the label can say where the hit lands. */
+function noteBlockLocator(result: SearchResult): string {
+  const raw = result.snippet.trim()
+  const heading = /#{1,6}\s+(.+)/.exec(raw)
+  if (heading) return `标题 · ${clip(cleanSnippet(heading[1]), 16)}`
+  if (/csref:|\[来源|来源：/.test(raw)) return '来源引用'
+  if (/^\s{0,3}>.+/m.test(raw)) return '摘录'
+  const blockId = result.locator.type === 'note-block' ? result.locator.blockId : ''
+  const index = /^blk-(\d+)$/.exec(blockId)
+  return index ? `正文 · 第 ${Number(index[1]) + 1} 段` : '正文'
+}
+
 function locatorText(result: SearchResult): string {
   const locator = result.locator
   if (locator.type === 'document-text') return `第 ${locator.page} 页`
   if (locator.type === 'document-region') return `第 ${locator.page} 页区域`
+  if (locator.type === 'document-flow') return '正文段落'
   if (locator.type === 'message') return '会话消息'
-  if (locator.type === 'note-block') return '笔记内容块'
+  if (locator.type === 'note-block') return noteBlockLocator(result)
   return '整份内容'
 }
 
@@ -245,6 +286,10 @@ export function SearchPanel() {
             </p>
           ) : null}
         </div>
+
+        <footer className="search-foot">
+          <span className="search-foot-note">↑↓ 选择 · Enter 打开 · Esc 关闭</span>
+        </footer>
       </div>
     </div>
   )

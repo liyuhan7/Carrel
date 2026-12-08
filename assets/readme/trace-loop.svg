@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="390" viewBox="0 0 1200 390"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Carrel 核心机制：从课件阅读到逐字核验与笔记回跳</title>
+  <desc id="desc">展示 Carrel 的三步可溯源学习闭环：第一步多格式阅读并提取逐页文本；第二步 AI 回答附带 @cite 页码与原文摘录并逐字核验；第三步写入带 csref: 锚点的 Markdown 笔记并支持点击回跳原页高亮。</desc>
+
+  <defs>
+    <marker id="flow-pine" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4f6858"/>
+    </marker>
+    <marker id="flow-ochre" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#b89352"/>
+    </marker>
+  </defs>
+
+  <!-- Self-contained warm study-desk card -->
+  <rect width="1200" height="390" rx="22" fill="#f6f4ef" stroke="#ded8ca" stroke-width="2"/>
+
+  <!-- Header -->
+  <g transform="translate(48, 42)">
+    <rect x="0" y="-14" width="6" height="28" rx="3" fill="#4f6858"/>
+    <text x="18" y="8"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="24" font-weight="700" fill="#232a26">
+      核心机制 · 可逐字核验与双向回溯的学习闭环
+    </text>
+    <text x="1104" y="7" text-anchor="end"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="16" fill="#6d766f">
+      texts/*.json → @cite → csref:
+    </text>
+  </g>
+
+  <!-- Step 1 Card -->
+  <g transform="translate(48, 76)">
+    <rect x="0" y="0" width="336" height="218" rx="14" fill="#ffffff" stroke="#dcd6c8" stroke-width="1.5"/>
+    <rect x="0" y="0" width="7" height="218" rx="3.5" fill="#4f6858"/>
+
+    <text x="24" y="38"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18" font-weight="700" fill="#4f6858">
+      01
+    </text>
+    <text x="56" y="38"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="22" font-weight="700" fill="#242b27">
+      课件阅读与逐页提取
+    </text>
+
+    <text x="24" y="76"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="19" fill="#4f5852">
+      PDF / DOCX / PPTX / MD / 图片
+    </text>
+    <text x="24" y="106"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="19" fill="#4f5852">
+      本地转换缓存并提取逐页文本
+    </text>
+
+    <!-- Highlighted Specimen -->
+    <rect x="24" y="128" width="288" height="68" rx="10" fill="#faf7f0" stroke="#e4d6b5" stroke-width="1.2"/>
+    <rect x="36" y="142" width="186" height="22" rx="4" fill="#f3e1b6"/>
+    <text x="42" y="159"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="18" font-weight="600" fill="#5e4418">
+      识别而非回忆原则…
+    </text>
+    <text x="42" y="184"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="16" fill="#7a7364">
+      归一化坐标 [x,y,w,h] · p.1
+    </text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="392" y1="185" x2="424" y2="185" stroke="#4f6858" stroke-width="2.6" marker-end="url(#flow-pine)"/>
+
+  <!-- Step 2 Card -->
+  <g transform="translate(432, 76)">
+    <rect x="0" y="0" width="336" height="218" rx="14" fill="#ffffff" stroke="#dcd6c8" stroke-width="1.5"/>
+    <rect x="0" y="0" width="7" height="218" rx="3.5" fill="#b89352"/>
+
+    <text x="24" y="38"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18" font-weight="700" fill="#9b7838">
+      02
+    </text>
+    <text x="56" y="38"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="22" font-weight="700" fill="#242b27">
+      @cite 逐字核验
+    </text>
+
+    <text x="24" y="76"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="19" fill="#4f5852">
+      回答附带 @cite 页码 | 原文摘录
+    </text>
+    <text x="24" y="106"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="19" fill="#4f5852">
+      在本地已提取文本中逐字比对
+    </text>
+
+    <!-- Verified vs Unverified Badges -->
+    <rect x="24" y="126" width="288" height="34" rx="8" fill="#e9eee8" stroke="#bfd0c3" stroke-width="1.2"/>
+    <text x="38" y="149"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="18" font-weight="600" fill="#314e3d">
+      ✓ 核验通过 → 显示可点来源芯片
+    </text>
+
+    <rect x="24" y="168" width="288" height="34" rx="8" fill="#f6ece8" stroke="#dfc1b7" stroke-width="1.2"/>
+    <text x="38" y="191"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="18" font-weight="600" fill="#8b4536">
+      × 匹配失败 → 显式标为「未核实」
+    </text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="776" y1="185" x2="808" y2="185" stroke="#4f6858" stroke-width="2.6" marker-end="url(#flow-pine)"/>
+
+  <!-- Step 3 Card -->
+  <g transform="translate(816, 76)">
+    <rect x="0" y="0" width="336" height="218" rx="14" fill="#ffffff" stroke="#dcd6c8" stroke-width="1.5"/>
+    <rect x="0" y="0" width="7" height="218" rx="3.5" fill="#4d6478"/>
+
+    <text x="24" y="38"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="18" font-weight="700" fill="#4d6478">
+      03
+    </text>
+    <text x="56" y="38"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="22" font-weight="700" fill="#242b27">
+      csref: 笔记溯源
+    </text>
+
+    <text x="24" y="76"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="19" fill="#4f5852">
+      摘录与回答一键整理进 Markdown
+    </text>
+    <text x="24" y="106"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="19" fill="#4f5852">
+      AI 整理只覆盖选区，不破坏锚点
+    </text>
+
+    <!-- Ochre csref Pill -->
+    <rect x="24" y="128" width="288" height="68" rx="10" fill="#f4eee1" stroke="#d9c49c" stroke-width="1.3"/>
+    <text x="38" y="158"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+          font-size="18" font-weight="700" fill="#735320">
+      ↗ 第04讲.pdf · 第 1 页
+    </text>
+    <text x="38" y="184"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="16" fill="#8b6f3e">
+      csref:r1 · 阅读 / 编辑双态
+    </text>
+  </g>
+
+  <!-- Return Backlink Path: Step 3 -> Step 1 -->
+  <path d="M 984 294 L 984 336 Q 984 348 972 348 L 228 348 Q 216 348 216 336 L 216 304"
+        fill="none" stroke="#b89352" stroke-width="2.6" stroke-dasharray="7 5" marker-end="url(#flow-ochre)"/>
+  <rect x="260" y="328" width="680" height="38" rx="19" fill="#f4eee1" stroke="#d9c49c" stroke-width="1.3"/>
+  <text x="600" y="353" text-anchor="middle"
+        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+        font-size="18" font-weight="600" fill="#6f501e">
+    点击任意已核验出处或 csref: 锚点 → 回到对应课件页码并脉冲高亮原文
+  </text>
+</svg>

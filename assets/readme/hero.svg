@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="360" viewBox="0 0 1200 360"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Carrel — 面向大学生自主学习的本地优先 AI 学习工作空间</title>
+  <desc id="desc">Carrel 首屏标识与三栏学习书桌示意图：左侧课件阅读标注、中间逐字核验 @cite 问答、右侧 csref: 溯源笔记，以暖赭色连线表示双向可回溯。</desc>
+
+  <defs>
+    <marker id="arrow-ochre" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#b89352"/>
+    </marker>
+    <marker id="arrow-pine" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4f6858"/>
+    </marker>
+    <clipPath id="card-clip">
+      <rect x="0" y="0" width="1200" height="360" rx="24"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#card-clip)">
+    <!-- Complete self-contained warm study-desk canvas for GitHub light & dark mode -->
+    <rect width="1200" height="360" fill="#f6f4ef"/>
+
+    <!-- Signature Book-Spine Left Edge Motif -->
+    <rect x="0" y="0" width="14" height="360" fill="#4f6858"/>
+    <rect x="14" y="0" width="3" height="360" fill="#d9c49c"/>
+
+    <!-- Subtle paper border -->
+    <rect x="1" y="1" width="1198" height="358" rx="23" fill="none" stroke="#ded8ca" stroke-width="2"/>
+
+    <!-- Left Column: Brand Identity & Concrete Value -->
+    <g id="title-block" transform="translate(56, 44)">
+      <!-- Compact Vector Carrel Book-Carrel Emblem -->
+      <g transform="translate(0, 2)">
+        <rect x="0" y="0" width="44" height="44" rx="11" fill="#4f6858"/>
+        <rect x="8" y="8" width="28" height="28" rx="5" fill="#fcfbf8"/>
+        <rect x="8" y="8" width="6" height="28" rx="3" fill="#3a5042"/>
+        <path d="M 27 8 L 32 8 L 32 21 L 29.5 18.5 L 27 21 Z" fill="#c9a86a"/>
+        <line x1="18" y1="18" x2="25" y2="18" stroke="#6d7a71" stroke-width="2" stroke-linecap="round"/>
+        <line x1="18" y1="24" x2="31" y2="24" stroke="#9aa39c" stroke-width="2" stroke-linecap="round"/>
+        <line x1="18" y1="30" x2="27" y2="30" stroke="#9aa39c" stroke-width="2" stroke-linecap="round"/>
+      </g>
+
+      <!-- Category Eyebrow -->
+      <text x="58" y="21"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="16" font-weight="600" letter-spacing="1.2" fill="#4f6858">
+        LOCAL-FIRST STUDY WORKSPACE
+      </text>
+      <text x="58" y="42"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+            font-size="16" fill="#68726a">
+        Electron · React 19 · Windows / macOS
+      </text>
+
+      <!-- Project Name (Editorial Serif) -->
+      <text x="0" y="122"
+            font-family="Georgia, 'Songti SC', 'Times New Roman', serif"
+            font-size="68" font-weight="700" letter-spacing="-0.5" fill="#212824">
+        Carrel
+      </text>
+
+      <!-- Concrete Plain-Language Value -->
+      <text x="0" y="168"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+            font-size="24" font-weight="600" fill="#2d332f">
+        面向大学生自主学习的桌面端 AI 学习工作空间
+      </text>
+      <text x="0" y="202"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+            font-size="20" fill="#57615a">
+        课件阅读标注、逐字核验问答与可回溯笔记，落在同一张静谧书桌。
+      </text>
+
+      <!-- Grounded Mechanism Tags -->
+      <g transform="translate(0, 232)">
+        <rect x="0" y="0" width="224" height="38" rx="19" fill="#e9eee8" stroke="#cfdcd1" stroke-width="1"/>
+        <text x="112" y="25" text-anchor="middle"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+              font-size="18" font-weight="600" fill="#354d3e">
+          PDF · Office · Markdown
+        </text>
+
+        <rect x="236" y="0" width="168" height="38" rx="19" fill="#f4eee1" stroke="#dfcfa8" stroke-width="1"/>
+        <text x="320" y="25" text-anchor="middle"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+              font-size="18" font-weight="600" fill="#775824">
+          @cite 逐字核验
+        </text>
+
+        <rect x="416" y="0" width="170" height="38" rx="19" fill="#f4eee1" stroke="#dfcfa8" stroke-width="1"/>
+        <text x="501" y="25" text-anchor="middle"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+              font-size="18" font-weight="600" fill="#775824">
+          csref: 锚点回跳
+        </text>
+      </g>
+    </g>
+
+    <!-- Right Column: Project-Native 3-Pane Desk & Trace Loop Schematic -->
+    <g id="desk-schematic" transform="translate(692, 34)">
+      <!-- Recessed Linen Desk Surface -->
+      <rect x="0" y="0" width="464" height="292" rx="18" fill="#eae4d8" stroke="#dad3c4" stroke-width="1.5"/>
+
+      <!-- Mini Window Header Bar -->
+      <circle cx="22" cy="20" r="4.5" fill="#c9c2b4"/>
+      <circle cx="38" cy="20" r="4.5" fill="#c9c2b4"/>
+      <circle cx="54" cy="20" r="4.5" fill="#c9c2b4"/>
+      <text x="232" y="25" text-anchor="middle"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+            font-size="16" font-weight="600" fill="#5e6760">
+        三栏浮起纸页 · 双向溯源书桌
+      </text>
+
+      <!-- Sheet 1: Reader -->
+      <g transform="translate(14, 40)">
+        <rect x="0" y="0" width="144" height="196" rx="11" fill="#ffffff" stroke="#d8d1c2" stroke-width="1.2"/>
+        <rect x="0" y="0" width="5" height="196" rx="2.5" fill="#4f6858"/>
+        <text x="16" y="30"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+              font-size="18" font-weight="700" fill="#2d332f">
+          课件原文
+        </text>
+        <line x1="16" y1="42" x2="128" y2="42" stroke="#ece7dc" stroke-width="1"/>
+        <!-- Simulated document lines -->
+        <rect x="16" y="54" width="94" height="8" rx="4" fill="#d9d5cc"/>
+        <rect x="16" y="70" width="110" height="8" rx="4" fill="#e5e1d8"/>
+        <!-- Highlighted Evidence Span -->
+        <rect x="14" y="88" width="116" height="36" rx="6" fill="#f6e7c5" stroke="#d9bc82" stroke-width="1.2"/>
+        <text x="22" y="112"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+              font-size="18" font-weight="600" fill="#6b4e1e">
+          p.1 高亮原文
+        </text>
+        <rect x="16" y="138" width="102" height="8" rx="4" fill="#e5e1d8"/>
+        <rect x="16" y="154" width="84" height="8" rx="4" fill="#ece8df"/>
+        <rect x="16" y="170" width="66" height="8" rx="4" fill="#ece8df"/>
+      </g>
+
+      <!-- Sheet 2: Verified AI Q&A -->
+      <g transform="translate(166, 40)">
+        <rect x="0" y="0" width="136" height="196" rx="11" fill="#ffffff" stroke="#d8d1c2" stroke-width="1.2"/>
+        <text x="14" y="30"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+              font-size="18" font-weight="700" fill="#2d332f">
+          核验问答
+        </text>
+        <line x1="14" y1="42" x2="122" y2="42" stroke="#ece7dc" stroke-width="1"/>
+        <!-- User question pill -->
+        <rect x="34" y="54" width="88" height="24" rx="8" fill="#e9eee8"/>
+        <rect x="46" y="63" width="64" height="6" rx="3" fill="#6c8274"/>
+        <!-- AI Answer lines -->
+        <rect x="14" y="92" width="106" height="8" rx="4" fill="#d9d5cc"/>
+        <rect x="14" y="108" width="92" height="8" rx="4" fill="#e5e1d8"/>
+        <!-- Verified @cite chip -->
+        <rect x="14" y="128" width="108" height="32" rx="8" fill="#e9eee8" stroke="#b9cbbd" stroke-width="1.2"/>
+        <text x="68" y="150" text-anchor="middle"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+              font-size="18" font-weight="700" fill="#324f3e">
+          ✓ 第 1 页
+        </text>
+        <rect x="14" y="170" width="76" height="8" rx="4" fill="#ece8df"/>
+      </g>
+
+      <!-- Sheet 3: Traceable Notes -->
+      <g transform="translate(310, 40)">
+        <rect x="0" y="0" width="140" height="196" rx="11" fill="#ffffff" stroke="#d8d1c2" stroke-width="1.2"/>
+        <text x="14" y="30"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+              font-size="18" font-weight="700" fill="#2d332f">
+          溯源笔记
+        </text>
+        <line x1="14" y1="42" x2="126" y2="42" stroke="#ece7dc" stroke-width="1"/>
+        <rect x="14" y="54" width="90" height="9" rx="4" fill="#cfcabf"/>
+        <rect x="14" y="72" width="112" height="8" rx="4" fill="#e5e1d8"/>
+        <rect x="14" y="88" width="100" height="8" rx="4" fill="#e5e1d8"/>
+        <!-- Blockquote bar -->
+        <rect x="14" y="106" width="3" height="22" rx="1.5" fill="#b89352"/>
+        <rect x="23" y="111" width="92" height="8" rx="4" fill="#dfd9cb"/>
+        <!-- Ochre csref Anchor Chip -->
+        <rect x="14" y="140" width="112" height="34" rx="8" fill="#f4eee1" stroke="#d9c49c" stroke-width="1.2"/>
+        <text x="70" y="163" text-anchor="middle"
+              font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+              font-size="18" font-weight="700" fill="#775824">
+          ↗ csref
+        </text>
+      </g>
+
+      <!-- Forward Trace Arrow: Highlight -> Verified @cite -> Note -->
+      <path d="M 144 146 C 154 146, 158 182, 176 184" fill="none" stroke="#4f6858" stroke-width="2.2" marker-end="url(#arrow-pine)"/>
+      <path d="M 290 184 C 302 184, 304 196, 320 196" fill="none" stroke="#4f6858" stroke-width="2.2" marker-end="url(#arrow-pine)"/>
+
+      <!-- Bottom Return Backlink Arc: csref -> Highlighted Page -->
+      <path d="M 380 216 L 380 264 Q 380 274 370 274 L 96 274 Q 86 274 86 264 L 86 168"
+            fill="none" stroke="#b89352" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#arrow-ochre)"/>
+      <rect x="148" y="255" width="174" height="28" rx="14" fill="#f4eee1" stroke="#d9c49c" stroke-width="1.2"/>
+      <text x="235" y="275" text-anchor="middle"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+            font-size="18" font-weight="600" fill="#735420">
+        点击回跳原页高亮
+      </text>
+    </g>
+  </g>
+</svg>

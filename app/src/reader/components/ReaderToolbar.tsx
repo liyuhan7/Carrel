@@ -281,63 +281,96 @@ export function ReaderToolbar ({
               <span className="tool-caret" aria-hidden="true">▾</span>
             </button>
             {menu === 'manage' ? (
-              <div className="tool-menu-panel is-wide is-right" role="menu" aria-label="标注管理">
-                <div className="tool-menu-title">标注管理</div>
-                <label className="tool-menu-row">
-                  <input
-                    type="checkbox"
-                    checked={showAnnotations}
-                    onChange={(event) => onToggleAnnotations(event.target.checked)}
-                  />
-                  显示所有标注
+              <div className="tool-menu-panel is-wide is-right anno-manage-panel" role="menu" aria-label="标注管理">
+                <div className="anno-manage-head">
+                  <span className="tool-menu-title">标注管理</span>
+                  <button
+                    type="button"
+                    className={`anno-filter-reset${filtersActive ? ' is-active' : ''}`}
+                    disabled={!filtersActive}
+                    onClick={() => onFilters({ kinds: [], colors: [], statuses: [] })}
+                  >
+                    清除筛选
+                  </button>
+                </div>
+
+                <label className="anno-visibility-row">
+                  <span>显示所有标注</span>
+                  <span className={`anno-switch${showAnnotations ? ' is-on' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={showAnnotations}
+                      onChange={(event) => onToggleAnnotations(event.target.checked)}
+                    />
+                    <span className="anno-switch-thumb" aria-hidden="true" />
+                  </span>
                 </label>
 
                 <div className="reader-filter-panel">
-                  <div className="filter-group">
+                  <div className="filter-section">
                     <span className="filter-label">类型</span>
-                    {KINDS.map((kind) => (
-                      <label key={kind} className="filter-check">
-                        <input
-                          type="checkbox"
-                          checked={filters.kinds.length === 0 || filters.kinds.includes(kind)}
-                          onChange={() => onFilters({ ...filters, kinds: toggle(filters.kinds, kind, KINDS) })}
-                        />
-                        {KIND_LABEL[kind]}
-                      </label>
-                    ))}
+                    <div className="filter-grid filter-grid-4">
+                      {KINDS.map((kind) => {
+                        const checked = filters.kinds.length === 0 || filters.kinds.includes(kind)
+                        return (
+                          <button
+                            key={kind}
+                            type="button"
+                            className={`filter-pill${checked ? ' is-checked' : ''}`}
+                            aria-pressed={checked}
+                            onClick={() => onFilters({ ...filters, kinds: toggle(filters.kinds, kind, KINDS) })}
+                          >
+                            {KIND_LABEL[kind]}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
-                  <div className="filter-group">
+
+                  <div className="filter-section">
                     <span className="filter-label">状态</span>
-                    {STATUS_OPTIONS.map((status) => (
-                      <label key={status} className="filter-check">
-                        <input
-                          type="checkbox"
-                          checked={filters.statuses.length === 0 || filters.statuses.includes(status)}
-                          onChange={() => onFilters({ ...filters, statuses: toggle(filters.statuses, status, STATUS_OPTIONS) })}
-                        />
-                        {STATUS_LABEL[status]}
-                      </label>
-                    ))}
+                    <div className="filter-grid filter-grid-3">
+                      {STATUS_OPTIONS.map((status) => {
+                        const checked = filters.statuses.length === 0 || filters.statuses.includes(status)
+                        return (
+                          <button
+                            key={status}
+                            type="button"
+                            className={`filter-pill${checked ? ' is-checked' : ''}`}
+                            aria-pressed={checked}
+                            onClick={() => onFilters({ ...filters, statuses: toggle(filters.statuses, status, STATUS_OPTIONS) })}
+                          >
+                            {STATUS_LABEL[status]}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
-                  <div className="filter-group">
+
+                  <div className="filter-section">
                     <span className="filter-label">颜色</span>
-                    {PALETTE.map((swatch) => (
-                      <label key={swatch} className="filter-check">
-                        <input
-                          type="checkbox"
-                          checked={filters.colors.length === 0 || filters.colors.includes(swatch)}
-                          onChange={() => onFilters({ ...filters, colors: toggle(filters.colors, swatch, PALETTE) })}
-                        />
-                        <span className="ann-color" style={{ background: swatch }} />
-                      </label>
-                    ))}
-                    <button
-                      type="button"
-                      className="link"
-                      onClick={() => onFilters({ kinds: [], colors: [], statuses: [] })}
-                    >
-                      清除筛选
-                    </button>
+                    <div className="filter-swatches">
+                      {PALETTE.map((swatch) => {
+                        const checked = filters.colors.length === 0 || filters.colors.includes(swatch)
+                        return (
+                          <button
+                            key={swatch}
+                            type="button"
+                            className={`filter-swatch${checked ? ' is-checked' : ''}`}
+                            style={{ background: swatch }}
+                            aria-label={`筛选颜色 ${swatch}`}
+                            aria-pressed={checked}
+                            onClick={() => onFilters({ ...filters, colors: toggle(filters.colors, swatch, PALETTE) })}
+                          >
+                            {checked ? (
+                              <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                                <path d="M2.6 6.2 5 8.5 9.4 3.7" stroke="#fcfbf8" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            ) : null}
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>

@@ -40,7 +40,7 @@ function NoteShortcuts () {
       const mod = event.metaKey || event.ctrlKey
       if (!mod || event.altKey) return
       const key = event.key.toLowerCase()
-      if (key === 'k') {
+      if (key === 'j' && !event.shiftKey) {
         event.preventDefault()
         event.stopPropagation()
         useNoteUi.getState().openSwitcher()
@@ -100,11 +100,13 @@ export function NoteTabs ({ trailing }: { trailing?: ReactNode }) {
             </div>
           )
         })}
+      </div>
+      <div className="note-tabs-actions">
         <button type="button" className="note-tab-add" title="新建笔记（Ctrl+N）" onClick={() => newNoteAndFocusTitle()}>
           ＋
         </button>
+        {trailing}
       </div>
-      {trailing ? <div className="note-tabs-actions">{trailing}</div> : null}
     </div>
   )
 }

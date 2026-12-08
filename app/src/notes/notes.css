@@ -2,7 +2,7 @@
    Scoped with .note-* / .capture-* so nothing leaks into the shared shell. */
 
 /* Keep the note toolbar readable in the narrow side pane. */
-.note-toolbar { flex-wrap: wrap; row-gap: 4px; }
+.note-toolbar { flex-wrap: wrap; row-gap: 6px; }
 .note-toolbar .seg button,
 .note-toolbar .note-tools button,
 .note-toolbar .btn { white-space: nowrap; }
@@ -14,17 +14,20 @@
   align-items: center;
   gap: 4px;
   margin-left: auto;
-  padding-left: 8px;
+  padding-left: 6px;
   border-left: 1px solid var(--border-default);
+  flex-shrink: 0;
 }
-.note-editor-pane .note-aux { gap: 2px; padding-left: 6px; }
+.note-editor-pane .note-aux { gap: 4px; padding-left: 6px; border-left: 0; }
 .note-aux .btn { flex: 0 0 auto; }
 
 .note-tabs-bar {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 8px 0;
+  gap: 6px;
+  height: 40px;
+  flex: 0 0 40px;
+  padding: 0 10px;
   min-width: 0;
 }
 .note-tabs {
@@ -34,7 +37,10 @@
   align-items: center;
   gap: 2px;
   overflow-x: auto;
+  padding-right: 10px;
   scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent 100%);
 }
 .note-tabs::-webkit-scrollbar { display: none; }
 .note-tabs-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
@@ -43,30 +49,37 @@
 .note-tab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: 150px;
-  height: 26px;
-  padding: 0 6px 0 9px;
+  gap: 4px;
+  flex: 0 0 auto;
+  max-width: 132px;
+  height: 28px;
+  padding: 0 4px 0 9px;
   border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
+  border-radius: 8px;
   background: transparent;
-  color: var(--muted);
-  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-size: 12px;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast);
 }
 .note-tab:hover { background: var(--surface-2); color: var(--ink-2); }
 .note-tab.is-active {
-  background: var(--surface);
-  border-color: var(--line);
-  color: var(--ink);
+  background: var(--brand-soft);
+  border-color: transparent;
+  color: var(--brand-primary);
+  font-weight: 500;
 }
-.note-tab-title { overflow: hidden; text-overflow: ellipsis; }
+.note-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .note-tab-close {
-  width: 15px;
-  height: 15px;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   background: transparent;
   color: var(--faint);
   font-size: 10px;
@@ -74,15 +87,28 @@
 }
 .note-tab-close:hover { background: var(--surface-3); color: var(--ink-2); }
 .note-tab-add {
-  height: 24px;
-  min-width: 24px;
+  height: 26px;
+  min-width: 26px;
   margin-left: 2px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
   background: transparent;
   color: var(--muted);
 }
 .note-tab-add:hover { background: var(--surface-2); color: var(--ink); }
+
+.note-course-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--evidence-soft);
+  color: #6b5733;
+  font-size: 12px;
+}
+.note-course-hint .link { color: var(--brand-primary); font-weight: 500; white-space: nowrap; }
 
 .capture-menu {
   position: fixed;

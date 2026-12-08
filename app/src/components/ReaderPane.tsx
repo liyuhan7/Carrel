@@ -95,6 +95,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const [domMatchCount, setDomMatchCount] = useState(0)
   const [mdShowToc, setMdShowToc] = useState(false)
   const [mdShowSource, setMdShowSource] = useState(false)
+  const [annoToolsOpen, setAnnoToolsOpen] = useState(false)
   const [draft, setDraft] = useState('1')
   // >>> integration:course-reading-annotation
   const [resourceId, setResourceId] = useState<string | null>(null)
@@ -122,6 +123,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const page = file ? workspace.pages[file.id] ?? 1 : 1
   const pageCount = file?.pageCount || 1
   const zoom = workspace.zoom
+  const showAnnoToolbar = pdfMode && (annoToolsOpen || tool !== 'select' || panMode)
 
   useEffect(() => {
     setDomMatchCount(0)
@@ -585,10 +587,10 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               </div>
             )
           })}
-          <button type="button" className="tab-add" title="导入资料" onClick={() => void importDialog()}>
-            ＋
-          </button>
         </div>
+        <button type="button" className="tab-add" title="导入资料" onClick={() => void importDialog()}>
+          ＋
+        </button>
         <button type="button" className="icon-btn" title="收起课件区" onClick={onCollapse}>
           ‹
         </button>
@@ -662,6 +664,23 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                     标注 {pageAnnotations.length > 0 ? pageAnnotations.length : ''}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  className={`tool reader-anno-toggle${showAnnoToolbar ? ' is-active' : ''}`}
+                  aria-pressed={showAnnoToolbar}
+                  title="展开或收起批注工具栏"
+                  onClick={() => {
+                    if (showAnnoToolbar) {
+                      setAnnoToolsOpen(false)
+                      setTool('select')
+                      setPanMode(false)
+                    } else {
+                      setAnnoToolsOpen(true)
+                    }
+                  }}
+                >
+                  批注工具
+                </button>
               </>
             ) : null}
 
@@ -699,7 +718,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
           </div>
 
           {/* >>> integration:course-reading-annotation */}
-          {pdfMode ? (
+          {showAnnoToolbar ? (
             <ReaderToolbar
               tool={tool}
               onTool={setTool}

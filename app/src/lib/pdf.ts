@@ -7,18 +7,28 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 export type PdfDoc = PDFDocumentProxy
 
 const docs = new Map<string, PdfDoc>()
+const pendingDocs = new Map<string, Promise<PdfDoc>>()
 
 export async function loadPdf (fileId: string, bytes: Uint8Array): Promise<PdfDoc> {
   const cached = docs.get(fileId)
   if (cached) return cached
-  const doc = await pdfjs.getDocument({
-    data: bytes,
+  const inflight = pendingDocs.get(fileId)
+  if (inflight) return inflight
+  const task = pdfjs.getDocument({
+    data: bytes.slice(),
     cMapUrl: 'cmaps/',
     cMapPacked: true,
     standardFontDataUrl: 'standard_fonts/'
-  }).promise
-  docs.set(fileId, doc)
-  return doc
+  }).promise.then((doc) => {
+    docs.set(fileId, doc)
+    pendingDocs.delete(fileId)
+    return doc
+  }, (err) => {
+    pendingDocs.delete(fileId)
+    throw err
+  })
+  pendingDocs.set(fileId, task)
+  return task
 }
 
 export function cachedPdf (fileId: string): PdfDoc | undefined {

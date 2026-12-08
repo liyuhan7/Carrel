@@ -190,27 +190,6 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
         </button>
       </div>
 
-      <div className="context-strip">
-        <span className="context-label">上下文</span>
-        <span className="context-value">
-          {activeFile ? `${activeFile.name} · 第 ${page} 页` : '没有打开的资料'}
-          {scope === 'file' ? ' · 整份文件' : scope === 'selection' ? ' · 选中内容优先' : ''}
-        </span>
-        <Popover align="right" width={240} trigger={() => <span className="context-change">调整</span>}>
-          {(['selection', 'page', 'file'] as ContextScope[]).map((item) => (
-            <button
-              key={item}
-              type="button"
-              className={`menu-item${scope === item ? ' is-active' : ''}`}
-              onClick={() => setContextScope(item)}
-            >
-              <span className="menu-name">{SCOPE_LABEL[item]}</span>
-              {scope === item ? <span className="menu-check">✓</span> : null}
-            </button>
-          ))}
-        </Popover>
-      </div>
-
       <div className="chat" ref={listRef}>
         {thread.length === 0 ? (
           <div className="chat-empty">
@@ -269,7 +248,18 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   附本页截图
                 </label>
               ) : null}
-              <Popover align="left" width={230} trigger={() => <span className="scope-btn">{SCOPE_LABEL[scope]}</span>}>
+              <Popover
+                align="left"
+                width={230}
+                trigger={() => (
+                  <span
+                    className="scope-btn"
+                    title={activeFile ? `当前上下文：${activeFile.name} · 第 ${page} 页` : '选择上下文范围'}
+                  >
+                    {activeFile ? `第 ${page} 页 · ${SCOPE_LABEL[scope]} ▾` : `${SCOPE_LABEL[scope]} ▾`}
+                  </span>
+                )}
+              >
                 {(['selection', 'page', 'file'] as ContextScope[]).map((item) => (
                   <button
                     key={item}
@@ -282,7 +272,6 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                   </button>
                 ))}
               </Popover>
-              <span className="muted">{active?.connection.name}</span>
             </div>
             {streaming ? (
               <button type="button" className="btn btn-small" onClick={stopAnswer}>

@@ -4,7 +4,7 @@ import { NoteEditor } from './NoteEditor'
 import { formatTime, truncate } from '../lib/format'
 import { courseNameOf } from './CourseSelect'
 // >>> integration:note-capture-editing
-import { NoteModuleHost, NoteTabs } from '../notes/NoteModuleHost'
+import { NoteModuleHost } from '../notes/NoteModuleHost'
 // <<< integration:note-capture-editing
 
 const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -47,10 +47,6 @@ export function NotesPage () {
         </div>
         {/* <<< integration:note-capture-editing */}
       </header>
-
-      {/* >>> integration:note-capture-editing */}
-      <NoteTabs />
-      {/* <<< integration:note-capture-editing */}
 
       <div className="notes-layout">
         <aside className="notes-list">

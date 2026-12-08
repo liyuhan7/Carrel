@@ -40,7 +40,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const caretRequest = useNoteUi((s) => s.caret)
   // <<< integration:note-capture-editing
 
-  const [mode, setMode] = useState<'edit' | 'preview'>('edit')
+  const [mode, setMode] = useState<'edit' | 'preview'>(() => (note.body.trim() ? 'preview' : 'edit'))
   const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [instruction, setInstruction] = useState('润色，保持原意')
@@ -143,6 +143,8 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   useEffect(() => {
     noteSessions.ensure(note.id, note.body, storedBlocks ?? [])
     if (composingRef.current) return
+    const nextMode = note.body.trim() ? 'preview' : 'edit'
+    setMode(nextMode)
     const restored = noteSessions.restore(note.id, note.body)
     const area = areaRef.current
     if (area) {
@@ -180,12 +182,13 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   useEffect(() => {
     if (!uiFocus || uiFocus.noteId !== note.id) return
     if (uiFocus.target === 'title') {
-      titleRef.current?.focus()
-      titleRef.current?.select()
+      setMode('edit')
+      requestAnimationFrame(() => {
+        titleRef.current?.focus()
+        titleRef.current?.select()
+      })
       return
     }
-    const area = areaRef.current
-    if (!area) return
     const block = uiFocus.blockId ? (storedBlocks ?? []).find((item) => item.blockId === uiFocus.blockId) : undefined
     // Prefer the stored writing position: it already points at the blank line
     // after an inserted block instead of the end of the block text.
@@ -196,10 +199,14 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         ? block.to
         : note.body.length
     setMode('edit')
-    area.focus()
-    area.setSelectionRange(caret, caret)
-    noteSessions.setSelection(note.id, caret, caret)
-    requestAnimationFrame(() => scrollToOffset(caret))
+    requestAnimationFrame(() => {
+      const area = areaRef.current
+      if (!area) return
+      area.focus()
+      area.setSelectionRange(caret, caret)
+      noteSessions.setSelection(note.id, caret, caret)
+      scrollToOffset(caret)
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uiFocus?.nonce])
 
@@ -233,26 +240,33 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
 
   const onPreviewClick = async (event: MouseEvent<HTMLDivElement>) => {
     const link = (event.target as HTMLElement).closest('a[data-ref]')
-    if (!link) return
-    event.preventDefault()
-    const linkId = link.getAttribute('data-ref') || ''
-    // >>> integration:note-capture-editing
-    const view = sourceStatus(linkId, statusInput)
-    if (view.link) {
-      try {
-        await useStore.getState().navigation.navigateToLink(linkId)
-      } catch (error) {
-        notify((error as Error).message || '无法打开来源', 'error')
+    if (link) {
+      event.preventDefault()
+      const linkId = link.getAttribute('data-ref') || ''
+      // >>> integration:note-capture-editing
+      const view = sourceStatus(linkId, statusInput)
+      if (view.link) {
+        try {
+          await useStore.getState().navigation.navigateToLink(linkId)
+        } catch (error) {
+          notify((error as Error).message || '无法打开来源', 'error')
+        }
+        return
       }
+      // <<< integration:note-capture-editing
+      void openRef(linkId)
       return
     }
-    // <<< integration:note-capture-editing
-    void openRef(linkId)
+    if ((event.target as HTMLElement).closest('a, button')) return
+    const selected = window.getSelection()?.toString() ?? ''
+    if (selected.length > 0) return
+    setMode('edit')
+    requestAnimationFrame(() => areaRef.current?.focus())
   }
 
   // >>> integration:note-capture-editing
   const inlineRefIds = new Set((note.body.match(/csref:([^\s)]+)/g) ?? []).map((item) => item.slice(6)))
-  const chipRefs = note.refs.filter((ref) => !inlineRefIds.has(ref.id))
+  const chipRefs = mode === 'edit' ? note.refs : note.refs.filter((ref) => !inlineRefIds.has(ref.id))
   // <<< integration:note-capture-editing
 
   return (
@@ -268,47 +282,56 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
           // <<< integration:note-capture-editing
           onChange={(event) => updateNote(note.id, { title: event.target.value })}
         />
-        <CourseSelect
-          value={note.courseId}
-          onChange={(courseId) => setNoteCourse(note.id, courseId)}
-          className="note-course"
-        />
-        <div className="note-menu" ref={menuRef}>
-          <button
-            type="button"
-            className="icon-btn note-more"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label="笔记操作"
-            title="笔记操作"
-            onClick={() => setMenuOpen((value) => !value)}
-          >
-            ⋯
-          </button>
-          {menuOpen ? (
-            <div className="popover popover-right note-menu-panel" role="menu">
-              <button
-                type="button"
-                className="menu-item is-danger"
-                onClick={() => {
-                  setMenuOpen(false)
-                  if (confirm(`删除笔记「${note.title || '未命名笔记'}」？可在提示中撤销恢复`)) deleteNote(note.id)
-                }}
-              >
-                删除笔记
-              </button>
-            </div>
-          ) : null}
+        <div className="note-head-meta">
+          <CourseSelect
+            value={note.courseId}
+            onChange={(courseId) => setNoteCourse(note.id, courseId)}
+            className="note-course"
+          />
+          <div className="note-menu" ref={menuRef}>
+            <button
+              type="button"
+              className="icon-btn note-more"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label="笔记操作"
+              title="笔记操作"
+              onClick={() => setMenuOpen((value) => !value)}
+            >
+              ⋯
+            </button>
+            {menuOpen ? (
+              <div className="popover popover-right note-menu-panel" role="menu">
+                <button
+                  type="button"
+                  className="menu-item is-danger"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    if (confirm(`删除笔记「${note.title || '未命名笔记'}」？可在提示中撤销恢复`)) deleteNote(note.id)
+                  }}
+                >
+                  删除笔记
+                </button>
+              </div>
+            ) : null}
+          </div>
         </div>
       </div>
 
       <div className="note-toolbar">
         <div className="seg" role="group" aria-label="编辑模式">
-          <button type="button" aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}>
-            编辑
-          </button>
           <button type="button" aria-pressed={mode === 'preview'} onClick={() => setMode('preview')}>
-            预览
+            阅读
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === 'edit'}
+            onClick={() => {
+              setMode('edit')
+              requestAnimationFrame(() => areaRef.current?.focus())
+            }}
+          >
+            编辑
           </button>
         </div>
         {mode === 'edit' ? (
@@ -476,16 +499,18 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       ) : null}
       {/* <<< integration:note-capture-editing */}
 
-      <div className="note-foot">
-        {selection ? (
-          <button type="button" className="link" onClick={insertSelectionToNote}>
-            插入当前选中内容
-          </button>
-        ) : null}
-        {saveStatus !== 'saved' ? (
-          <span className="note-save">{saveStatus === 'saving' ? '保存中…' : '保存失败'}</span>
-        ) : null}
-      </div>
+      {selection || (variant === 'page' && saveStatus !== 'saved') ? (
+        <div className="note-foot">
+          {selection ? (
+            <button type="button" className="link" onClick={insertSelectionToNote}>
+              插入当前选中内容
+            </button>
+          ) : null}
+          {variant === 'page' && saveStatus !== 'saved' ? (
+            <span className="note-save">{saveStatus === 'saving' ? '保存中…' : '保存失败'}</span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }

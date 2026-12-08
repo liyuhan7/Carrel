@@ -12,8 +12,11 @@ const ITEMS = [
 
 export function TopBar () {
   const view = useStore((s) => s.view)
+  const files = useStore((s) => s.files)
+  const activeTab = useStore((s) => s.workspace.activeTab)
   const setView = useStore((s) => s.setView)
   const openSettings = useStore((s) => s.openSettings)
+  const activeFile = activeTab ? files.find((item) => item.id === activeTab) : null
 
   return (
     <header className="topbar">
@@ -41,14 +44,26 @@ export function TopBar () {
       </nav>
 
       <div className="top-actions">
+        {activeFile && view !== 'workspace' ? (
+          <button
+            type="button"
+            className="btn btn-small topbar-resume"
+            title={`回到学习空间：${activeFile.name}`}
+            onClick={() => setView('workspace')}
+          >
+            <span className="topbar-resume-dot" aria-hidden="true" />
+            返回学习空间
+          </button>
+        ) : null}
         {/* >>> integration:unified-content-index */}
         <button
           type="button"
-          className="btn btn-ghost"
+          className="btn btn-ghost topbar-search-btn"
           title="统一内容检索（Ctrl/Cmd + Shift + F）"
           onClick={() => useIndexUi.getState().openSearch()}
         >
-          检索
+          <span>检索</span>
+          <kbd className="top-kbd">Ctrl+Shift+F</kbd>
         </button>
         {/* <<< integration:unified-content-index */}
         <button type="button" className="btn btn-ghost" onClick={() => openSettings()}>

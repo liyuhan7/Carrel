@@ -96,11 +96,14 @@ export function FilePreview ({ file, width = 180, className = '', fill = false }
   const textKey = `${file.id}:${file.hash}`
   const [thumb, setThumb] = useState<ThumbEntry | null>(() => imageCache.get(key) ?? null)
   const [lines, setLines] = useState<string[] | null>(() => textOpeningCache.get(textKey) ?? null)
+  const lastFileIdRef = useState(() => ({ current: file.id }))[0]
 
   const usePdf = isPdfMode(file)
 
   useEffect(() => {
     let cancelled = false
+    const fileChanged = lastFileIdRef.current !== file.id
+    lastFileIdRef.current = file.id
 
     if (usePdf || file.kind === 'image') {
       setLines(null)
@@ -109,7 +112,7 @@ export function FilePreview ({ file, width = 180, className = '', fill = false }
         setThumb(hit)
         return
       }
-      setThumb(null)
+      if (fileChanged) setThumb(null)
       void (async () => {
         try {
           const next = usePdf
@@ -161,7 +164,7 @@ export function FilePreview ({ file, width = 180, className = '', fill = false }
       style={fill || isLandscape ? undefined : { width }}
     >
       {thumb ? (
-        <img src={thumb.url} alt="" loading="lazy" />
+        <img src={thumb.url} alt="" />
       ) : showText ? (
         <div className="file-preview-text" aria-hidden="true">
           {lines.slice(0, 8).map((line, index) => (

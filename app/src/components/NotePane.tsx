@@ -11,10 +11,23 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
   onCollapse: () => void
 }) {
   const notes = useStore((s) => s.notes)
+  const files = useStore((s) => s.files)
+  const courses = useStore((s) => s.courses)
+  const activeTab = useStore((s) => s.workspace.activeTab)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
+  const selectNote = useStore((s) => s.selectNote)
   const createNote = useStore((s) => s.createNote)
 
   const note = notes.find((item) => item.id === activeNoteId) ?? notes[0]
+  const activeFile = activeTab ? files.find((item) => item.id === activeTab) : null
+  const fileCourse = activeFile?.courseId ? courses.find((item) => item.id === activeFile.courseId) : null
+  const noteCourse = note?.courseId ? courses.find((item) => item.id === note.courseId) : null
+  const courseMismatch = Boolean(fileCourse && noteCourse && fileCourse.id !== noteCourse.id)
+  const matchingCourseNote = courseMismatch
+    ? notes
+        .filter((item) => item.courseId === fileCourse!.id)
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null
+    : null
 
   if (collapsed) {
     return (
@@ -39,7 +52,7 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
             <button
               type="button"
               className="icon-btn"
-              title="切换笔记（Ctrl+K）"
+              title="切换笔记（Ctrl+J）"
               onClick={() => useNoteUi.getState().openSwitcher()}
             >
               ⌕
@@ -51,6 +64,25 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
         }
       />
       {/* <<< integration:note-capture-editing */}
+
+      {courseMismatch && fileCourse ? (
+        <div className="note-course-hint" role="status">
+          <span>当前课件属于「{fileCourse.name}」</span>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              if (matchingCourseNote) {
+                selectNote(matchingCourseNote.id)
+              } else {
+                createNote(`${fileCourse.name} · 笔记`, fileCourse.id)
+              }
+            }}
+          >
+            {matchingCourseNote ? '切到该课笔记' : '新建该课笔记'}
+          </button>
+        </div>
+      ) : null}
 
       {note ? (
         <NoteEditor note={note} variant="pane" />

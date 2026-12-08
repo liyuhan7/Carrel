@@ -24,12 +24,19 @@ let mainWindow = null
 let allowClose = false
 
 function createWindow () {
+  const iconCandidates = [
+    path.join(DIST, 'icons', 'carrel-emblem.png'),
+    path.join(__dirname, '..', 'public', 'icons', 'carrel-emblem.png')
+  ]
+  const windowIcon = iconCandidates.find((candidate) => fs.existsSync(candidate))
+
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
     minWidth: 1080,
     minHeight: 680,
-    backgroundColor: '#eef0ee',
+    backgroundColor: '#f6f4ef',
+    icon: windowIcon,
     title: 'Carrel',
     show: false,
     webPreferences: {

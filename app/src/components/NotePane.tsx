@@ -1,5 +1,6 @@
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
+import { IconChevronRight, IconSearch } from './Icons'
 // >>> integration:note-capture-editing
 import { NoteModuleHost, NoteTabs } from '../notes/NoteModuleHost'
 import { useNoteUi } from '../notes/ui'
@@ -53,12 +54,13 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
               type="button"
               className="icon-btn"
               title="切换笔记（Ctrl+J）"
+              aria-label="切换笔记"
               onClick={() => useNoteUi.getState().openSwitcher()}
             >
-              ⌕
+              <IconSearch size={14} />
             </button>
-            <button type="button" className="icon-btn" title="收起笔记区" onClick={onCollapse}>
-              ›
+            <button type="button" className="icon-btn" title="收起笔记区" aria-label="收起笔记区" onClick={onCollapse}>
+              <IconChevronRight size={15} />
             </button>
           </>
         }
@@ -88,6 +90,7 @@ export function NotePane ({ collapsed, onExpand, onCollapse }: {
         <NoteEditor note={note} variant="pane" />
       ) : (
         <div className="doc-empty">
+          <img src="icons/empty-notes.png" className="empty-spot-icon is-compact" alt="" />
           <p>还没有笔记。</p>
           <button type="button" className="btn btn-small" onClick={() => createNote()}>
             新建笔记

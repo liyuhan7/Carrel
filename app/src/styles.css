@@ -184,16 +184,6 @@ ul { margin: 0; padding: 0; list-style: none; }
   border-radius: 50%;
   background: var(--brand-primary);
 }
-.topbar-search-btn { gap: 8px; }
-.top-kbd {
-  padding: 1px 5px;
-  border: 1px solid var(--border-default);
-  border-radius: 4px;
-  background: var(--bg-surface);
-  color: var(--faint);
-  font-size: 10.5px;
-  line-height: 1.4;
-}
 
 .save-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
 .save-dot.is-saving { background: var(--evidence); }
@@ -1188,9 +1178,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .note-preview code { padding: 1px 4px; border-radius: 3px; background: var(--surface-2); font-size: 12px; }
 .note-preview a { color: var(--accent); cursor: pointer; }
 .note-preview .ref-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  display: inline-block;
   max-width: 100%;
   padding: 2px 9px;
   border: 1px solid var(--accent-gold);
@@ -1202,12 +1190,13 @@ ul { margin: 0; padding: 0; list-style: none; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  vertical-align: middle;
   text-decoration: none;
   cursor: pointer;
   transition: background var(--motion-fast), border-color var(--motion-fast);
 }
 .note-preview .ref-link::before {
-  content: "↗";
+  content: "↗ ";
   font-size: 11px;
   color: #8a7040;
 }

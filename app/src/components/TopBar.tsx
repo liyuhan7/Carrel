@@ -1,4 +1,5 @@
 import { useStore } from '../store'
+import { IconSearch } from './Icons'
 // >>> integration:unified-content-index
 import { useIndexUi } from '../index/uiState'
 // <<< integration:unified-content-index
@@ -21,12 +22,7 @@ export function TopBar () {
   return (
     <header className="topbar">
       <div className="brand">
-        <span className="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 20 20" fill="none">
-            <path d="M6 3.5h7.5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6z" stroke="currentColor" strokeWidth="1.4" />
-            <path d="M6 3.5v13" stroke="var(--evidence)" strokeWidth="2.6" />
-          </svg>
-        </span>
+        <img src="icons/carrel-emblem.png" className="brand-emblem" alt="" />
         <span className="brand-name">Carrel</span>
       </div>
 
@@ -62,8 +58,8 @@ export function TopBar () {
           title="统一内容检索（Ctrl/Cmd + Shift + F）"
           onClick={() => useIndexUi.getState().openSearch()}
         >
+          <IconSearch size={14} />
           <span>检索</span>
-          <kbd className="top-kbd">Ctrl+Shift+F</kbd>
         </button>
         {/* <<< integration:unified-content-index */}
         <button type="button" className="btn btn-ghost" onClick={() => openSettings()}>

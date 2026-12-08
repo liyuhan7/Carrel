@@ -5,6 +5,7 @@ import { activeRoute, authReady, modelOptions, supportsImage } from '../lib/prov
 import { isPdfMode } from '../lib/office'
 import { renderAnswer } from '../lib/markdown'
 import { Popover } from './Popover'
+import { IconChevronRight, IconPlus } from './Icons'
 import { courseNameOf } from './CourseSelect'
 // >>> integration:note-capture-editing
 import { formatTime, uid } from '../lib/format'
@@ -139,8 +140,8 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
           </button>
         </Popover>
         <span className="tool-spacer" />
-        <button type="button" className="icon-btn" title="收起 AI 区" onClick={onCollapse}>
-          ›
+        <button type="button" className="icon-btn" title="收起 AI 区" aria-label="收起 AI 区" onClick={onCollapse}>
+          <IconChevronRight />
         </button>
       </div>
 
@@ -185,14 +186,33 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
             ))
           )}
         </Popover>
-        <button type="button" className="icon-btn" title="新建会话" onClick={() => newSession()}>
-          ＋
+        <button type="button" className="icon-btn" title="新建会话" aria-label="新建会话" onClick={() => newSession()}>
+          <IconPlus />
         </button>
       </div>
 
       <div className="chat" ref={listRef}>
         {thread.length === 0 ? (
           <div className="chat-empty">
+            <div className="ai-welcome">
+              <img src="icons/feature-citation.png" className="ai-welcome-icon" alt="" aria-hidden="true" />
+              <h4>围绕当前课件提问</h4>
+              <p>每个回答都会核对原文页码，点击出处即可跳回左侧高亮。</p>
+              <div className="ai-welcome-pillars">
+                <span>
+                  <img src="icons/feature-reader.png" alt="" aria-hidden="true" />
+                  划词直问
+                </span>
+                <span>
+                  <img src="icons/feature-citation.png" alt="" aria-hidden="true" />
+                  出处核验
+                </span>
+                <span>
+                  <img src="icons/feature-backlink.png" alt="" aria-hidden="true" />
+                  回溯笔记
+                </span>
+              </div>
+            </div>
             <div className="suggestions">
               {['解释这一页的核心概念', '这一页有哪些容易混淆的地方', '帮我总结本页要点'].map((question) => (
                 <button key={question} type="button" disabled={!activeFile} onClick={() => void sendQuestion(question)}>

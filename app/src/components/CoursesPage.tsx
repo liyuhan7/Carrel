@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useStore } from '../store'
 import { formatTime } from '../lib/format'
 import { recentActivity } from './CourseSelect'
+import { IconChevronRight, IconClose } from './Icons'
 import '../pages-polish.css'
 
 function defaultTerm (): string {
@@ -36,39 +37,48 @@ export function CoursesPage () {
     }
   }
 
-  const table = (list: typeof courses) => (
-    <table className="table course-table">
-      <thead>
-        <tr>
-          <th scope="col">课程</th>
-          <th scope="col">学期</th>
-          <th scope="col" className="num">资料</th>
-          <th scope="col" className="num">会话</th>
-          <th scope="col" className="num">笔记</th>
-          <th scope="col">最近</th>
-        </tr>
-      </thead>
-      <tbody>
-        {list.map((course) => {
-          const row = stats(course.id)
-          return (
-            <tr key={course.id} onClick={() => openCourse(course.id)}>
-              <td>
-                <span className="course-name-cell">
-                  <span className="course-dot" style={{ background: course.color }} aria-hidden="true" />
-                  <span className="course-name-text">{course.name}</span>
-                </span>
-              </td>
-              <td className="muted">{course.term || '—'}</td>
-              <td className="num">{row.files}</td>
-              <td className="num">{row.sessions}</td>
-              <td className="num">{row.notes}</td>
-              <td className="muted">{row.recent ? formatTime(row.recent) : '—'}</td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
+  const shelf = (list: typeof courses, isArchived = false) => (
+    <div className="course-shelf-grid">
+      {list.map((course) => {
+        const row = stats(course.id)
+        return (
+          <button
+            key={course.id}
+            type="button"
+            className={`course-shelf-card${isArchived ? ' is-archived' : ''}`}
+            style={{ ['--spine-color' as string]: course.color }}
+            onClick={() => openCourse(course.id)}
+          >
+            <div className="course-shelf-top">
+              <img src="icons/feature-courses.png" className="course-shelf-icon" alt="" aria-hidden="true" />
+              {course.term ? <span className="course-book-term">{course.term}</span> : null}
+            </div>
+            <h4 className="course-shelf-name">{course.name}</h4>
+            <div className="course-shelf-stats">
+              <div>
+                <strong>{row.files}</strong>
+                <span>资料</span>
+              </div>
+              <div>
+                <strong>{row.sessions}</strong>
+                <span>会话</span>
+              </div>
+              <div>
+                <strong>{row.notes}</strong>
+                <span>笔记</span>
+              </div>
+            </div>
+            <div className="course-shelf-foot">
+              <span className="muted">{row.recent ? `最近活动 ${formatTime(row.recent)}` : '尚未开始'}</span>
+              <span className="course-shelf-enter">
+                进入
+                <IconChevronRight size={13} />
+              </span>
+            </div>
+          </button>
+        )
+      })}
+    </div>
   )
 
   return (
@@ -84,11 +94,7 @@ export function CoursesPage () {
 
       {courses.length === 0 ? (
         <section className="empty-hero">
-          <svg className="empty-mark" viewBox="0 0 120 90" fill="none" aria-hidden="true">
-            <path d="M22 18h44a6 6 0 0 1 6 6v48a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6V24a6 6 0 0 1 6-6Z" stroke="currentColor" strokeWidth="1.2" />
-            <path d="M28 32h32M28 40h32M28 48h22" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M72 30h26v48H78" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-          </svg>
+          <img src="icons/empty-courses.png" className="empty-spot-icon" alt="" />
           <h2>还没有课程</h2>
           <p>建一门课，把资料、会话和笔记放进去。</p>
           <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>
@@ -101,7 +107,7 @@ export function CoursesPage () {
             <div className="section-head">
               <h3>本学期</h3>
             </div>
-            {active.length ? table(active) : <p className="muted">本学期还没有课程。</p>}
+            {active.length ? shelf(active) : <p className="muted">本学期还没有课程。</p>}
           </section>
 
           <section className="section">
@@ -109,11 +115,17 @@ export function CoursesPage () {
               <h3>未归类</h3>
             </div>
             <button type="button" className="course-unfiled" onClick={() => openCourse(null)}>
-              <span className="course-unfiled-main">
-                <span className="course-unfiled-count">{unfiled.length} 份资料</span>
-                <span className="course-unfiled-hint">还没归入任何课程</span>
+              <span className="course-unfiled-left">
+                <img src="icons/empty-library.png" className="course-unfiled-icon" alt="" aria-hidden="true" />
+                <span className="course-unfiled-main">
+                  <span className="course-unfiled-count">{unfiled.length} 份资料</span>
+                  <span className="course-unfiled-hint">还没归入任何课程</span>
+                </span>
               </span>
-              <span className="muted">打开 ›</span>
+              <span className="muted course-unfiled-action">
+                <span>打开</span>
+                <IconChevronRight size={13} />
+              </span>
             </button>
           </section>
 
@@ -124,7 +136,7 @@ export function CoursesPage () {
                   已归档（{archived.length}）{showArchived ? ' ⌃' : ' ⌄'}
                 </button>
               </div>
-              {showArchived ? table(archived) : null}
+              {showArchived ? shelf(archived, true) : null}
             </section>
           ) : null}
         </>
@@ -165,7 +177,9 @@ function NewCourseDialog ({ onClose, onCreate }: {
       >
         <div className="modal-head">
           <h2>新建课程</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">✕</button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
+            <IconClose size={14} />
+          </button>
         </div>
         <div className="modal-body">
           <label className="field">

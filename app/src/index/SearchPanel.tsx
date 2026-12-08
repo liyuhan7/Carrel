@@ -8,6 +8,7 @@ import { useStore } from '../store'
 import { getIndexRuntime, openSearchResult } from './runtime.ts'
 import { useIndexUi } from './uiState.ts'
 import { RESOURCE_KIND_LABEL } from './relations.ts'
+import { IconSearch } from '../components/Icons'
 import './index.css'
 import { useModalA11y } from '../lib/useModalA11y'
 
@@ -209,7 +210,7 @@ export function SearchPanel() {
     }}>
       <div className="search-panel" role="dialog" aria-modal="true" aria-label="统一内容检索">
         <div className="search-head">
-          <span className="search-icon" aria-hidden="true">⌕</span>
+          <IconSearch className="search-icon" size={15} />
           <input
             ref={inputRef}
             value={query}
@@ -275,7 +276,10 @@ export function SearchPanel() {
           ))}
 
           {query.trim() && !searching && !results.length ? (
-            <p className="search-hint">没有匹配的内容。</p>
+            <div className="search-empty-state">
+              <img src="icons/empty-search.png" className="empty-spot-icon is-compact" alt="" />
+              <p className="search-hint">没有匹配的内容。</p>
+            </div>
           ) : null}
           {incomplete > 0 ? (
             <p className="search-hint is-warn">

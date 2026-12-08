@@ -4,7 +4,8 @@ import type { Session } from '../types'
 import { formatTime } from '../lib/format'
 import { Popover } from './Popover'
 import { CourseSelect } from './CourseSelect'
-import { TypeBadge } from './TypeBadge'
+import { DocIcon, TypeBadge } from './TypeBadge'
+import { IconArchive, IconClose, IconMore, IconPenTool, IconRotateCcw, IconStar } from './Icons'
 import '../pages-polish.css'
 
 type Tab = 'files' | 'sessions' | 'notes'
@@ -152,7 +153,11 @@ export function CoursePage () {
               align="right"
               width={180}
               dismissOnClick
-              trigger={() => <span className="btn btn-ghost">⋯</span>}
+              trigger={() => (
+                <span className="btn btn-ghost" aria-label="更多课程操作" title="更多操作">
+                  <IconMore size={15} />
+                </span>
+              )}
             >
               <button
                 type="button"
@@ -227,8 +232,9 @@ export function CoursePage () {
                   <tr key={file.id}>
                     <td>
                       <button type="button" className="name-cell" onClick={() => void openFile(file.id)}>
-                        <TypeBadge kind={file.kind} ext={file.ext} />
+                        <DocIcon kind={file.kind} size={22} />
                         <span className="name">{file.name}</span>
+                        <TypeBadge kind={file.kind} ext={file.ext} />
                         {file.missing ? <span className="flag is-error">文件缺失</span> : null}
                       </button>
                     </td>
@@ -251,7 +257,7 @@ export function CoursePage () {
                           if (confirm(`从资料库移除「${file.name}」？原始文件不会被删除。`)) removeFile(file.id)
                         }}
                       >
-                        ✕
+                        <IconClose size={14} />
                       </button>
                     </td>
                   </tr>
@@ -324,13 +330,18 @@ export function CoursePage () {
                         <button
                           type="button"
                           title={session.pinned ? '取消置顶' : '置顶'}
+                          aria-label={session.pinned ? '取消置顶' : '置顶'}
                           aria-pressed={Boolean(session.pinned)}
                           onClick={() => toggleSessionPin(session.id)}
                         >
-                          {session.pinned ? '★' : '☆'}
+                          <IconStar size={14} filled={Boolean(session.pinned)} />
                         </button>
-                        <button type="button" title="重命名" onClick={() => setEditingSession(session.id)}>✎</button>
-                        <button type="button" title="归档" onClick={() => archiveSession(session.id)}>▣</button>
+                        <button type="button" title="重命名" aria-label="重命名" onClick={() => setEditingSession(session.id)}>
+                          <IconPenTool size={14} />
+                        </button>
+                        <button type="button" title="归档" aria-label="归档" onClick={() => archiveSession(session.id)}>
+                          <IconArchive size={14} />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -352,15 +363,18 @@ export function CoursePage () {
                             </span>
                           </button>
                           <div className="session-actions">
-                            <button type="button" title="恢复" onClick={() => restoreSession(session.id)}>↺</button>
+                            <button type="button" title="恢复" aria-label="恢复" onClick={() => restoreSession(session.id)}>
+                              <IconRotateCcw size={14} />
+                            </button>
                             <button
                               type="button"
                               title="删除会话"
+                              aria-label="删除会话"
                               onClick={() => {
                                 if (confirm(`删除会话「${session.title}」及其消息？`)) deleteSession(session.id)
                               }}
                             >
-                              ✕
+                              <IconClose size={14} />
                             </button>
                           </div>
                         </div>

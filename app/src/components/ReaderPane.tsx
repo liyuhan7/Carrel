@@ -4,6 +4,16 @@ import type { Rect } from '../types'
 import { PdfViewer, type PdfPointPayload, type PdfRegionPayload, type PdfSelectPayload, type PdfViewState } from './PdfViewer'
 import { DocViewer } from './DocViewer'
 import { TypeBadge } from './TypeBadge'
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconChevronLeft,
+  IconChevronRight,
+  IconClose,
+  IconMinus,
+  IconPlus,
+  IconSearch
+} from './Icons'
 import { formatBytes } from '../lib/format'
 import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
 import type { DomSelectPayload } from '../lib/domPreview'
@@ -582,17 +592,17 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                     closeTab(id)
                   }}
                 >
-                  ✕
+                  <IconClose size={12} />
                 </button>
               </div>
             )
           })}
         </div>
-        <button type="button" className="tab-add" title="导入资料" onClick={() => void importDialog()}>
-          ＋
+        <button type="button" className="tab-add" title="导入资料" aria-label="导入资料" onClick={() => void importDialog()}>
+          <IconPlus size={14} />
         </button>
-        <button type="button" className="icon-btn" title="收起课件区" onClick={onCollapse}>
-          ‹
+        <button type="button" className="icon-btn" title="收起课件区" aria-label="收起课件区" onClick={onCollapse}>
+          <IconChevronLeft size={15} />
         </button>
       </div>
 
@@ -614,8 +624,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             {pagedMode ? (
               <>
                 <div className="tool-group">
-                  <button type="button" className="tool" title="上一页" disabled={page <= 1} onClick={() => setPage(file.id, page - 1)}>
-                    ‹
+                  <button type="button" className="tool" title="上一页" aria-label="上一页" disabled={page <= 1} onClick={() => setPage(file.id, page - 1)}>
+                    <IconChevronLeft size={15} />
                   </button>
                   <label className="page-input">
                     <input
@@ -632,8 +642,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                     />
                     <span>/ {pageCount}</span>
                   </label>
-                  <button type="button" className="tool" title="下一页" disabled={page >= pageCount} onClick={() => setPage(file.id, page + 1)}>
-                    ›
+                  <button type="button" className="tool" title="下一页" aria-label="下一页" disabled={page >= pageCount} onClick={() => setPage(file.id, page + 1)}>
+                    <IconChevronRight size={15} />
                   </button>
                 </div>
 
@@ -642,14 +652,14 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             ) : null}
 
             <div className="tool-group">
-              <button type="button" className="tool" title="缩小" onClick={() => setZoom(zoom - 0.15)}>
-                −
+              <button type="button" className="tool" title="缩小" aria-label="缩小" onClick={() => setZoom(zoom - 0.15)}>
+                <IconMinus size={14} />
               </button>
               <button type="button" className="tool zoom-value" title="适应宽度" onClick={() => setZoom(1)}>
                 {Math.round(zoom * 100)}%
               </button>
-              <button type="button" className="tool" title="放大" onClick={() => setZoom(zoom + 0.15)}>
-                ＋
+              <button type="button" className="tool" title="放大" aria-label="放大" onClick={() => setZoom(zoom + 0.15)}>
+                <IconPlus size={14} />
               </button>
             </div>
 
@@ -711,8 +721,8 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             <span className="tool-spacer" />
 
             {pdfMode || file.kind === 'md' ? (
-              <button type="button" className={`icon-btn${searchOpen ? ' is-active' : ''}`} title="在资料中查找" onClick={() => setSearchOpen(!searchOpen)}>
-                ⌕
+              <button type="button" className={`icon-btn${searchOpen ? ' is-active' : ''}`} title="在资料中查找" aria-label="在资料中查找" onClick={() => setSearchOpen(!searchOpen)}>
+                <IconSearch size={14} />
               </button>
             ) : null}
           </div>
@@ -759,22 +769,23 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
               <span className="muted">
                 {query ? (matchTotal ? `${(matchAt % matchTotal) + 1} / ${matchTotal}` : '没有匹配') : ''}
               </span>
-              <button type="button" className="icon-btn" title="上一处" disabled={!matchTotal} onClick={() => goMatch(-1)}>
-                ↑
+              <button type="button" className="icon-btn" title="上一处" aria-label="上一处" disabled={!matchTotal} onClick={() => goMatch(-1)}>
+                <IconArrowUp size={14} />
               </button>
-              <button type="button" className="icon-btn" title="下一处" disabled={!matchTotal} onClick={() => goMatch(1)}>
-                ↓
+              <button type="button" className="icon-btn" title="下一处" aria-label="下一处" disabled={!matchTotal} onClick={() => goMatch(1)}>
+                <IconArrowDown size={14} />
               </button>
               <button
                 type="button"
                 className="icon-btn"
                 title="关闭查找"
+                aria-label="关闭查找"
                 onClick={() => {
                   setSearchOpen(false)
                   setQuery('')
                 }}
               >
-                ✕
+                <IconClose size={14} />
               </button>
             </div>
           ) : null}

@@ -352,9 +352,12 @@ export function SettingsModal () {
 
             {demoMode ? (
               <div className="demo-note">
-                <p className="demo-note-title">现在用的是本地演示</p>
-                <p>演示模式不联网，也不读取任何密钥。提问会得到一段示例回答，可以先把阅读、提问和记笔记的流程走一遍。</p>
-                <p>想换成真实模型，在左侧选一个服务商（例如 DeepSeek、智谱 GLM），填入 API Key 保存后就能测试连接。</p>
+                <img src="icons/demo-offline.png" className="demo-note-icon" alt="" aria-hidden="true" />
+                <div className="demo-note-body">
+                  <p className="demo-note-title">现在用的是本地演示</p>
+                  <p>演示模式不联网，也不读取任何密钥。提问会得到一段示例回答，可以先把阅读、提问和记笔记的流程走一遍。</p>
+                  <p>想换成真实模型，在左侧选一个服务商（例如 DeepSeek、智谱 GLM），填入 API Key 保存后就能测试连接。</p>
+                </div>
               </div>
             ) : (
               <label className="field">

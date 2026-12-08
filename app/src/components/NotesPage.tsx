@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
+import { IconSearch } from './Icons'
 import { formatTime, truncate } from '../lib/format'
 import { courseNameOf } from './CourseSelect'
 // >>> integration:note-capture-editing
@@ -62,7 +63,7 @@ export function NotesPage () {
             ))}
           </select>
           <label className="search">
-            <span aria-hidden="true">⌕</span>
+            <IconSearch className="search-icon" size={14} />
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索笔记" aria-label="搜索笔记" />
           </label>
           <ul>
@@ -95,6 +96,7 @@ export function NotesPage () {
             // <<< integration:note-capture-editing
           ) : (
             <div className="empty-block">
+              <img src="icons/empty-notes.png" className="empty-spot-icon" alt="" />
               <h2>还没有笔记</h2>
               <button type="button" className="btn btn-primary" onClick={() => createNote()}>
                 新建笔记

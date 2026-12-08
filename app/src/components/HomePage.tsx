@@ -1,8 +1,9 @@
 import { useStore } from '../store'
 import { formatTime, greeting } from '../lib/format'
-import { TypeBadge } from './TypeBadge'
+import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { courseNameOf } from './CourseSelect'
+import { IconChevronRight, IconPlus } from './Icons'
 import '../pages-polish.css'
 
 const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -48,7 +49,9 @@ export function HomePage () {
 
       {active ? (
         <section className="continue-card">
-          <FilePreview file={active} width={176} className="continue-thumb" />
+          <div className="continue-thumb-stage">
+            <FilePreview file={active} width={176} className="continue-thumb" />
+          </div>
           <div className="continue-main">
             <h2>{active.name}</h2>
             <p className="continue-meta">
@@ -67,11 +70,7 @@ export function HomePage () {
         </section>
       ) : (
         <section className="empty-hero home-empty">
-          <svg className="empty-mark" viewBox="0 0 120 90" fill="none" aria-hidden="true">
-            <path d="M22 18h44a6 6 0 0 1 6 6v48a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6V24a6 6 0 0 1 6-6Z" stroke="currentColor" strokeWidth="1.2" />
-            <path d="M28 32h32M28 40h32M28 48h22" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M72 30h26v48H78" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-          </svg>
+          <img src="icons/empty-library.png" className="empty-spot-icon" alt="" />
           <h2>还没有打开的资料</h2>
           <p>导入课件或文章，读到哪里都会自动记住。</p>
           <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
@@ -88,13 +87,35 @@ export function HomePage () {
         {courses.length === 0 ? (
           <p className="muted">还没有课程，可以在课程页新建一门。</p>
         ) : (
-          <div className="chips">
-            {courses.filter((course) => !course.archivedAt).slice(0, 5).map((course) => (
-              <button key={course.id} type="button" title={course.name} onClick={() => openCourse(course.id)}>
-                {course.name}
-              </button>
-            ))}
-            <button type="button" onClick={() => setView('courses')}>＋</button>
+          <div className="course-book-grid">
+            {courses.filter((course) => !course.archivedAt).slice(0, 4).map((course) => {
+              const fileCount = files.filter((f) => f.courseId === course.id).length
+              const sessionCount = sessions.filter((s) => s.courseId === course.id && !s.archivedAt).length
+              const noteCount = notes.filter((n) => (n.courseId ?? null) === course.id).length
+              return (
+                <button
+                  key={course.id}
+                  type="button"
+                  className="course-book-card"
+                  style={{ ['--spine-color' as string]: course.color }}
+                  title={course.name}
+                  onClick={() => openCourse(course.id)}
+                >
+                  <span className="course-book-top">
+                    <img src="icons/feature-courses.png" className="course-book-icon" alt="" aria-hidden="true" />
+                    {course.term ? <span className="course-book-term">{course.term}</span> : null}
+                  </span>
+                  <span className="course-book-name">{course.name}</span>
+                  <span className="course-book-meta">
+                    {fileCount} 资料 · {sessionCount} 会话 · {noteCount} 笔记
+                  </span>
+                </button>
+              )
+            })}
+            <button type="button" className="course-book-card is-add" onClick={() => setView('courses')}>
+              <span className="course-book-add-icon"><IconPlus size={16} /></span>
+              <span className="course-book-add-label">管理或新建课程</span>
+            </button>
           </div>
         )}
       </section>
@@ -113,9 +134,11 @@ export function HomePage () {
                 {recentFiles.map((file) => (
                   <li key={file.id}>
                     <button type="button" className="file-row" onClick={() => void openFile(file.id)}>
-                      <TypeBadge kind={file.kind} ext={file.ext} />
+                      <DocIcon kind={file.kind} size={22} />
                       <span className="file-name">{file.name}</span>
+                      <TypeBadge kind={file.kind} ext={file.ext} />
                       <span className="file-meta">{formatTime(file.lastOpenedAt)}</span>
+                      <IconChevronRight size={13} className="file-row-arrow" />
                     </button>
                   </li>
                 ))}
@@ -161,7 +184,7 @@ export function HomePage () {
                 <li key={note.id}>
                   <button
                     type="button"
-                    className="note-preview"
+                    className={`note-preview${note.refs.length > 0 ? ' has-refs' : ''}`}
                     onClick={() => {
                       selectNote(note.id)
                       setView('notes')
@@ -181,7 +204,8 @@ export function HomePage () {
             </ul>
           )}
           <button type="button" className="link add-note" onClick={() => { createNote(); setView('notes') }}>
-            ＋ 新建笔记
+            <IconPlus size={13} />
+            <span>新建笔记</span>
           </button>
         </aside>
       </div>

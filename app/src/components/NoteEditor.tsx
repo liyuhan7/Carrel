@@ -4,6 +4,7 @@ import type { Note } from '../types'
 import { renderNote } from '../lib/markdown'
 import { truncate } from '../lib/format'
 import { CourseSelect } from './CourseSelect'
+import { IconList, IconMore, IconQuote } from './Icons'
 // >>> integration:note-capture-editing
 import { noteSessions } from '../notes/session'
 import { sourceStatus, type SourceStatusInput } from '../notes/sourceStatus'
@@ -298,7 +299,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
               title="笔记操作"
               onClick={() => setMenuOpen((value) => !value)}
             >
-              ⋯
+              <IconMore size={15} />
             </button>
             {menuOpen ? (
               <div className="popover popover-right note-menu-panel" role="menu">
@@ -336,17 +337,17 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         </div>
         {mode === 'edit' ? (
           <div className="note-tools" aria-label="格式">
-            <button type="button" title="小标题" onClick={() => wrap('\n## ')}>
-              H
+            <button type="button" title="小标题" aria-label="小标题" onClick={() => wrap('\n## ')}>
+              <span className="note-fmt-glyph" aria-hidden="true">H</span>
             </button>
-            <button type="button" title="加粗" onClick={() => wrap('**', '**')}>
-              B
+            <button type="button" title="加粗" aria-label="加粗" onClick={() => wrap('**', '**')}>
+              <span className="note-fmt-bold" aria-hidden="true">B</span>
             </button>
-            <button type="button" title="列表" onClick={() => wrap('\n- ')}>
-              ⋯
+            <button type="button" title="列表" aria-label="列表" onClick={() => wrap('\n- ')}>
+              <IconList size={14} />
             </button>
-            <button type="button" title="引用" onClick={() => wrap('\n> ')}>
-              ❝
+            <button type="button" title="引用" aria-label="引用" onClick={() => wrap('\n> ')}>
+              <IconQuote size={14} />
             </button>
           </div>
         ) : null}

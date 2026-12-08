@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import type { FileKind, FileRec, Note } from '../types'
 import { formatBytes, formatTime } from '../lib/format'
-import { TypeBadge } from './TypeBadge'
+import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { CourseSelect, courseNameOf } from './CourseSelect'
+import { IconClose, IconFolderPin, IconSearch, IconStar } from './Icons'
 
 import { isPagedFile } from '../lib/office'
 import '../pages-polish.css'
@@ -97,11 +98,7 @@ export function LibraryPage () {
 
       {files.length === 0 ? (
         <section className="empty-hero library-empty">
-          <svg className="empty-mark" viewBox="0 0 120 90" fill="none" aria-hidden="true">
-            <path d="M24 20h40a6 6 0 0 1 6 6v44a6 6 0 0 1-6 6H24a6 6 0 0 1-6-6V26a6 6 0 0 1 6-6Z" stroke="currentColor" strokeWidth="1.2" />
-            <path d="M30 34h28M30 42h28M30 50h18" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M76 34h20v40H80" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-          </svg>
+          <img src="icons/empty-library.png" className="empty-spot-icon" alt="" />
           <h2>资料库还是空的</h2>
           <p>导入课件或文章，随时可以按课程整理，原始文件不会被改动。</p>
           <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
@@ -112,7 +109,7 @@ export function LibraryPage () {
         <>
           <div className="toolbar lib-toolbar">
             <label className="search">
-              <span aria-hidden="true">⌕</span>
+              <IconSearch size={14} />
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索文件名" aria-label="搜索文件名" />
             </label>
             <label className="lib-select">
@@ -168,8 +165,9 @@ export function LibraryPage () {
                       >
                         <td>
                           <button type="button" className="name-cell" onClick={() => void openFromLibrary(file.id)}>
-                            <TypeBadge kind={file.kind} ext={file.ext} />
+                            <DocIcon kind={file.kind} size={22} />
                             <span className="name">{file.name}</span>
+                            <TypeBadge kind={file.kind} ext={file.ext} />
                             {file.missing ? <span className="flag is-error">文件缺失</span> : null}
                             {file.changed ? <span className="flag">已修改</span> : null}
                           </button>
@@ -190,10 +188,10 @@ export function LibraryPage () {
                             aria-pressed={file.favorite}
                             onClick={() => toggleFavorite(file.id)}
                           >
-                            {file.favorite ? '★' : '☆'}
+                            <IconStar size={15} filled={file.favorite} />
                           </button>
                           <button type="button" title="在文件夹中显示" aria-label="在文件夹中显示" onClick={() => revealFile(file.id)}>
-                            ⌖
+                            <IconFolderPin size={15} />
                           </button>
                           <button
                             type="button"
@@ -203,7 +201,7 @@ export function LibraryPage () {
                               if (confirm(`从资料库移除「${file.name}」？原始文件不会被删除。`)) removeFile(file.id)
                             }}
                           >
-                            ✕
+                            <IconClose size={14} />
                           </button>
                         </td>
                       </tr>

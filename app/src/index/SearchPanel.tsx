@@ -9,6 +9,7 @@ import { getIndexRuntime, openSearchResult } from './runtime.ts'
 import { useIndexUi } from './uiState.ts'
 import { RESOURCE_KIND_LABEL } from './relations.ts'
 import './index.css'
+import { useModalA11y } from '../lib/useModalA11y'
 
 type Filter = 'all' | ResourceKind
 
@@ -105,17 +106,14 @@ export function SearchPanel() {
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
+  useModalA11y(open, closeSearch)
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
       if (mod && event.shiftKey && event.key.toLowerCase() === 'f') {
         event.preventDefault()
         useIndexUi.getState().openSearch()
-        return
-      }
-      if (event.key === 'Escape' && useIndexUi.getState().searchOpen) {
-        event.preventDefault()
-        useIndexUi.getState().closeSearch()
       }
     }
     window.addEventListener('keydown', onKey)

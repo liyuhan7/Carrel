@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { useStore } from '../store'
 import type { FileRec } from '../types'
 import type { DomSelectPayload } from '../lib/domPreview'
+import '../motion.css'
 
 const MarkdownViewer = lazy(() => import('./viewers/MarkdownViewer').then((m) => ({ default: m.MarkdownViewer })))
 
@@ -33,7 +34,7 @@ export function DocViewer ({
   if (file.kind === 'image') return <ImageViewer file={file} zoom={zoom} />
   if (file.kind === 'md') {
     return (
-      <Suspense fallback={<div className="doc-loading">正在打开文档…</div>}>
+      <Suspense fallback={<DocSkeleton label="正在打开文档…" />}>
         <MarkdownViewer
           file={file}
           zoom={zoom}
@@ -60,7 +61,7 @@ function OfficePending ({ file, converting, onRetry }: {
 }) {
   const revealFile = useStore((s) => s.revealFile)
   if (converting) {
-    return <div className="doc-loading">正在转换为 PDF 预览…</div>
+    return <DocSkeleton label="正在转换为 PDF 预览…" />
   }
   return (
     <div className="doc-empty">
@@ -103,10 +104,34 @@ function ImageViewer ({ file, zoom }: { file: FileRec; zoom: number }) {
   }, [file.id, file.path])
 
   if (error) return <div className="doc-error">{error}</div>
-  if (!url) return <div className="doc-loading">正在打开图片…</div>
+  if (!url) return <DocSkeleton label="正在打开图片…" kind="image" />
   return (
     <div className="image-stage">
       <img src={url} alt={file.name} style={{ width: `${Math.round(zoom * 100)}%` }} />
+    </div>
+  )
+}
+
+function DocSkeleton ({ label, kind = 'page' }: { label: string; kind?: 'page' | 'image' }) {
+  return (
+    <div className="doc-loading doc-skeleton" role="status" aria-live="polite" aria-label={label}>
+      <div className={`doc-skeleton-paper${kind === 'image' ? ' is-image' : ''}`} aria-hidden="true">
+        {kind === 'image' ? (
+          <div className="doc-skeleton-frame" />
+        ) : (
+          <>
+            <div className="doc-skeleton-line is-title" />
+            <div className="doc-skeleton-line" />
+            <div className="doc-skeleton-line is-med" />
+            <div className="doc-skeleton-line is-short" />
+            <div className="doc-skeleton-gap" />
+            <div className="doc-skeleton-line" />
+            <div className="doc-skeleton-line" />
+            <div className="doc-skeleton-line is-med" />
+          </>
+        )}
+      </div>
+      <p className="doc-skeleton-label">{label}</p>
     </div>
   )
 }

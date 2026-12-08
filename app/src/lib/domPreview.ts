@@ -109,11 +109,47 @@ export function paintDomFindHighlights (
   return ranges
 }
 
+const flashCleanups = new WeakMap<Element, () => void>()
+
+export function flashMarkdownElement (target: Element | null | undefined): void {
+  if (!target) return
+  const block = target.closest('p, li, blockquote, pre, h1, h2, h3, h4, h5, h6, td, th') ?? target
+  flashCleanups.get(block)?.()
+
+  block.classList.remove('md-jump-flash')
+  void (block as HTMLElement).offsetWidth
+  block.classList.add('md-jump-flash')
+
+  let done = false
+  let fallback: ReturnType<typeof setTimeout> | null = null
+  const cleanup = () => {
+    if (done) return
+    done = true
+    block.removeEventListener('animationend', onEnd)
+    block.removeEventListener('animationcancel', onEnd)
+    if (fallback !== null) clearTimeout(fallback)
+    block.classList.remove('md-jump-flash')
+    if (flashCleanups.get(block) === cleanup) flashCleanups.delete(block)
+  }
+  const onEnd = (event: Event) => {
+    if (event.target !== block) return
+    cleanup()
+  }
+
+  flashCleanups.set(block, cleanup)
+  block.addEventListener('animationend', onEnd)
+  block.addEventListener('animationcancel', onEnd)
+  fallback = setTimeout(cleanup, 2800)
+}
+
 export function scrollRangeIntoView (range: Range | undefined): void {
   if (!range) return
   const el =
     range.startContainer.nodeType === Node.ELEMENT_NODE
       ? (range.startContainer as Element)
       : range.startContainer.parentElement
-  el?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' })
+  if (!el) return
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
+  flashMarkdownElement(el)
 }

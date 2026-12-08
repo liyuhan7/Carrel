@@ -8,6 +8,7 @@ import { CaptureMenu } from './CaptureMenu'
 import { newNoteAndFocusTitle, openNoteAt } from './openNote'
 import { useNoteUi } from './ui'
 import './notes.css'
+import { useModalA11y } from '../lib/useModalA11y'
 
 const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -117,6 +118,8 @@ function NoteSwitcher () {
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
 
+  useModalA11y(true, closeSwitcher)
+
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
     return [...notes]
@@ -132,7 +135,7 @@ function NoteSwitcher () {
 
   return (
     <div className="note-switcher-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) closeSwitcher() }}>
-      <div className="note-switcher" role="dialog" aria-label="切换笔记">
+      <div className="note-switcher" role="dialog" aria-modal="true" aria-label="切换笔记">
         <input
           autoFocus
           value={query}
@@ -143,10 +146,7 @@ function NoteSwitcher () {
             setCursor(0)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              closeSwitcher()
-            } else if (event.key === 'ArrowDown') {
+            if (event.key === 'ArrowDown') {
               event.preventDefault()
               setCursor((value) => Math.min(value + 1, filtered.length - 1))
             } else if (event.key === 'ArrowUp') {

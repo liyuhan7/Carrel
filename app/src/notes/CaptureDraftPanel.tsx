@@ -6,6 +6,7 @@ import { useStore } from '../store'
 import { capturePlacement } from './capture'
 import { useNoteUi } from './ui'
 import './notes.css'
+import { useModalA11y } from '../lib/useModalA11y'
 
 export function CaptureDraftPanel () {
   const draft = useNoteUi((s) => s.draft)
@@ -22,6 +23,8 @@ export function CaptureDraftPanel () {
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  useModalA11y(Boolean(draft), closeDraft)
 
   if (!draft) return null
 
@@ -73,7 +76,7 @@ export function CaptureDraftPanel () {
 
   return (
     <div className="note-draft-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) closeDraft() }}>
-      <section className="note-draft" role="dialog" aria-label="整理 AI 回答到笔记">
+      <section className="note-draft" role="dialog" aria-modal="true" aria-label="整理 AI 回答到笔记">
         <div className="note-draft-head">
           <h2>整理到笔记</h2>
         </div>

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import '../motion.css'
 
 export function Popover ({ trigger, children, align = 'left', width = 240, dismissOnClick = false }: {
   trigger: (open: boolean) => ReactNode
@@ -10,15 +11,35 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!open) return
+    const restoreTriggerFocus = () => {
+      const btn = triggerRef.current
+      if (!btn || !btn.isConnected) return
+      btn.focus({ preventScroll: true })
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body && btn.isConnected) {
+          btn.focus({ preventScroll: true })
+        }
+      })
+    }
     const onDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false)
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        setOpen(false)
+        const target = event.target as HTMLElement | null
+        const clickedFocusable = target?.closest('button, a[href], input, textarea, select, [tabindex]:not([tabindex="-1"])')
+        if (!clickedFocusable) restoreTriggerFocus()
+      }
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setOpen(false)
+        restoreTriggerFocus()
+      }
     }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
@@ -43,7 +64,13 @@ export function Popover ({ trigger, children, align = 'left', width = 240, dismi
 
   return (
     <div className="popover-wrap" ref={ref}>
-      <button type="button" className="popover-trigger" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className="popover-trigger"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
         {trigger(open)}
       </button>
       {open && (

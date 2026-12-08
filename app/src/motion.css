@@ -1,0 +1,397 @@
+/* Carrel motion & accessibility layer
+   Quiet paper, restrained ink: exponential ease-out entrances, fast ease-in
+   exits, warm ochre evidence pulses, and true prefers-reduced-motion support. */
+
+:root {
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dur-enter-sm: 160ms;
+  --dur-enter-md: 180ms;
+  --dur-enter-lg: 220ms;
+  --dur-exit: 110ms;
+}
+
+/* ---------- directional popovers & floating menus ---------- */
+
+.popover {
+  transform-origin: top center;
+  animation: carrel-pop-down var(--dur-enter-sm) var(--ease-enter);
+}
+.popover-left {
+  transform-origin: top left;
+}
+.popover-right {
+  transform-origin: top right;
+}
+.popover.is-up {
+  transform-origin: bottom center;
+  animation: carrel-pop-up var(--dur-enter-sm) var(--ease-enter);
+}
+.popover.is-up.popover-left {
+  transform-origin: bottom left;
+}
+.popover.is-up.popover-right {
+  transform-origin: bottom right;
+}
+
+.selection-pop,
+.anno-popover {
+  transform-origin: top center;
+  animation: carrel-pop-down var(--dur-enter-sm) var(--ease-enter);
+}
+
+@keyframes carrel-pop-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes carrel-pop-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- modal backdrops & dialogs ---------- */
+
+.modal-backdrop,
+.search-backdrop,
+.search-overlay,
+.note-switcher-backdrop,
+.note-draft-backdrop {
+  animation: carrel-fade-in var(--dur-enter-sm) var(--ease-enter);
+}
+
+.modal-backdrop .modal,
+.search-backdrop .search-panel,
+.search-overlay .search-panel,
+.note-switcher-backdrop .note-switcher,
+.note-draft-backdrop .note-draft {
+  transform-origin: center top;
+  animation: carrel-modal-in var(--dur-enter-md) var(--ease-enter);
+}
+
+@keyframes carrel-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes carrel-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- cross-pane evidence flash & markdown traceback ---------- */
+
+.flash-rect {
+  background: rgba(217, 196, 156, 0.5);
+  border: 1px solid rgba(182, 146, 82, 0.72);
+  box-shadow: 0 0 0 1px rgba(217, 196, 156, 0.28);
+  border-radius: 3px;
+  animation: carrel-evidence-flash 2.2s var(--ease-enter) forwards;
+}
+
+@keyframes carrel-evidence-flash {
+  0% {
+    opacity: 0;
+    background: rgba(217, 196, 156, 0.68);
+  }
+  10% {
+    opacity: 1;
+    background: rgba(217, 196, 156, 0.68);
+  }
+  28% {
+    opacity: 0.88;
+    background: rgba(217, 196, 156, 0.44);
+  }
+  46% {
+    opacity: 0.98;
+    background: rgba(217, 196, 156, 0.6);
+  }
+  72% {
+    opacity: 0.9;
+    background: rgba(217, 196, 156, 0.42);
+  }
+  100% {
+    opacity: 0;
+    background: rgba(217, 196, 156, 0.16);
+  }
+}
+
+.md-jump-flash {
+  border-radius: 4px;
+  animation: carrel-md-flash 2.2s var(--ease-enter) 1;
+}
+
+@keyframes carrel-md-flash {
+  0% {
+    background-color: rgba(217, 196, 156, 0);
+    box-shadow: 0 0 0 0 rgba(182, 146, 82, 0);
+  }
+  10% {
+    background-color: rgba(217, 196, 156, 0.56);
+    box-shadow: 0 0 0 3px rgba(217, 196, 156, 0.34), inset 0 0 0 1px rgba(182, 146, 82, 0.56);
+  }
+  28% {
+    background-color: rgba(217, 196, 156, 0.3);
+    box-shadow: 0 0 0 2px rgba(217, 196, 156, 0.18), inset 0 0 0 1px rgba(182, 146, 82, 0.36);
+  }
+  46% {
+    background-color: rgba(217, 196, 156, 0.46);
+    box-shadow: 0 0 0 3px rgba(217, 196, 156, 0.28), inset 0 0 0 1px rgba(182, 146, 82, 0.5);
+  }
+  72% {
+    background-color: rgba(217, 196, 156, 0.28);
+    box-shadow: 0 0 0 2px rgba(217, 196, 156, 0.16), inset 0 0 0 1px rgba(182, 146, 82, 0.32);
+  }
+  100% {
+    background-color: rgba(217, 196, 156, 0);
+    box-shadow: 0 0 0 0 rgba(182, 146, 82, 0);
+  }
+}
+
+/* ---------- verified citations & restrained press feedback ---------- */
+
+.cite.is-verified {
+  animation: carrel-cite-verified 200ms var(--ease-enter);
+}
+
+@keyframes carrel-cite-verified {
+  from {
+    opacity: 0.45;
+    background-color: #efe2c4;
+  }
+  to {
+    opacity: 1;
+    background-color: var(--evidence-soft);
+  }
+}
+
+.cite,
+.ref-link,
+.note-preview .ref-link,
+.ref-chip,
+.btn-primary {
+  transition:
+    background var(--motion-fast),
+    border-color var(--motion-fast),
+    color var(--motion-fast),
+    transform 90ms var(--ease-exit);
+}
+
+.cite:active:not(:disabled),
+.ref-link:active:not(:disabled),
+.note-preview .ref-link:active:not(:disabled),
+.ref-chip:active:not(:disabled),
+.btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+/* ---------- note preview/edit crossfade & reader toolbar ---------- */
+
+.note-preview,
+.note-text {
+  animation: carrel-fade-in 130ms var(--ease-enter);
+}
+
+.reader-toolbar {
+  transform-origin: top center;
+  animation: carrel-pop-down var(--dur-enter-md) var(--ease-enter);
+}
+
+/* ---------- AI thinking paper-ink breath ---------- */
+
+.msg-thinking {
+  animation: carrel-ink-breathe 1.6s ease-in-out infinite;
+}
+
+@keyframes carrel-ink-breathe {
+  0%, 100% { opacity: 0.42; }
+  50% { opacity: 0.92; }
+}
+
+/* ---------- reading progress & thumbnail reveal ---------- */
+
+.progress span {
+  transition: width 240ms var(--ease-enter);
+}
+
+.file-preview img {
+  animation: carrel-fade-in var(--dur-enter-sm) var(--ease-enter);
+}
+
+/* ---------- quiet paper document skeleton ---------- */
+
+.doc-skeleton {
+  background: var(--bg-pdf-stage);
+  gap: 14px;
+}
+
+.doc-skeleton-paper {
+  width: min(620px, 100%);
+  padding: 36px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-paper);
+}
+
+.doc-skeleton-paper.is-image {
+  width: min(540px, 100%);
+  padding: 24px;
+}
+
+.doc-skeleton-line,
+.doc-skeleton-frame {
+  border-radius: 4px;
+  background: var(--surface-2);
+  animation: carrel-skeleton-breathe 1.8s ease-in-out infinite;
+}
+
+.doc-skeleton-line {
+  height: 11px;
+  width: 100%;
+}
+
+.doc-skeleton-line.is-title {
+  height: 18px;
+  width: 44%;
+  margin-bottom: 6px;
+  background: var(--surface-3);
+}
+
+.doc-skeleton-line.is-med {
+  width: 78%;
+}
+
+.doc-skeleton-line.is-short {
+  width: 56%;
+}
+
+.doc-skeleton-gap {
+  height: 10px;
+}
+
+.doc-skeleton-frame {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.doc-skeleton-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+}
+
+@keyframes carrel-skeleton-breathe {
+  0%, 100% { opacity: 0.56; }
+  50% { opacity: 0.94; }
+}
+
+/* ---------- true prefers-reduced-motion: strip motion, keep soft fades ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .popover,
+  .popover.is-up,
+  .selection-pop,
+  .anno-popover,
+  .reader-toolbar,
+  .modal-backdrop,
+  .search-backdrop,
+  .search-overlay,
+  .note-switcher-backdrop,
+  .note-draft-backdrop,
+  .modal-backdrop .modal,
+  .search-backdrop .search-panel,
+  .search-overlay .search-panel,
+  .note-switcher-backdrop .note-switcher,
+  .note-draft-backdrop .note-draft,
+  .toast {
+    animation: carrel-fade-in 140ms ease-out;
+  }
+
+  .note-preview,
+  .note-text,
+  .file-preview img,
+  .cite.is-verified {
+    animation: carrel-fade-in 130ms ease-out;
+  }
+
+  .msg-thinking {
+    animation: none;
+    opacity: 0.72;
+  }
+
+  .doc-skeleton-line,
+  .doc-skeleton-frame {
+    animation: none;
+    opacity: 0.76;
+  }
+
+  .flash-rect {
+    animation: carrel-evidence-flash-reduced 1.6s ease-out forwards;
+  }
+
+  .md-jump-flash {
+    animation: carrel-md-flash-reduced 1.6s ease-out 1;
+  }
+
+  .progress span {
+    transition: none;
+  }
+
+  .cite,
+  .ref-link,
+  .note-preview .ref-link,
+  .ref-chip,
+  .btn-primary {
+    transition:
+      background 130ms ease-out,
+      border-color 130ms ease-out,
+      color 130ms ease-out,
+      opacity 130ms ease-out;
+  }
+
+  .cite:active:not(:disabled),
+  .ref-link:active:not(:disabled),
+  .note-preview .ref-link:active:not(:disabled),
+  .ref-chip:active:not(:disabled),
+  .btn-primary:active:not(:disabled) {
+    transform: none;
+    scale: none;
+  }
+}
+
+@keyframes carrel-evidence-flash-reduced {
+  0% { opacity: 0; }
+  15% { opacity: 0.85; }
+  75% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+
+@keyframes carrel-md-flash-reduced {
+  0% { background-color: rgba(217, 196, 156, 0); }
+  15% { background-color: rgba(217, 196, 156, 0.4); }
+  75% { background-color: rgba(217, 196, 156, 0.4); }
+  100% { background-color: rgba(217, 196, 156, 0); }
+}

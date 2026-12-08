@@ -6,6 +6,7 @@ import {
 } from '../lib/providers'
 import type { AuthMethod, CredentialSource, DeviceCode, ProviderConnection, SourceDetection } from '../types'
 import '../pages-polish.css'
+import { useModalA11y } from '../lib/useModalA11y'
 
 const AUTH_LABEL: Record<AuthMethod, string> = {
   'api-key': 'API Key',
@@ -84,13 +85,7 @@ export function SettingsModal () {
   /** The bundled demo connection needs no endpoint, key or model list. */
   const demoMode = connection.protocol === 'demo' || connection.authMethod === 'none'
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeSettings()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [closeSettings])
+  useModalA11y(true, closeSettings)
 
   useEffect(() => {
     setKey('')

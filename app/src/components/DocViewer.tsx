@@ -36,6 +36,7 @@ export function DocViewer ({
     return (
       <Suspense fallback={<DocSkeleton label="正在打开文档…" />}>
         <MarkdownViewer
+          key={file.id}
           file={file}
           zoom={zoom}
           searchTerm={searchTerm}

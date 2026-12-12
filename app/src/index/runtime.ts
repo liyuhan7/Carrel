@@ -211,30 +211,7 @@ export function useIndexRuntime(): void {
   }, [])
 }
 
-/**
- * Opens a search hit. Document hits go through the shared navigation service;
- * note and conversation hits reuse the existing view actions because the
- * navigation contract only covers documents today.
- */
+/** Search hits and inline citations share the same navigation behavior. */
 export async function openSearchResult(result: SearchResult): Promise<void> {
-  const state = useStore.getState()
-  const resource = state.resources[result.resourceId]
-  if (!resource) throw new Error('检索结果对应的资源不存在')
-  if (resource.availability !== 'available') throw new Error('来源当前不可访问')
-
-  if (resource.kind === 'document') {
-    await state.navigation.navigateToSearchResult(result)
-    return
-  }
-  if (resource.kind === 'note') {
-    state.selectNote(resource.sourceId)
-    state.setView('notes')
-    return
-  }
-  const session = state.sessions.find((item) => item.id === resource.sourceId)
-  if (session) await state.selectSession(session.id)
-  else state.setView('workspace')
-  if (result.locator.type === 'message' && result.locator.messageId) {
-    state.focusMessage(result.locator.messageId)
-  }
+  await useStore.getState().navigation.navigateToSearchResult(result)
 }

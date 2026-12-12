@@ -231,6 +231,8 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       if (session.undo.length > UNDO_LIMIT) session.undo.shift()
       session.redo = []
       session.body = afterBody
+      // The next keystroke must be undoable separately from an insert or rewrite.
+      session.lastCheckpointAt = -Infinity
       session.docRevision = revisionOf(afterBody)
       session.blocks = blocks ?? reconcile(session, afterBody)
       session.selection = position?.selection
@@ -326,12 +328,18 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       if (session) persistNow(session)
     },
 
-    /** Drops undo/redo entries that refer to an insert already undone elsewhere. */
+    flushPending (): void {
+      for (const noteId of timers.keys()) manager.flush(noteId)
+    },
+
+    /** Redo snapshots from after the insert can contain the now-removed links. */
     forgetOperation (noteId: string, operationId: string): void {
       const session = sessions.get(noteId)
       if (!session) return
-      session.undo = session.undo.filter((entry) => entry.operationId !== operationId)
-      session.redo = session.redo.filter((entry) => entry.operationId !== operationId)
+      const index = session.undo.findIndex((entry) => entry.operationId === operationId)
+      if (index >= 0) session.undo.splice(index)
+      session.redo = []
+      session.lastCheckpointAt = -Infinity
     },
 
     drop (noteId: string): void {

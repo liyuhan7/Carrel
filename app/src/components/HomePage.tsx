@@ -6,7 +6,7 @@ import { courseNameOf } from './CourseSelect'
 import { IconChevronRight, IconPlus } from './Icons'
 import '../pages-polish.css'
 
-const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
+import { noteExcerpt, sourceCount } from '../notes/summary'
 
 export function HomePage () {
   const files = useStore((s) => s.files)
@@ -180,27 +180,30 @@ export function HomePage () {
             <p className="muted">还没有笔记。</p>
           ) : (
             <ul className="note-previews">
-              {recentNotes.map((note) => (
-                <li key={note.id}>
-                  <button
-                    type="button"
-                    className={`note-preview${note.refs.length > 0 ? ' has-refs' : ''}`}
-                    onClick={() => {
-                      selectNote(note.id)
-                      setView('notes')
-                    }}
-                  >
-                    <span className="note-preview-title">{note.title || '未命名笔记'}</span>
-                    <span className="note-preview-body">
-                      {plain(note.body) || '尚未开始记录'}
-                    </span>
-                    <span className="note-preview-meta">
-                      {formatTime(note.updatedAt)}
-                      {note.refs.length > 0 ? ` · ${note.refs.length} 个来源` : ''}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {recentNotes.map((note) => {
+                const count = sourceCount(note)
+                return (
+                  <li key={note.id}>
+                    <button
+                      type="button"
+                      className={`note-preview${count > 0 ? ' has-refs' : ''}`}
+                      onClick={() => {
+                        selectNote(note.id)
+                        setView('notes')
+                      }}
+                    >
+                      <span className="note-preview-title">{note.title || '未命名笔记'}</span>
+                      <span className="note-preview-body">
+                        {noteExcerpt(note.body) || '尚未开始记录'}
+                      </span>
+                      <span className="note-preview-meta">
+                        {formatTime(note.updatedAt)}
+                        {count > 0 ? ` · ${count} 个来源` : ''}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
             </ul>
           )}
           <button type="button" className="link add-note" onClick={() => { createNote(); setView('notes') }}>

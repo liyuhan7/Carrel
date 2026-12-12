@@ -24,7 +24,7 @@ export function CaptureDraftPanel () {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  useModalA11y(Boolean(draft), closeDraft)
+  const dialogRef = useModalA11y<HTMLElement>(Boolean(draft), closeDraft)
 
   if (!draft) return null
 
@@ -76,7 +76,7 @@ export function CaptureDraftPanel () {
 
   return (
     <div className="note-draft-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) closeDraft() }}>
-      <section className="note-draft" role="dialog" aria-modal="true" aria-label="整理 AI 回答到笔记">
+      <section ref={dialogRef} tabIndex={-1} className="note-draft" role="dialog" aria-modal="true" aria-label="整理 AI 回答到笔记">
         <div className="note-draft-head">
           <h2>整理到笔记</h2>
         </div>

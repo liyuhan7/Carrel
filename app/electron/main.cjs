@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const { pathToFileURL } = require('node:url')
 const store = require('./store.cjs')
+const { guardClose } = require('./closeGuard.cjs')
 const ai = require('./ai.cjs')
 const oauth = require('./oauth.cjs')
 const subscriptions = require('./subscriptions.cjs')
@@ -21,7 +22,6 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let mainWindow = null
-let allowClose = false
 
 function createWindow () {
   const iconCandidates = [
@@ -74,16 +74,7 @@ function createWindow () {
     if (items.length) Menu.buildFromTemplate(items).popup({ window: mainWindow })
   })
 
-  // Give the renderer a beat to persist the last keystroke before teardown.
-  mainWindow.on('close', (event) => {
-    if (allowClose) return
-    event.preventDefault()
-    mainWindow.webContents.send('app:flush')
-    setTimeout(() => {
-      allowClose = true
-      mainWindow?.close()
-    }, 400)
-  })
+  guardClose(mainWindow, ipcMain, dialog)
 
   mainWindow.on('closed', () => { mainWindow = null })
 }
@@ -124,18 +115,25 @@ function registerIpc () {
     return auth
   }
 
-  ipcMain.handle('app:state', async () => ({
+  // Expected disk errors travel as data. Electron logs rejected IPC handlers to
+  // stderr, which can itself fail after a launcher disconnects on Windows.
+  function storageHandler (run) {
+    return async (_event, ...args) => {
+      try {
+        return { ok: true, value: await run(...args) }
+      } catch (error) {
+        return { ok: false, code: error?.code ?? 'STORAGE_ERROR' }
+      }
+    }
+  }
+  ipcMain.handle('app:state', storageHandler(async () => ({
     state: store.loadState(),
     auth: await authSnapshot(),
     version: app.getVersion()
-  }))
+  })))
   ipcMain.handle('auth:state', () => authSnapshot())
 
-  ipcMain.handle('app:save', (_event, state) => store.saveState(state))
-  ipcMain.on('app:flushed', () => {
-    allowClose = true
-    mainWindow?.close()
-  })
+  ipcMain.handle('app:save', storageHandler(store.saveState))
 
   ipcMain.handle('files:pick', async () => {
     const result = await dialog.showOpenDialog(mainWindow, {
@@ -302,7 +300,13 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(() => {
-    store.ensureDirs()
+    try {
+      store.ensureDirs()
+    } catch {
+      dialog.showErrorBox('无法打开学习空间', '无法创建本地资料目录。请检查磁盘空间和写入权限，恢复后再启动 Carrel。')
+      app.quit()
+      return
+    }
     protocol.handle('app', (request) => {
       const { pathname } = new URL(request.url)
       const rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname)

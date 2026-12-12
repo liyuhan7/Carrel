@@ -98,6 +98,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
   const setView = useStore((s) => s.setView)
 
   const [popup, setPopup] = useState<SelectionPopup | null>(null)
+  const popupRef = useRef<HTMLDivElement>(null)
   const [selected, setSelected] = useState<{ items: ResolvedAnnotation[]; x: number; y: number } | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -167,12 +168,20 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     setDraft(String(page))
   }, [page])
 
+  // An explicit source jump takes precedence over an older reading position.
+  useEffect(() => {
+    if (!focusQuote || focusQuote.fileId !== file?.id) return
+    setScrollRestore(null)
+    onExpand()
+  }, [focusQuote, file?.id])
+
   useEffect(() => {
     if (!popup) return
     // pointerdown, not mousedown: the viewer cancels pointerdown to own text
     // selection, which suppresses the compatibility mousedown event.
     const close = (event: PointerEvent) => {
-      if (!(event.target as HTMLElement).closest('.selection-pop')) setPopup(null)
+      // The selection toolbar becomes a capture menu before the click fires.
+      if (event.target instanceof Node && !popupRef.current?.contains(event.target)) setPopup(null)
     }
     document.addEventListener('pointerdown', close)
     return () => document.removeEventListener('pointerdown', close)
@@ -195,6 +204,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
     setSelected(null)
     setProjected({})
     setResourceId(null)
+    setScrollRestore(null)
     if (!file) return
     let cancelled = false
     ;(async () => {
@@ -208,8 +218,9 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
       }
       const clamped = clampReadingState(saved, file.pageCount || 1)
       setShowAnnotations(clamped.showAnnotations)
-      if (clamped.location.page && clamped.location.page !== page) setPage(file.id, clamped.location.page)
       if (clamped.zoom !== zoom) setZoom(clamped.zoom)
+      if (useStore.getState().focusQuote?.fileId === file.id) return
+      if (clamped.location.page && clamped.location.page !== page) setPage(file.id, clamped.location.page)
       if (clamped.location.scrollRatio !== undefined) {
         // Applied once by the viewer as soon as the page stack is laid out.
         setScrollRestore({ ratio: clamped.location.scrollRatio, nonce: Date.now() })
@@ -818,7 +829,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
                 panMode={panMode}
                 focusQuote={focusQuote && focusQuote.fileId === file.id ? focusQuote : null}
                 searchTerm={searchOpen ? query.trim() : ''}
-                scrollRestore={scrollRestore}
+                scrollRestore={focusQuote?.fileId === file.id ? null : scrollRestore}
                 overlay={overlay}
                 onSelect={handleSelect}
                 onAnnotationClick={handleAnnotationClick}
@@ -851,41 +862,43 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
           </div>
 
           {popup ? (
-            <SelectionMenu
-              x={popup.x}
-              y={popup.y}
-              text={popup.text}
-              initialNote={popup.note}
-              allowAnnotate={popup.allowAnnotate}
-              onClose={() => setPopup(null)}
-              capture={{ fileId: file.id, fileName: file.name, page: popup.page }}
-              onHighlight={(kind) => {
-                if (popup.draft) void commitCreate(popup.draft, kind)
-              }}
-              onNote={(body) => {
-                if (popup.draft) void commitCreate(popup.draft, 'note', body)
-              }}
-              onCopy={() => {
-                void navigator.clipboard.writeText(popup.text)
-                notify('已复制选中内容')
-                setPopup(null)
-              }}
-              onAsk={() => {
-                setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
-                setPopup(null)
-                focusComposer()
-              }}
-              onExplain={() => {
-                setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
-                setPopup(null)
-                void sendQuestion('请解释这段内容的含义。')
-              }}
-              onAddToNote={() => {
-                setSelection({ fileId: file.id, page: popup.page, text: popup.text })
-                insertSelectionToNote()
-                setPopup(null)
-              }}
-            />
+            <div ref={popupRef} style={{ display: 'contents' }}>
+              <SelectionMenu
+                x={popup.x}
+                y={popup.y}
+                text={popup.text}
+                initialNote={popup.note}
+                allowAnnotate={popup.allowAnnotate}
+                onClose={() => setPopup(null)}
+                capture={{ fileId: file.id, fileName: file.name, page: popup.page }}
+                onHighlight={(kind) => {
+                  if (popup.draft) void commitCreate(popup.draft, kind)
+                }}
+                onNote={(body) => {
+                  if (popup.draft) void commitCreate(popup.draft, 'note', body)
+                }}
+                onCopy={() => {
+                  void navigator.clipboard.writeText(popup.text)
+                  notify('已复制选中内容')
+                  setPopup(null)
+                }}
+                onAsk={() => {
+                  setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
+                  setPopup(null)
+                  focusComposer()
+                }}
+                onExplain={() => {
+                  setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
+                  setPopup(null)
+                  void sendQuestion('请解释这段内容的含义。')
+                }}
+                onAddToNote={() => {
+                  setSelection({ fileId: file.id, page: popup.page, text: popup.text })
+                  insertSelectionToNote()
+                  setPopup(null)
+                }}
+              />
+            </div>
           ) : null}
 
           {selected ? (

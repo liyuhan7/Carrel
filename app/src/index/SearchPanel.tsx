@@ -10,7 +10,7 @@ import { useIndexUi } from './uiState.ts'
 import { RESOURCE_KIND_LABEL } from './relations.ts'
 import { IconSearch } from '../components/Icons'
 import './index.css'
-import { useModalA11y } from '../lib/useModalA11y'
+import { hasOpenModal, useModalA11y } from '../lib/useModalA11y'
 
 type Filter = 'all' | ResourceKind
 
@@ -104,15 +104,14 @@ export function SearchPanel() {
   const [failed, setFailed] = useState(0)
   const [active, setActive] = useState(0)
   const [searching, setSearching] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
-  useModalA11y(open, closeSearch)
+  const dialogRef = useModalA11y(open, closeSearch)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'f') {
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'f' && !hasOpenModal()) {
         event.preventDefault()
         useIndexUi.getState().openSearch()
       }
@@ -124,8 +123,6 @@ export function SearchPanel() {
   useEffect(() => {
     if (!open) return
     setActive(0)
-    const focus = setTimeout(() => inputRef.current?.focus(), 0)
-    return () => clearTimeout(focus)
   }, [open])
 
   useEffect(() => {
@@ -192,6 +189,7 @@ export function SearchPanel() {
   }
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setActive((index) => (flat.length ? Math.min(index + 1, flat.length - 1) : 0))
@@ -208,11 +206,10 @@ export function SearchPanel() {
     <div className="search-overlay" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) closeSearch()
     }}>
-      <div className="search-panel" role="dialog" aria-modal="true" aria-label="统一内容检索">
+      <div ref={dialogRef} tabIndex={-1} className="search-panel" role="dialog" aria-modal="true" aria-label="统一内容检索">
         <div className="search-head">
           <IconSearch className="search-icon" size={15} />
           <input
-            ref={inputRef}
             value={query}
             placeholder="搜索资料、会话与笔记…"
             aria-label="搜索内容"

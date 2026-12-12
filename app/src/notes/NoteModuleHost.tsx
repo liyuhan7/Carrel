@@ -8,9 +8,9 @@ import { CaptureMenu } from './CaptureMenu'
 import { newNoteAndFocusTitle, openNoteAt } from './openNote'
 import { useNoteUi } from './ui'
 import './notes.css'
-import { useModalA11y } from '../lib/useModalA11y'
+import { hasOpenModal, useModalA11y } from '../lib/useModalA11y'
 
-const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
+import { noteExcerpt } from './summary'
 
 export function NoteModuleHost () {
   const captureSource = useNoteUi((s) => s.captureSource)
@@ -39,7 +39,7 @@ function NoteShortcuts () {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
-      if (!mod || event.altKey) return
+      if (!mod || event.altKey || hasOpenModal()) return
       const key = event.key.toLowerCase()
       if (key === 'j' && !event.shiftKey) {
         event.preventDefault()
@@ -118,7 +118,7 @@ function NoteSwitcher () {
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
 
-  useModalA11y(true, closeSwitcher)
+  const dialogRef = useModalA11y(true, closeSwitcher)
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
@@ -135,9 +135,8 @@ function NoteSwitcher () {
 
   return (
     <div className="note-switcher-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) closeSwitcher() }}>
-      <div className="note-switcher" role="dialog" aria-modal="true" aria-label="切换笔记">
+      <div ref={dialogRef} tabIndex={-1} className="note-switcher" role="dialog" aria-modal="true" aria-label="切换笔记">
         <input
-          autoFocus
           value={query}
           placeholder="搜索笔记标题或正文"
           aria-label="搜索笔记"
@@ -146,6 +145,7 @@ function NoteSwitcher () {
             setCursor(0)
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
             if (event.key === 'ArrowDown') {
               event.preventDefault()
               setCursor((value) => Math.min(value + 1, filtered.length - 1))
@@ -168,7 +168,7 @@ function NoteSwitcher () {
               onClick={() => choose(note.id)}
             >
               <span className="note-switcher-title">{note.title || '未命名笔记'}</span>
-              <span className="note-switcher-excerpt">{truncate(plain(note.body), 46) || '空笔记'}</span>
+              <span className="note-switcher-excerpt">{truncate(noteExcerpt(note.body), 46) || '空笔记'}</span>
             </button>
           ))}
           {filtered.length === 0 ? <p className="note-switcher-empty">没有匹配的笔记</p> : null}
@@ -202,9 +202,8 @@ function NoteCaptureFeedback () {
         className="link"
         onClick={() => {
           void (async () => {
-            const ok = await undoInsert(feedback.operationId)
+            await undoInsert(feedback.operationId)
             setFeedback(null)
-            if (!ok) useStore.getState().notify('撤销失败：插入记录已失效', 'error')
           })()
         }}
       >

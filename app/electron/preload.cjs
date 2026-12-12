@@ -1,9 +1,15 @@
 'use strict'
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
+async function invokeStorage (channel, ...args) {
+  const result = await ipcRenderer.invoke(channel, ...args)
+  if (!result.ok) throw new Error(result.code)
+  return result.value
+}
+
 contextBridge.exposeInMainWorld('cs', {
-  getState: () => ipcRenderer.invoke('app:state'),
-  saveState: (state) => ipcRenderer.invoke('app:save', state),
+  getState: () => invokeStorage('app:state'),
+  saveState: (state) => invokeStorage('app:save', state),
   pickFiles: () => ipcRenderer.invoke('files:pick'),
   probe: (filePath) => ipcRenderer.invoke('files:probe', filePath),
   readBytes: (filePath) => ipcRenderer.invoke('files:readBytes', filePath),
@@ -42,7 +48,18 @@ contextBridge.exposeInMainWorld('cs', {
       ipcRenderer.removeAllListeners('ai:error')
     }
   },
-  onFlush: (callback) => ipcRenderer.on('app:flush', callback),
-  flushed: () => ipcRenderer.send('app:flushed'),
+  onFlush: (callback) => {
+    const handler = async (_event, id) => {
+      let saved = false
+      try {
+        saved = await callback()
+      } catch (error) {
+        console.error('[store] flush failed', error)
+      }
+      ipcRenderer.send('app:flushed', id, saved)
+    }
+    ipcRenderer.on('app:flush', handler)
+    return () => ipcRenderer.removeListener('app:flush', handler)
+  },
   pathForFile: (file) => webUtils.getPathForFile(file)
 })

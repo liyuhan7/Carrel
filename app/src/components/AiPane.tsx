@@ -1,9 +1,11 @@
-import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useStore } from '../store'
+import { draftKey, isSendShortcut } from '../courses/conversation'
 import type { ChatMessage, ContextScope } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage } from '../lib/providers'
 import { isPdfMode } from '../lib/office'
 import { renderAnswer } from '../lib/markdown'
+import { scrollWithinPane } from '../lib/domPreview'
 import { Popover } from './Popover'
 import { IconChevronRight, IconPlus } from './Icons'
 import { courseNameOf } from './CourseSelect'
@@ -36,6 +38,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const courses = useStore((s) => s.courses)
   const selection = useStore((s) => s.selection)
   const composerFocus = useStore((s) => s.composerFocus)
+  const messageFocus = useStore((s) => s.messageFocus)
   const sendQuestion = useStore((s) => s.sendQuestion)
   const stopAnswer = useStore((s) => s.stopAnswer)
   const newSession = useStore((s) => s.newSession)
@@ -46,9 +49,11 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const setSelection = useStore((s) => s.setSelection)
   const openSettings = useStore((s) => s.openSettings)
 
-  const [input, setInput] = useState('')
+  const input = useStore((s) => s.questionDrafts[draftKey(s.workspace)] ?? '')
+  const setInput = useStore((s) => s.setQuestionDraft)
   const [sessionQuery, setSessionQuery] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
+  const followEnd = useRef(true)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const activeFile = files.find((file) => file.id === workspace.activeTab)
@@ -58,6 +63,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const options = modelOptions(connections.filter((connection) => authReady(connection)))
   const scope = workspace.contextScope
   const activeSession = sessions.find((session) => session.id === workspace.activeSessionId)
+  const readOnly = Boolean(activeSession && (activeSession.archivedAt || !activeFile || !activeSession.scopeFileIds.includes(activeFile.id)))
   const courseSessions = activeFile
     ? sessions
         .filter((session) => !session.archivedAt && session.scopeFileIds.includes(activeFile.id))
@@ -73,23 +79,33 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
   const last = thread[thread.length - 1]
 
   useEffect(() => {
-    if (composerFocus > 0) inputRef.current?.focus()
-  }, [composerFocus])
+    if (!composerFocus) return
+    if (collapsed) return onExpand()
+    inputRef.current?.focus()
+    useStore.setState({ composerFocus: 0 })
+  }, [composerFocus, collapsed])
 
   useEffect(() => {
-    const list = listRef.current
-    if (!list) return
-    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160
-    if (nearBottom) list.scrollTop = list.scrollHeight
-  }, [last?.content, thread.length])
+    if (messageFocus && collapsed) onExpand()
+  }, [messageFocus])
 
-  const send = () => {
-    const question = input.trim()
-    if (!question) return
-    setInput('')
-    if (inputRef.current) inputRef.current.style.height = 'auto'
-    void sendQuestion(question)
-  }
+  // A new turn starts at the bottom. While streaming, respect a reader
+  // who scrolled up, even when the next chunk is taller than the viewport.
+  useLayoutEffect(() => {
+    followEnd.current = true
+  }, [last?.id, collapsed])
+
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (list && followEnd.current) list.scrollTop = list.scrollHeight
+  }, [last?.id, last?.content, last?.status, collapsed])
+
+  useLayoutEffect(() => {
+    const area = inputRef.current
+    if (!area) return
+    area.style.height = 'auto'
+    if (input) area.style.height = `${Math.min(150, area.scrollHeight)}px`
+  }, [input, collapsed])
 
   if (collapsed) {
     return (
@@ -191,7 +207,13 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
         </button>
       </div>
 
-      <div className="chat" ref={listRef}>
+      <div
+        className="chat"
+        ref={listRef}
+        onScroll={({ currentTarget: list }) => {
+          followEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48
+        }}
+      >
         {thread.length === 0 ? (
           <div className="chat-empty">
             <div className="ai-welcome">
@@ -215,7 +237,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
             </div>
             <div className="suggestions">
               {['解释这一页的核心概念', '这一页有哪些容易混淆的地方', '帮我总结本页要点'].map((question) => (
-                <button key={question} type="button" disabled={!activeFile} onClick={() => void sendQuestion(question)}>
+                <button key={question} type="button" disabled={!activeFile || readOnly || !!streaming} onClick={() => void sendQuestion(question)}>
                   {question}
                 </button>
               ))}
@@ -230,7 +252,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
         {selection && activeFile && selection.fileId === activeFile.id ? (
           <div className="ctx-row">
             <span className="ctx-chip">
-              第 {page} 页 · 选中 {selection.text.length} 字
+              第 {selection.page} 页 · 选中 {selection.text.length} 字
               <button type="button" aria-label="移除选中内容" onClick={() => setSelection(null)}>
                 ✕
               </button>
@@ -242,17 +264,14 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
             ref={inputRef}
             rows={2}
             value={input}
-            disabled={!activeFile}
-            placeholder={activeFile ? `针对第 ${page} 页提问` : '先打开一份资料'}
-            onChange={(event) => {
-              setInput(event.target.value)
-              event.target.style.height = 'auto'
-              event.target.style.height = `${Math.min(150, event.target.scrollHeight)}px`
-            }}
+            disabled={!activeFile || readOnly}
+            aria-label="输入问题"
+            placeholder={readOnly ? '此会话只读，请新建会话后提问' : activeFile ? `针对第 ${page} 页提问` : '先打开一份资料'}
+            onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey) {
+              if (isSendShortcut(event.nativeEvent)) {
                 event.preventDefault()
-                send()
+                void sendQuestion()
               }
             }}
           />
@@ -293,12 +312,14 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                 ))}
               </Popover>
             </div>
-            {streaming ? (
+            {streaming && streaming.sessionId !== workspace.activeSessionId ? (
+              <button type="button" className="btn btn-small" disabled>其他会话生成中</button>
+            ) : streaming ? (
               <button type="button" className="btn btn-small" onClick={stopAnswer}>
                 停止生成
               </button>
             ) : (
-              <button type="button" className="btn btn-primary btn-small" disabled={!input.trim() || !activeFile} onClick={send}>
+              <button type="button" className="btn btn-primary btn-small" disabled={!input.trim() || !activeFile || readOnly} onClick={() => void sendQuestion()}>
                 发送
               </button>
             )}
@@ -313,11 +334,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
 }
 
 function Message ({ message }: { message: ChatMessage }) {
-  const files = useStore((s) => s.files)
-  const openFile = useStore((s) => s.openFile)
-  const setPage = useStore((s) => s.setPage)
-  const focusOn = useStore((s) => s.focusOn)
-  const setReaderPanel = useStore((s) => s.setReaderPanel)
+  const openDocument = useStore((s) => s.openDocument)
   // >>> integration:note-capture-editing
   const [selectedText, setSelectedText] = useState('')
   // <<< integration:note-capture-editing
@@ -328,7 +345,7 @@ function Message ({ message }: { message: ChatMessage }) {
   const focused = messageFocus?.messageId === message.id
   useEffect(() => {
     if (!focused) return
-    rootRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (rootRef.current) scrollWithinPane(rootRef.current)
   }, [focused, messageFocus?.nonce])
   // <<< integration:unified-content-index
 
@@ -339,17 +356,13 @@ function Message ({ message }: { message: ChatMessage }) {
 
   const openCitation = async (page: number) => {
     if (!message.fileId) return
-    const file = files.find((item) => item.id === message.fileId)
-    if (!file) {
-      notify('来源资料已不在资料库中', 'error')
-      return
-    }
     const citation = citations.find((item) => item.page === page)
-    if (!citation?.verified) notify(`第 ${page} 页没有可核实的原文摘录`)
-    await openFile(file.id)
-    setPage(file.id, page)
-    setReaderPanel('doc')
-    focusOn(file.id, page, citation?.quote ?? '')
+    try {
+      await openDocument(message.fileId, { page, quote: citation?.quote })
+      if (!citation?.verified) notify(`第 ${page} 页没有可核实的原文摘录`)
+    } catch (error) {
+      notify((error as Error).message, 'error')
+    }
   }
 
   const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {

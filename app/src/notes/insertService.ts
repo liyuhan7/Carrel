@@ -43,6 +43,7 @@ export interface InsertRecord {
   operationId: string
   noteId: string
   before: NoteDocumentCommit
+  afterBody: string
   result: InsertCaptureResult
   linkIds: string[]
   anchorIds: string[]
@@ -215,6 +216,7 @@ export function createNoteInsertService (deps: NoteInsertDeps) {
         remember({
           operationId,
           noteId: command.targetNoteId,
+          afterBody: insertion.body,
           before: {
             noteId: command.targetNoteId,
             body: note.body,
@@ -237,6 +239,9 @@ export function createNoteInsertService (deps: NoteInsertDeps) {
     async undo (operationId: string, tx: StateTransaction): Promise<NoteDocumentCommit | null> {
       const record = records.get(operationId)
       if (!record) return null
+      // The feedback banner can outlive subsequent edits. Never roll those
+      // edits back or remove their source links with a stale snapshot.
+      if (deps.readNote(record.noteId)?.body !== record.afterBody) return null
       deps.stageNoteDocument(record.before)
       for (const linkId of record.linkIds) deps.linkService.removeLink(linkId, tx)
       for (const anchorId of record.anchorIds) deps.anchorService.removeIfUnused(anchorId, tx)

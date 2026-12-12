@@ -31,6 +31,8 @@ export interface ReaderCaptureEntryProps {
 
 export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClose }: ReaderCaptureEntryProps) {
   const notes = useStore((s) => s.notes)
+  const courseId = useStore((s) => s.files.find((file) => file.id === fileId)?.courseId)
+  const createNote = useStore((s) => s.createNote)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
   const insertSource = useCaptureInsert()
@@ -44,15 +46,11 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClos
   const source = { fileId, fileName, page, text }
 
   const insertNow = async () => {
-    if (!targetId) {
-      setError('先新建一份笔记')
-      return
-    }
     setBusy(true)
     setError('')
     try {
       await insertSource(source, {
-        targetNoteId: targetId,
+        targetNoteId: targetId ?? createNote(undefined, courseId),
         withSource: true,
         operationId: operationId.current
       })
@@ -64,26 +62,27 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClos
     }
   }
 
-  const left = Math.max(8, Math.min(x, window.innerWidth - 220))
+  const left = Math.max(8, Math.min(x, window.innerWidth - 372))
   const top = Math.max(8, Math.min(y, window.innerHeight - 60))
 
   return (
     <div className="reader-capture" style={{ left, top }}>
-      <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => void insertNow()}>
-        {busy ? '插入中…' : `加入《${target?.title || '笔记'}》`}
+      <button type="button" className="btn btn-primary btn-small" title={target?.title} disabled={busy} onClick={() => void insertNow()}>
+        {busy ? '插入中…' : target ? `加入《${target.title || '未命名笔记'}》` : '新建笔记并加入'}
       </button>
       <button
         type="button"
         className="btn btn-ghost btn-small"
         aria-label="选择目标笔记与落点"
         aria-expanded={menuOpen}
+        disabled={busy}
         onClick={() => setMenuOpen((value) => !value)}
       >
         ▾
       </button>
       {error ? <span className="reader-capture-error" role="alert">{error}</span> : null}
-      {menuOpen && targetId ? (
-        <CaptureMenu source={source} x={left} y={top + 34} onClose={() => setMenuOpen(false)} />
+      {menuOpen ? (
+        <CaptureMenu source={source} x={left} y={top + 34} onClose={() => setMenuOpen(false)} onInserted={onClose} />
       ) : null}
     </div>
   )

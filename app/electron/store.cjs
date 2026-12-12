@@ -35,14 +35,22 @@ async function writeAtomic (file, data) {
 
 let queue = Promise.resolve()
 function saveState (state) {
-  queue = queue
-    .then(() => writeAtomic(statePath(), JSON.stringify(state)))
-    .catch((err) => { console.error('[store] save failed', err) })
-  return queue
+  // Return this write's result to IPC. Only the queue tail recovers for retries.
+  const write = queue.then(() => writeAtomic(statePath(), JSON.stringify(state)))
+  queue = write.catch(() => {})
+  return write
 }
 
 function loadState () {
-  return readJSON(statePath(), null)
+  // An unreadable snapshot must never be replaced with an empty workspace.
+  try {
+    const state = JSON.parse(fs.readFileSync(statePath(), 'utf8'))
+    if (!state?.workspace) throw new Error('无效的学习空间数据')
+    return state
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    throw error
+  }
 }
 
 function hashFile (file) {

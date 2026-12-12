@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/github.css'
-import { textCache } from '../../store'
+import { textCache, useStore } from '../../store'
 import type { FileRec } from '../../types'
 import { renderMarkdownDocument } from '../../lib/markdownDoc'
 import {
   captureContainerSelection,
   clearDomFindHighlights,
+  findDomQuote,
   paintDomFindHighlights,
   scrollRangeIntoView,
+  scrollWithinPane,
   type DomSelectPayload
 } from '../../lib/domPreview'
 
@@ -38,6 +40,7 @@ export function MarkdownViewer ({
   const [error, setError] = useState<string | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const rangesRef = useRef<Range[]>([])
+  const focusQuote = useStore((s) => s.focusQuote)
 
   useEffect(() => {
     const cached = textCache.get(file.id)?.[0]
@@ -123,6 +126,17 @@ export function MarkdownViewer ({
     }
   }, [searchTerm, matchIndex, rendered.html, showSource, onMatchCount])
 
+  useEffect(() => {
+    if (loading || error || focusQuote?.fileId !== file.id || !focusQuote.quote) return
+    const container = contentRef.current
+    if (!container) return
+    const range = findDomQuote(container, focusQuote.quote)
+    if (range) scrollRangeIntoView(range)
+    else useStore.getState().notify('已打开资料，未能定位引用原文。可用文内查找核对。')
+    // Don't replay the jump if the reader is later collapsed or remounted.
+    if (useStore.getState().focusQuote === focusQuote) useStore.setState({ focusQuote: null })
+  }, [file.id, focusQuote, loading, error])
+
   const handleMouseUp = (event: React.MouseEvent) => {
     const hit = captureContainerSelection(contentRef.current, 1, { x: event.clientX, y: event.clientY })
     if (hit) onSelect(hit)
@@ -130,7 +144,7 @@ export function MarkdownViewer ({
 
   const jumpToHeading = (id: string) => {
     const target = contentRef.current?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (target) scrollWithinPane(target, 'start')
   }
 
   if (error) return <div className="doc-error">{error}</div>

@@ -6,6 +6,7 @@ import { createNoteInsertService } from '../src/notes/insertService.ts'
 import { buildCaptureMarkdown, captureTargetNoteId } from '../src/notes/capture.ts'
 import { sourceStatus } from '../src/notes/sourceStatus.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
+import { matchesRewriteTarget, rewrittenBody } from '../src/notes/rewrite.ts'
 
 let blockSeq = 0
 const nextBlockId = () => `b${++blockSeq}`
@@ -355,6 +356,103 @@ test('undo restores the body and drops links and anchors of that insert', async 
   assert.equal(harness.links.size, 0)
   assert.equal(harness.anchors.size, 0)
   assert.equal(result.createdLinkIds.length, 1)
+})
+
+test('stale capture undo leaves later writing and links intact and can be retried after normal undo', async () => {
+  const harness = fakeInsertDeps()
+  const service = createNoteInsertService(harness.deps)
+  const before = harness.note.body
+  const inserted = await service.insertCapture(captureCommand(harness.getBlocks()), {})
+  harness.applyStaged()
+  const after = harness.note.body
+  const edited = after + '我写的总结'
+  harness.note.body = edited
+  assert.equal(await service.undo('op-1', {}), null)
+  assert.equal(harness.takeStaged(), null)
+  assert.equal(harness.note.body, edited)
+  assert.ok(harness.links.has(inserted.createdLinkIds[0]))
+  assert.equal(harness.anchors.size, 2)
+  assert.equal(service.appliedResult('op-1'), inserted)
+
+  harness.note.body = after
+  assert.equal((await service.undo('op-1', {})).body, before)
+  assert.equal(harness.links.size, 0)
+  assert.equal(harness.anchors.size, 0)
+})
+
+test('a missing note cannot lose its source links through the undo banner', async () => {
+  const harness = fakeInsertDeps()
+  const service = createNoteInsertService(harness.deps)
+  await service.insertCapture(captureCommand(harness.getBlocks()), {})
+  harness.applyStaged()
+  harness.deps.readNote = () => undefined
+  assert.equal(await service.undo('op-1', {}), null)
+  assert.equal(harness.takeStaged(), null)
+  assert.equal(harness.links.size, 1)
+})
+
+test('AI rewrite only applies a completed, nonempty answer to its original selection', () => {
+  const note = { id: 'n1', body: '前文😀原段落后文' }
+  const start = note.body.indexOf('原段落')
+  const rewrite = {
+    reqId: 'req', noteId: 'n1', sourceBody: note.body, original: '原段落',
+    start, end: start + 3, text: '新段落', status: 'done'
+  }
+  assert.equal(rewrittenBody(note, rewrite), '前文😀新段落后文')
+  for (const patch of [
+    { status: 'streaming' }, { status: 'error' }, { text: '  ' },
+    { start: -1 }, { end: 100 }, { original: '错误' }, { noteId: 'n2' }
+  ]) {
+    assert.equal(rewrittenBody(note, { ...rewrite, ...patch }), null)
+  }
+})
+
+test('AI rewrite guards partial selections inside source links but allows adjacent prose', () => {
+  const note = { id: 'n1', body: '正文[第三讲](csref:abc-123)结尾' }
+  for (const original of ['正文', '第三讲', 'abc-123', '结尾']) {
+    const start = note.body.indexOf(original)
+    const target = { noteId: note.id, sourceBody: note.body, start, end: start + original.length, original }
+    assert.equal(matchesRewriteTarget(note, target), ['正文', '结尾'].includes(original))
+  }
+})
+
+test('AI rewrite refuses shifted and repeated prose even when the old offsets still match', () => {
+  const rewrite = {
+    reqId: 'req', noteId: 'n1', sourceBody: '原文原文', original: '原文',
+    start: 2, end: 4, text: '保留这份结果', status: 'done'
+  }
+  for (const body of ['加原文原文', '原文原文原文', '原文修改', '更改原文']) {
+    const note = { id: 'n1', body }
+    assert.equal(matchesRewriteTarget(note, rewrite), false)
+    assert.equal(rewrittenBody(note, rewrite), null)
+    assert.equal(note.body, body)
+    assert.equal(rewrite.text, '保留这份结果')
+  }
+})
+
+test('typing within the same checkpoint interval stays separate from an insert and its source links', () => {
+  const manager = createNoteSessionManager({ now: () => 1000, nextId: nextBlockId })
+  manager.ensure('n1', '早期内容')
+  manager.syncBody('n1', '插入前')
+  manager.acceptExternalChange('n1', '插入前', '插入后', undefined, undefined, 'op-1')
+  manager.syncBody('n1', '插入后继续手写')
+  assert.equal(manager.undo('n1').body, '插入后')
+  assert.equal(manager.peekUndo('n1').operationId, 'op-1')
+  manager.forceBody('n1', '插入前')
+  manager.forgetOperation('n1', 'op-1')
+  assert.equal(manager.redo('n1'), undefined)
+  assert.equal(manager.undo('n1').body, '早期内容')
+})
+
+test('AI application and subsequent typing each have their own undo checkpoint', () => {
+  const manager = createNoteSessionManager({ now: () => 1000, nextId: nextBlockId })
+  manager.ensure('n1', '开始')
+  manager.syncBody('n1', '选中的原文')
+  manager.acceptExternalChange('n1', '选中的原文', '整理结果')
+  manager.syncBody('n1', '整理结果和手写')
+  assert.equal(manager.undo('n1').body, '整理结果')
+  assert.equal(manager.undo('n1').body, '选中的原文')
+  assert.equal(manager.undo('n1').body, '开始')
 })
 
 test('buildCaptureMarkdown keeps the quote block and optional source line', () => {

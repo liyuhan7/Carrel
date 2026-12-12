@@ -6,7 +6,6 @@ import { useStore } from '../store'
 import { uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId, sourceLabel } from './capture'
 import { placementLabel } from './placement'
-import { openNoteAt } from './openNote'
 import { useCaptureInsert } from './useCaptureInsert'
 import { useNoteUi, type CaptureSourceInput } from './ui'
 import './notes.css'
@@ -16,17 +15,16 @@ export interface CaptureMenuProps {
   x: number
   y: number
   onClose: () => void
+  onInserted?: () => void
 }
 
-export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
+export function CaptureMenu ({ source, x, y, onClose, onInserted = onClose }: CaptureMenuProps) {
   const notes = useStore((s) => s.notes)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const positions = useStore((s) => s.notePositions)
   const blockMap = useStore((s) => s.noteBlocks)
   const files = useStore((s) => s.files)
   const createNote = useStore((s) => s.createNote)
-  const undoInsert = useStore((s) => s.undoInsert)
-  const notify = useStore((s) => s.notify)
   const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
   const insertSource = useCaptureInsert()
 
@@ -34,7 +32,6 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
   const [withSource, setWithSource] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [feedback, setFeedback] = useState<{ operationId: string; blockId: string; label: string } | null>(null)
   // One operation id per menu: retries must not insert twice.
   const operationId = useRef(uid())
 
@@ -42,45 +39,26 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
     () => capturePlacement(positions[targetId], blockMap[targetId] ?? []),
     [positions, blockMap, targetId]
   )
-  const target = notes.find((note) => note.id === targetId)
   const file = files.find((item) => item.id === source.fileId)
 
   const insert = async () => {
-    if (!targetId) {
-      notify('先新建一份笔记', 'error')
-      return
-    }
+    if (busy || !targetId) return
     setBusy(true)
     setError('')
     try {
-      const result = await insertSource(source, {
+      await insertSource(source, {
         targetNoteId: targetId,
         withSource,
         placement,
         operationId: operationId.current
       })
-      setFeedback({
-        operationId: operationId.current,
-        blockId: result.insertedBlockId,
-        label: `已加入《${target?.title || '笔记'}》`
-      })
+      // useCaptureInsert already shows one shared Open / Undo banner.
+      onInserted()
     } catch (err) {
       setError((err as Error).message || '插入失败')
     } finally {
       setBusy(false)
     }
-  }
-
-  const undo = async () => {
-    if (!feedback) return
-    const ok = await undoInsert(feedback.operationId)
-    if (!ok) {
-      setError('撤销失败：插入记录已失效')
-      return
-    }
-    setFeedback(null)
-    setError('')
-    notify('已撤销插入')
   }
 
   const left = Math.max(8, Math.min(x, window.innerWidth - 316))
@@ -92,9 +70,11 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
         <span>加入</span>
         <select
           value={targetId}
+          disabled={busy || notes.length === 0}
           aria-label="目标笔记"
           onChange={(event) => setTargetId(event.target.value)}
         >
+          {notes.length === 0 && <option value="">请先新建笔记</option>}
           {notes.map((note) => (
             <option key={note.id} value={note.id}>
               {note.title || '未命名笔记'}
@@ -104,7 +84,8 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
         <button
           type="button"
           className="btn btn-ghost btn-small"
-          onClick={() => setTargetId(createNote())}
+          disabled={busy}
+          onClick={() => setTargetId(createNote(undefined, file?.courseId))}
         >
           新建
         </button>
@@ -120,29 +101,14 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
 
       {error ? <p className="msg-error" role="alert">{error}</p> : null}
 
-      {feedback ? (
-        <div className="capture-feedback" role="status" aria-live="polite">
-          <span>{feedback.label}</span>
-          <button type="button" className="link" onClick={() => { openNoteAt(targetId, feedback.blockId); onClose() }}>
-            打开
-          </button>
-          <button type="button" className="link" onClick={() => void undo()}>
-            撤销
-          </button>
-          <button type="button" className="link" onClick={onClose}>
-            关闭
-          </button>
-        </div>
-      ) : (
-        <div className="capture-actions">
-          <button type="button" className="btn btn-primary btn-small" disabled={busy} onClick={() => void insert()}>
-            {busy ? '插入中…' : '插入'}
-          </button>
-          <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>
-            取消
-          </button>
-        </div>
-      )}
+      <div className="capture-actions">
+        <button type="button" className="btn btn-primary btn-small" disabled={busy || !targetId} onClick={() => void insert()}>
+          {busy ? '插入中…' : '插入'}
+        </button>
+        <button type="button" className="btn btn-ghost btn-small" disabled={busy} onClick={onClose}>
+          取消
+        </button>
+      </div>
     </div>
   )
 }

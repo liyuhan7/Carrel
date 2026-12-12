@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { formatTime } from '../lib/format'
+import { useModalA11y } from '../lib/useModalA11y'
 import { recentActivity } from './CourseSelect'
 import { IconChevronRight, IconClose } from './Icons'
 import '../pages-polish.css'
@@ -161,12 +162,18 @@ function NewCourseDialog ({ onClose, onCreate }: {
 }) {
   const [name, setName] = useState('')
   const [term, setTerm] = useState(defaultTerm())
+  const dialogRef = useModalA11y<HTMLFormElement>(true, onClose)
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose()
     }}>
       <form
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-course-title"
         className="modal modal-sm"
         onSubmit={(event) => {
           event.preventDefault()
@@ -176,7 +183,7 @@ function NewCourseDialog ({ onClose, onCreate }: {
         }}
       >
         <div className="modal-head">
-          <h2>新建课程</h2>
+          <h2 id="create-course-title">新建课程</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
             <IconClose size={14} />
           </button>
@@ -184,7 +191,7 @@ function NewCourseDialog ({ onClose, onCreate }: {
         <div className="modal-body">
           <label className="field">
             <span>名称</span>
-            <input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
+            <input data-initial-focus value={name} onChange={(event) => setName(event.target.value)} placeholder="如 高等数学" />
           </label>
           <label className="field">
             <span>学期</span>

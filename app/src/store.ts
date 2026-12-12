@@ -27,6 +27,7 @@ import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } f
 import { isOfficeDocument, isPdfMode } from './lib/office'
 import { parseAnswer } from './lib/verify'
 import { uid } from './lib/format'
+import { createPersistence, type SaveStatus } from './lib/persistence'
 import type {
   AnchorService, LinkService, NavigationService, Resource, ResourceRef, ResourceRegistry,
   StateTransactionService
@@ -37,9 +38,11 @@ import {
 } from './shared/services'
 // >>> integration:note-capture-editing
 import { noteSessions } from './notes/session'
+import { matchesRewriteTarget, rewrittenBody, type RewriteTarget } from './notes/rewrite'
 import { createNoteInsertService, type NoteDocumentCommit } from './notes/insertService'
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
+import { closeWorkspaceTab, draftKey, sessionForFile } from './courses/conversation'
 import { revisionOf } from './notes/blocks'
 import {
   buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
@@ -64,7 +67,8 @@ interface Store extends PersistedState {
   convertingFiles: Record<string, boolean>
   /** Course shown by the course detail view; null is 未归类. */
   courseId: string | null
-  saveStatus: 'saved' | 'saving' | 'error'
+  saveStatus: SaveStatus
+  flush: () => Promise<boolean>
   selection: {
     fileId: string
     page: number
@@ -76,7 +80,9 @@ interface Store extends PersistedState {
   } | null
   focusQuote: { fileId: string; page: number; quote: string; nonce: number } | null
   toasts: Toast[]
-  streaming: { reqId: string; messageId: string } | null
+  streaming: { reqId: string; messageId: string; sessionId: string; draftKey: string; draft?: string } | null
+  questionDrafts: Record<string, string>
+  setQuestionDraft: (text: string) => void
   composerFocus: number
   settingsOpen: boolean
   settingsConnection: string | null
@@ -117,6 +123,7 @@ interface Store extends PersistedState {
 
   importPaths: (paths: string[], courseId?: string | null) => Promise<void>
   openFile: (id: string) => Promise<void>
+  openDocument: (sourceId: string, location?: { page?: number; quote?: string }) => Promise<void>
   openFromLibrary: (id: string) => Promise<void>
   closeTab: (id: string) => void
   setPage: (fileId: string, page: number) => void
@@ -192,11 +199,11 @@ interface Store extends PersistedState {
   refreshModels: (id: string, quiet?: boolean) => Promise<void>
   setAttachPageImage: (value: boolean) => void
 
-  startRewrite: (input: { noteId: string; start: number; end: number; text: string; instruction: string }) => Promise<void>
+  startRewrite: (input: RewriteTarget & { instruction: string }) => Promise<void>
   cancelRewrite: () => void
-  applyRewrite: () => void
+  applyRewrite: () => boolean
 
-  sendQuestion: (question: string) => Promise<void>
+  sendQuestion: (suggestion?: string) => Promise<void>
   stopAnswer: () => void
   handleAIEvent: (event: { type: string; reqId: string; delta?: string; text?: string; message?: string; stopped?: boolean }) => void
   focusComposer: () => void
@@ -278,8 +285,6 @@ function snapshot (state: Store): PersistedState {
   }
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | undefined
-
 // >>> integration:course-reading-annotation
 /** Document Resource.id for an existing file; never a raw fileId. */
 function documentResourceId (state: { resources: Store['resources'] }, fileId: string): string | undefined {
@@ -308,33 +313,16 @@ const REWRITE_PROMPT = '你是笔记编辑器。只改写用户给出的片段�
 const COURSE_COLORS = ['#4f6858', '#8a7443', '#665f7a', '#8a5f50', '#4f6a56', '#6b5733']
 
 export const useStore = create<Store>((set, get) => {
-  /**
-   * `quiet` writes the same snapshot without flashing the save indicator:
-   * reading progress and view state are not document content.
-   */
+  const persistence = createPersistence(
+    () => window.cs.saveState(snapshot(get())),
+    (saveStatus) => set({ saveStatus })
+  )
+  // Migrations may update several parts of the store before it is safe to save.
+  let saveAfterHydration = false
   const persist = (quiet = false) => {
-    if (!quiet) set({ saveStatus: 'saving' })
-    clearTimeout(saveTimer)
-    saveTimer = setTimeout(async () => {
-      try {
-        await window.cs.saveState(snapshot(get()))
-        set({ saveStatus: 'saved' })
-      } catch {
-        set({ saveStatus: 'error' })
-      }
-    }, 350)
+    if (!get().hydrated) saveAfterHydration = true
+    else persistence.schedule(quiet)
   }
-
-  const flush = async () => {
-    clearTimeout(saveTimer)
-    try {
-      await window.cs.saveState(snapshot(get()))
-      set({ saveStatus: 'saved' })
-    } catch {
-      set({ saveStatus: 'error' })
-    }
-  }
-  ;(globalThis as unknown as { __csFlush: () => Promise<void> }).__csFlush = flush
 
   const sharedPort: SharedDataPort = {
     read: () => ({ resources: get().resources, anchors: get().anchors, links: get().links }),
@@ -369,19 +357,30 @@ export const useStore = create<Store>((set, get) => {
   const anchorService = createAnchorService(sharedPort)
   const linkService = createLinkService(sharedPort)
   const transactions = createTransactionService(sharedPort)
+  const openDocument: Store['openDocument'] = async (sourceId, location) => {
+    const file = get().files.find((item) => item.id === sourceId)
+    if (!file || file.missing) throw new Error('来源文件不可访问')
+    // A tab can exist in the background while another file or the notes page is visible.
+    await get().openFile(sourceId)
+    if (get().workspace.activeTab !== sourceId) throw new Error('未能打开来源资料')
+    if (location?.page) get().setPage(sourceId, location.page)
+    get().focusOn(sourceId, get().workspace.pages[sourceId] ?? 1, location?.quote ?? '')
+  }
   const navigation = createNavigationService(sharedPort, {
-    async openDocument (sourceId, location) {
-      if (!get().files.some((item) => item.id === sourceId)) throw new Error('来源文件不可访问')
-      if (!get().workspace.tabs.includes(sourceId)) await get().openFile(sourceId)
-      if (location?.page) get().setPage(sourceId, location.page)
-      if (location?.quote) get().focusOn(sourceId, location.page ?? 1, location.quote)
-    },
+    openDocument,
     openNote (sourceId) {
+      if (!get().notes.some((item) => item.id === sourceId)) throw new Error('笔记已删除，可在「最近删除」中恢复')
       get().selectNote(sourceId)
       set({ view: 'notes' })
     },
-    openConversation () {
-      set({ view: 'workspace' })
+    async openConversation (sourceId, messageId) {
+      if (!get().sessions.some((item) => item.id === sourceId)) throw new Error('来源会话不存在')
+      if (messageId && !get().messages.some((item) => item.sessionId === sourceId && item.id === messageId)) {
+        throw new Error('来源消息已不存在')
+      }
+      await get().selectSession(sourceId)
+      if (get().workspace.activeSessionId !== sourceId) throw new Error('未能打开来源会话')
+      if (messageId) get().focusMessage(messageId)
     }
   })
 
@@ -477,6 +476,7 @@ export const useStore = create<Store>((set, get) => {
     anchorService,
     linkService,
     navigation,
+    openDocument,
     transactions,
     // >>> integration:course-reading-annotation
     annotationService,
@@ -487,10 +487,20 @@ export const useStore = create<Store>((set, get) => {
     convertingFiles: {},
     courseId: null,
     saveStatus: 'saved',
+    flush: async () => {
+      // No user edits are possible on the loading screen. Never save defaults over existing data.
+      if (!get().hydrated) return true
+      noteSessions.flushPending()
+      return persistence.flush()
+    },
     selection: null,
     focusQuote: null,
     toasts: [],
     streaming: null,
+    questionDrafts: {},
+    setQuestionDraft: (text) => set((s) => ({
+      questionDrafts: { ...s.questionDrafts, [draftKey(s.workspace)]: text }
+    })),
     composerFocus: 0,
     settingsOpen: false,
     settingsConnection: null,
@@ -502,8 +512,10 @@ export const useStore = create<Store>((set, get) => {
     openSettings: (connectionId) => set({ settingsOpen: true, settingsConnection: connectionId ?? get().activeModel.connectionId }),
     closeSettings: () => set({ settingsOpen: false, settingsConnection: null }),
     importDialog: async (courseId) => {
+      // Bind the destination before the native picker takes focus.
+      const target = courseId === undefined && get().view === 'course' ? get().courseId : courseId
       const paths = await window.cs.pickFiles()
-      await get().importPaths(paths, courseId)
+      await get().importPaths(paths, target)
     },
 
     hydrate: async () => {
@@ -545,7 +557,10 @@ export const useStore = create<Store>((set, get) => {
           legacyAnnotations: (state as unknown as { legacyAnnotations?: LegacyAnnotationRecord[] }).legacyAnnotations ?? [],
           readingStates: (state as unknown as { readingStates?: Record<string, ReadingState> }).readingStates ?? {},
           // <<< integration:course-reading-annotation
-          messages: migrated.messages,
+          // A request from a previous process cannot still be generating.
+          messages: migrated.messages.map((message) => message.status === 'streaming'
+            ? { ...message, status: 'stopped' }
+            : message),
           // >>> integration:note-capture-editing
           noteBlocks: state.noteBlocks ?? {},
           notePositions: state.notePositions ?? {},
@@ -556,12 +571,11 @@ export const useStore = create<Store>((set, get) => {
           links: state.links ?? {},
           workspace: migrated.workspace,
           connections: connections.map((item) => withAuth(item, auth[item.id])),
-          activeModel,
-          hydrated: true
+          activeModel
         })
         // Persist the migrated courses/sessions once, so ids stay stable on next launch.
         if (!Array.isArray(saved.courses) || migrated.sessions.length !== (saved.sessions?.length ?? 0)) persist(true)
-        if (state.files.length) {
+        if (state.files?.length) {
           const missing = await window.cs.missing(state.files.map((f) => f.path))
           set((s) => ({ files: s.files.map((f) => ({ ...f, missing: Boolean(missing[f.path]) })) }))
         }
@@ -598,8 +612,9 @@ export const useStore = create<Store>((set, get) => {
           if (migration.failures.length > 0) {
             get().notify(`${migration.failures.length} 条旧标注迁移失败，原始数据已保留`, 'error')
           }
-        } catch {
-          get().notify('旧标注迁移失败，原始数据已保留', 'error')
+        } catch (error) {
+          // Stop before the placeholder annotations array can overwrite the source.
+          throw new Error('标注迁移失败，原始数据已保留', { cause: error })
         }
         // <<< integration:course-reading-annotation
       } else {
@@ -610,8 +625,7 @@ export const useStore = create<Store>((set, get) => {
           notes: [note],
           courses: [],
           sessions: [],
-          workspace: { tabs: [], activeTab: null, pages: {}, zoom: 1, activeNoteId: note.id, contextScope: 'selection', readerPanel: 'doc', attachPageImage: false, activeSessionId: null },
-          hydrated: true
+          workspace: { tabs: [], activeTab: null, pages: {}, zoom: 1, activeNoteId: note.id, contextScope: 'selection', readerPanel: 'doc', attachPageImage: false, activeSessionId: null }
         })
       }
       // >>> integration:note-capture-editing
@@ -623,6 +637,7 @@ export const useStore = create<Store>((set, get) => {
       const knownNotes = new Set(get().notes.map((note) => note.id))
       const tabs = (get().workspace.noteTabs ?? []).filter((id) => knownNotes.has(id)).slice(-5)
       set({
+        hydrated: true,
         noteBlocks: migrated.blocks,
         notePositions: migrated.positions,
         workspace: {
@@ -630,6 +645,7 @@ export const useStore = create<Store>((set, get) => {
           noteTabs: tabs.length > 0 ? tabs : get().notes.slice(0, 5).map((note) => note.id)
         }
       })
+      if (saveAfterHydration) persist(true)
       // <<< integration:note-capture-editing
       // Configurations saved before their provider list was ever pulled still point at
       // catalog ids; one pull replaces them with what the provider actually serves.
@@ -640,7 +656,7 @@ export const useStore = create<Store>((set, get) => {
       }
     },
 
-    setView: (view) => set({ view }),
+    setView: (view) => set({ view, focusQuote: null, messageFocus: null }),
     notify: (text, tone = 'info') => {
       const id = uid()
       set((s) => ({ toasts: [...s.toasts, { id, text, tone }] }))
@@ -735,7 +751,7 @@ export const useStore = create<Store>((set, get) => {
         get().notify('正在生成回答，结束后再新建会话', 'error')
         return
       }
-      set((s) => ({ workspace: { ...s.workspace, activeSessionId: null } }))
+      set((s) => ({ workspace: { ...s.workspace, activeSessionId: null }, messageFocus: null }))
       persist()
     },
 
@@ -748,8 +764,10 @@ export const useStore = create<Store>((set, get) => {
       if (fileId) {
         try {
           await get().openFile(fileId)
+          if (get().workspace.activeTab !== fileId) return
         } catch {
           get().notify('无法打开会话关联的资料', 'error')
+          return
         }
       }
       set((s) => ({ view: 'workspace', workspace: { ...s.workspace, activeSessionId: id } }))
@@ -947,23 +965,19 @@ export const useStore = create<Store>((set, get) => {
       // >>> integration:course-reading-annotation
       await get().ensureFileResource(id)
       // <<< integration:course-reading-annotation
-      // Keep the open session when it still covers this file; otherwise pick
-      // the newest one, even if it was filed under another course.
-      const current = get().sessions.find((item) => item.id === get().workspace.activeSessionId)
-      const session = current && !current.archivedAt && current.scopeFileIds.includes(id)
-        ? current
-        : get().sessions
-            .filter((item) => !item.archivedAt && item.scopeFileIds.includes(id))
-            .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+      // Prefer an open conversation or pending draft before the latest saved session.
+      const activeSessionId = sessionForFile(get(), id)
       set((s) => {
         const tabs = s.workspace.tabs.includes(id) ? s.workspace.tabs : [...s.workspace.tabs, id]
         return {
           view: 'workspace',
+          focusQuote: null,
+          messageFocus: null,
           workspace: {
             ...s.workspace,
             tabs,
             activeTab: id,
-            activeSessionId: session?.id ?? null,
+            activeSessionId,
             pages: { ...s.workspace.pages, [id]: s.workspace.pages[id] ?? 1 }
           },
           files: s.files.map((f) => (f.id === id ? { ...f, lastOpenedAt: Date.now() } : f))
@@ -1004,9 +1018,12 @@ export const useStore = create<Store>((set, get) => {
 
     closeTab: (id) => {
       set((s) => {
-        const tabs = s.workspace.tabs.filter((t) => t !== id)
-        const activeTab = s.workspace.activeTab === id ? tabs[tabs.length - 1] ?? null : s.workspace.activeTab
-        return { workspace: { ...s.workspace, tabs, activeTab } }
+        const workspace = closeWorkspaceTab(s, id)
+        return {
+          workspace,
+          selection: s.selection?.fileId === id ? null : s.selection,
+          view: !workspace.activeTab && s.view === 'workspace' ? 'library' : s.view
+        }
       })
       persist()
     },
@@ -1153,24 +1170,22 @@ export const useStore = create<Store>((set, get) => {
     },
 
     removeFile: (id) => {
-      const archived = get().sessions.filter((session) => session.scopeFileIds.includes(id)).map((session) => session.id)
+      const sessions = get().sessions.map((session) =>
+        session.scopeFileIds.includes(id) ? { ...session, archivedAt: session.archivedAt ?? Date.now() } : session
+      )
+      const workspace = closeWorkspaceTab({ ...get(), sessions }, id)
       set((s) => ({
         files: s.files.filter((f) => f.id !== id),
-        sessions: s.sessions.map((session) =>
-          session.scopeFileIds.includes(id) ? { ...session, archivedAt: session.archivedAt ?? Date.now() } : session
-        ),
+        sessions,
         // >>> integration:course-reading-annotation
         annotations: s.annotations.filter((a) => {
           const resource = s.resources[a.resourceId]
           return !(resource && resource.kind === 'document' && resource.sourceId === id)
         }),
         // <<< integration:course-reading-annotation
-        workspace: {
-          ...s.workspace,
-          activeSessionId: archived.includes(s.workspace.activeSessionId ?? '') ? null : s.workspace.activeSessionId,
-          tabs: s.workspace.tabs.filter((t) => t !== id),
-          activeTab: s.workspace.activeTab === id ? s.workspace.tabs.filter((t) => t !== id).pop() ?? null : s.workspace.activeTab
-        }
+        workspace,
+        selection: s.selection?.fileId === id ? null : s.selection,
+        view: !workspace.activeTab && s.view === 'workspace' ? 'library' : s.view
       }))
       persist()
       get().notify('已从资料库移除，原始文件未被删除')
@@ -1183,7 +1198,10 @@ export const useStore = create<Store>((set, get) => {
 
     setSelection: (selection) => set({ selection }),
     focusOn: (fileId, page, quote) => {
-      set({ focusQuote: { fileId, page, quote, nonce: Date.now() } })
+      set((s) => ({
+        focusQuote: { fileId, page, quote, nonce: Date.now() },
+        workspace: { ...s.workspace, readerPanel: 'doc' }
+      }))
     },
 
     addAnnotation: (fileId, page, rects, text) => {
@@ -1348,6 +1366,7 @@ export const useStore = create<Store>((set, get) => {
         noteTrash: s.noteTrash.filter((item) => item.id !== id),
         workspace: { ...s.workspace, activeNoteId: id, noteTabs: nextTabs(s.workspace.noteTabs, id) }
       }))
+      if (useNoteUi.getState().undoBanner?.noteId === id) useNoteUi.getState().showUndo(null)
       persist()
       get().notify('已恢复笔记')
     },
@@ -1392,7 +1411,13 @@ export const useStore = create<Store>((set, get) => {
       const committed = await get().transactions.run(`${operationId}:undo`, (tx) =>
         noteInsert.undo(operationId, tx)
       )
-      if (!committed) return false
+      if (!committed) {
+        const changed = noteInsert.appliedResult(operationId)
+        get().notify(changed
+          ? '摘录后笔记已更改，内容已保留。可在编辑区按 Ctrl/Cmd+Z 逐步撤销。'
+          : '这条摘录已无法撤销，笔记未更改。', 'error')
+        return false
+      }
       noteSessions.forceBody(committed.noteId, committed.body, committed.blocks, committed.position)
       noteSessions.forgetOperation(committed.noteId, operationId)
       if (committed.position?.selection) {
@@ -1405,12 +1430,8 @@ export const useStore = create<Store>((set, get) => {
       const entry = noteSessions.peekUndo(noteId)
       if (!entry) return
       if (entry.operationId) {
-        const ok = await get().undoInsert(entry.operationId)
-        if (!ok) {
-          get().notify('这条插入记录已失效，无法撤销来源链接', 'error')
-          return
-        }
-        noteSessions.commitUndo(noteId)
+        // undoInsert already removes its checkpoint. Leave earlier edits intact.
+        await get().undoInsert(entry.operationId)
         return
       }
       const popped = noteSessions.commitUndo(noteId)
@@ -1774,23 +1795,36 @@ export const useStore = create<Store>((set, get) => {
       persist()
     },
 
-    startRewrite: async ({ noteId, start, end, text, instruction }) => {
+    startRewrite: async ({ instruction, ...target }) => {
       const state = get()
       if (state.rewrite?.status === 'streaming') return
+      const note = state.notes.find((n) => n.id === target.noteId)
+      if (!note || !matchesRewriteTarget(note, target)) {
+        state.notify('笔记已更改，请重新选择要整理的段落。', 'error')
+        return
+      }
       const active = activeRoute(state.connections, state.activeModel)
       if (!active) {
         state.notify('先选择一个模型', 'error')
         return
       }
       const reqId = uid()
-      set({ rewrite: { reqId, noteId, start, end, original: text, text: '', status: 'streaming' } })
+      const { noteId, sourceBody, start, end, original: text } = target
+      set({ rewrite: { reqId, noteId, sourceBody, start, end, original: text, text: '', status: 'streaming' } })
       const demoText = active.connection.protocol === 'demo' ? '（演示模式）\n' + text : undefined
-      await window.cs.startAI(reqId, {
-        route: routeOf(active.connection, active.model),
-        system: REWRITE_PROMPT,
-        messages: [{ role: 'user', content: instruction + '\n\n---\n' + text }],
-        demoText
-      })
+      try {
+        const started = await window.cs.startAI(reqId, {
+          route: routeOf(active.connection, active.model),
+          system: REWRITE_PROMPT,
+          messages: [{ role: 'user', content: instruction + '\n\n---\n' + text }],
+          demoText
+        })
+        if (!started) throw new Error('无法启动整理，请重试。')
+      } catch (error) {
+        if (get().rewrite?.reqId === reqId) {
+          get().handleAIEvent({ reqId, type: 'error', message: (error as Error).message })
+        }
+      }
     },
 
     cancelRewrite: () => {
@@ -1801,24 +1835,36 @@ export const useStore = create<Store>((set, get) => {
 
     applyRewrite: () => {
       const rewrite = get().rewrite
-      if (!rewrite || rewrite.status !== 'done') return
+      if (!rewrite || rewrite.status !== 'done') return false
       const note = get().notes.find((n) => n.id === rewrite.noteId)
-      if (!note) return
-      const body = note.body.slice(0, rewrite.start) + rewrite.text + note.body.slice(rewrite.end)
+      const body = note ? rewrittenBody(note, rewrite) : null
+      if (!note || body === null) {
+        get().notify('未替换原文。请核对笔记并复制需要的整理结果。', 'error')
+        return false
+      }
+      noteSessions.acceptExternalChange(note.id, note.body, body, undefined, undefined)
+      const caret = rewrite.start + rewrite.text.length
+      noteSessions.setSelection(note.id, caret, caret)
       get().updateNote(note.id, { body })
       set({ rewrite: null })
       get().notify('已应用整理结果')
+      return true
     },
 
-    sendQuestion: async (question) => {
+    sendQuestion: async (suggestion) => {
       const state = get()
       const file = state.files.find((f) => f.id === state.workspace.activeTab)
       if (!file) {
         state.notify('请先打开一份资料', 'error')
         return
       }
-      if (state.streaming) return
-      const trimmed = question.trim()
+      if (state.streaming) {
+        state.notify('正在生成回答，请稍后再发送')
+        return
+      }
+      const sourceKey = draftKey(state.workspace)
+      const draft = suggestion === undefined ? state.questionDrafts[sourceKey] : undefined
+      const trimmed = (suggestion ?? draft ?? '').trim()
       if (!trimmed) return
       const active = activeRoute(state.connections, state.activeModel)
       if (!active) {
@@ -1843,17 +1889,19 @@ export const useStore = create<Store>((set, get) => {
       // <<< integration:course-reading-annotation
       const now = Date.now()
       const current = state.sessions.find((item) => item.id === state.workspace.activeSessionId)
-      const session: Session = current && !current.archivedAt && current.scopeFileIds.includes(file.id)
-        ? current
-        : {
-            id: uid(),
-            courseId: file.courseId,
-            scopeFileIds: [file.id],
-            lastFileId: file.id,
-            title: sessionTitle(trimmed),
-            createdAt: now,
-            updatedAt: now
-          }
+      if (state.workspace.activeSessionId && (!current || current.archivedAt || !current.scopeFileIds.includes(file.id))) {
+        state.notify('此会话只读，请新建会话后提问', 'error')
+        return
+      }
+      const session: Session = current ?? {
+        id: uid(),
+        courseId: file.courseId,
+        scopeFileIds: [file.id],
+        lastFileId: file.id,
+        title: sessionTitle(trimmed),
+        createdAt: now,
+        updatedAt: now
+      }
       const scope = state.workspace.contextScope
       const { contextText, label } = buildContext({ file, page, pages, scope, selection })
       const wantsImage = supportsImage(model) && state.workspace.attachPageImage && isPdfMode(file)
@@ -1863,6 +1911,13 @@ export const useStore = create<Store>((set, get) => {
           image = await renderPageImage(file.id, page)
         } catch {
           image = null
+        }
+        // Rendering can outlive the current tab, selection or question.
+        const latest = get()
+        if (latest.streaming || draftKey(latest.workspace) !== sourceKey ||
+            latest.selection !== state.selection || (draft !== undefined && latest.questionDrafts[sourceKey] !== draft)) {
+          latest.notify('提问内容或会话已变化，请确认后重新发送')
+          return
         }
       }
       const history = state.messages
@@ -1894,13 +1949,20 @@ export const useStore = create<Store>((set, get) => {
         withImage: Boolean(image)
       }
       const reqId = uid()
+      const targetKey = draftKey({ activeTab: file.id, activeSessionId: session.id })
+      const questionDrafts = { ...get().questionDrafts }
+      // A suggestion starts a session without consuming a typed follow-up.
+      if (draft === undefined && questionDrafts[sourceKey]) questionDrafts[targetKey] = questionDrafts[sourceKey]
+      if (draft !== undefined || sourceKey !== targetKey) delete questionDrafts[sourceKey]
       set((s) => ({
         sessions: s.sessions.some((item) => item.id === session.id)
           ? s.sessions.map((item) => (item.id === session.id ? { ...item, updatedAt: now, lastFileId: file.id } : item))
           : [...s.sessions, session],
         workspace: { ...s.workspace, activeSessionId: session.id },
         messages: [...s.messages, userMessage, assistant],
-        streaming: { reqId, messageId: assistant.id },
+        messageFocus: null,
+        questionDrafts,
+        streaming: { reqId, messageId: assistant.id, sessionId: session.id, draftKey: targetKey, draft },
         selection: null
       }))
       persist()
@@ -1910,15 +1972,21 @@ export const useStore = create<Store>((set, get) => {
       const content: AIMessage['content'] = image
         ? [{ type: 'text', text: prompt }, { type: 'image', mediaType: image.mediaType, data: image.data }]
         : prompt
-      const started = await window.cs.startAI(reqId, {
-        route: routeOf(connection, model),
-        system: SYSTEM_PROMPT,
-        messages: [...history, { role: 'user', content }],
-        demoText
-      })
+      try {
+        const started = await window.cs.startAI(reqId, {
+          route: routeOf(connection, model),
+          system: SYSTEM_PROMPT,
+          messages: [...history, { role: 'user', content }],
+          demoText
+        })
+        if (!started) throw new Error('未能启动 AI 请求，请重试')
+      } catch (error) {
+        get().handleAIEvent({ type: 'error', reqId, message: (error as Error)?.message })
+        return
+      }
       // >>> integration:course-reading-annotation
       // Only a message that actually started creates the asks_about relation.
-      if (started && selectionDraft) {
+      if (selectionDraft) {
         try {
           await createAsksAboutLink(
             { selection: selectionDraft, messageId: userMessage.id, conversationId: session.id },
@@ -1998,6 +2066,10 @@ export const useStore = create<Store>((set, get) => {
       if (event.type === 'error') {
         set((s) => ({
           streaming: null,
+          // Return the failed question to its own session, never over newer input.
+          questionDrafts: streaming.draft && !s.questionDrafts[streaming.draftKey]
+            ? { ...s.questionDrafts, [streaming.draftKey]: streaming.draft }
+            : s.questionDrafts,
           messages: s.messages.map((m) =>
             m.id === streaming.messageId
               ? { ...m, status: 'error', error: event.message || '请求失败', content: m.content || '' }

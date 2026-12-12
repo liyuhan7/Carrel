@@ -7,6 +7,7 @@ import { CourseSelect } from './CourseSelect'
 import { IconList, IconMore, IconQuote } from './Icons'
 // >>> integration:note-capture-editing
 import { noteSessions } from '../notes/session'
+import { matchesRewriteTarget, touchesSource, type RewriteTarget } from '../notes/rewrite'
 import { sourceStatus, type SourceStatusInput } from '../notes/sourceStatus'
 import { SourceInsertButton } from '../notes/SourceInsertButton'
 import { useNoteUi } from '../notes/ui'
@@ -17,9 +18,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const deleteNote = useStore((s) => s.deleteNote)
   const setNoteCourse = useStore((s) => s.setNoteCourse)
   const files = useStore((s) => s.files)
-  const openFile = useStore((s) => s.openFile)
-  const setPage = useStore((s) => s.setPage)
-  const focusOn = useStore((s) => s.focusOn)
+  const openDocument = useStore((s) => s.openDocument)
   const notify = useStore((s) => s.notify)
   const selection = useStore((s) => s.selection)
   const insertSelectionToNote = useStore((s) => s.insertSelectionToNote)
@@ -42,10 +41,12 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   // <<< integration:note-capture-editing
 
   const [mode, setMode] = useState<'edit' | 'preview'>(() => (note.body.trim() ? 'preview' : 'edit'))
-  const [panel, setPanel] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [instruction, setInstruction] = useState('润色，保持原意')
-  const [range, setRange] = useState<{ start: number; end: number; text: string } | null>(null)
+  const [range, setRange] = useState<RewriteTarget | null>(null)
+  const result = rewrite?.noteId === note.id ? rewrite : null
+  const target = result ?? (range?.noteId === note.id ? range : null)
+  const changed = target !== null && !matchesRewriteTarget(note, target)
   const areaRef = useRef<HTMLTextAreaElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -74,8 +75,18 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   }
 
   const openRewrite = () => {
+    const owner = rewrite && allNotes.find((item) => item.id === rewrite.noteId)
+    if (owner) {
+      notify(result ? '请先应用或取消本次整理。' : `请先处理《${owner.title || '未命名笔记'}》中的整理结果。`)
+      return
+    }
     const area = areaRef.current
-    if (!area) return
+    if (!area) {
+      setMode('edit')
+      requestAnimationFrame(() => areaRef.current?.focus())
+      notify('已切到编辑模式。请选中要整理的文字，再点「AI 整理」。')
+      return
+    }
     const start = area.selectionStart
     const end = area.selectionEnd
     const text = note.body.slice(start, end)
@@ -83,12 +94,21 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       notify('先在笔记里选中要整理的片段', 'error')
       return
     }
-    if (text.includes('csref:')) {
-      notify('选区包含来源锚点，请缩小范围', 'error')
+    if (touchesSource(note.body, start, end)) {
+      notify('选区包含来源链接，请只选择要整理的正文', 'error')
       return
     }
-    setRange({ start, end, text })
-    setPanel(true)
+    setRange({ noteId: note.id, sourceBody: note.body, start, end, original: text })
+  }
+
+  const copyRewrite = async () => {
+    if (!result?.text) return
+    try {
+      await navigator.clipboard.writeText(result.text)
+      notify('已复制整理结果，可粘贴到需要的位置。')
+    } catch {
+      notify('无法复制，请手动选中并复制整理结果。', 'error')
+    }
   }
 
   const openRef = async (refId: string) => {
@@ -97,14 +117,11 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       notify('来源无法定位，摘录已保留', 'error')
       return
     }
-    const file = files.find((item) => item.id === ref.fileId)
-    if (!file) {
-      notify('来源已删除，摘录仍保留在正文中', 'error')
-      return
+    try {
+      await openDocument(ref.fileId, { page: ref.page, quote: ref.quote })
+    } catch (error) {
+      notify((error as Error).message, 'error')
     }
-    await openFile(file.id)
-    setPage(file.id, ref.page)
-    focusOn(file.id, ref.page, ref.quote)
   }
 
   // >>> integration:note-capture-editing
@@ -143,6 +160,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   // Opening or switching notes restores block, caret and scroll from the session.
   useEffect(() => {
     noteSessions.ensure(note.id, note.body, storedBlocks ?? [])
+    setRange(null)
     if (composingRef.current) return
     const nextMode = note.body.trim() ? 'preview' : 'edit'
     setMode(nextMode)
@@ -308,7 +326,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                   className="menu-item is-danger"
                   onClick={() => {
                     setMenuOpen(false)
-                    if (confirm(`删除笔记「${note.title || '未命名笔记'}」？可在提示中撤销恢复`)) deleteNote(note.id)
+                    if (confirm(`将「${note.title || '未命名笔记'}」移到「最近删除」？可在笔记页恢复。`)) deleteNote(note.id)
                   }}
                 >
                   删除笔记
@@ -363,61 +381,85 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
         </div>
       </div>
 
-      {panel || rewrite?.noteId === note.id ? (
+      {target ? (
         <div className="rewrite-panel">
           <div className="rewrite-head">
             <span>AI 整理</span>
+            <span className="hint">已选 {target.original.length} 字</span>
           </div>
-          <div className="rewrite-presets">
-            {['润色，保持原意', '精简，去掉重复', '整理成提纲', '补充一个例子'].map((item) => (
-              <button key={item} type="button" className="chip" onClick={() => setInstruction(item)}>
-                {item}
-              </button>
-            ))}
-          </div>
-          <input
-            className="rewrite-instruction"
-            value={instruction}
-            onChange={(event) => setInstruction(event.target.value)}
-            placeholder="告诉 AI 怎么整理这段"
-          />
-          {rewrite?.noteId === note.id ? (
-            <div className={`rewrite-preview${rewrite.status === 'error' ? ' is-error' : ''}`}>
-              {rewrite.status === 'error' ? (rewrite.error || '整理失败') : (rewrite.text || '生成中…')}
+          {changed ? (
+            <p role="alert" className="rewrite-conflict">
+              {result
+                ? result.status === 'error' || (result.status === 'done' && !result.text.trim())
+                  ? '笔记已更改，请关闭结果后重新选择文字。'
+                  : '笔记已更改，不能直接替换原文。可复制整理结果，核对后手动粘贴。'
+                : '笔记已更改，请重新选择文字，再点「AI 整理」。'}
+            </p>
+          ) : null}
+          {!changed ? (
+            <>
+              <div className="rewrite-presets">
+                {['润色，保持原意', '精简，去掉重复', '整理成提纲', '补充一个例子'].map((item) => (
+                  <button key={item} type="button" className="chip" onClick={() => setInstruction(item)}>
+                    {item}
+                  </button>
+                ))}
+              </div>
+              <input
+                className="rewrite-instruction"
+                value={instruction}
+                onChange={(event) => setInstruction(event.target.value)}
+                placeholder="告诉 AI 怎么整理这段"
+              />
+            </>
+          ) : null}
+          {changed && result ? (
+            <details>
+              <summary>查看整理前的选段</summary>
+              <div className="rewrite-preview">{target.original}</div>
+            </details>
+          ) : null}
+          {result ? (
+            <div className={`rewrite-preview${result.status === 'error' ? ' is-error' : ''}`}>
+              {result.status === 'error' ? (result.error || '整理失败')
+                : result.text.trim() ? result.text : result.status === 'streaming' ? '生成中…' : '没有生成内容，请重试。'}
             </div>
           ) : null}
           <div className="form-row">
-            <button
-              type="button"
-              className="btn btn-primary btn-small"
-              disabled={rewrite?.status === 'streaming'}
-              onClick={() => {
-                if (!range) return
-                void startRewrite({ noteId: note.id, start: range.start, end: range.end, text: range.text, instruction })
-              }}
-            >
-              {rewrite?.status === 'streaming' ? '生成中…' : '开始整理'}
-            </button>
+            {!changed ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-small"
+                disabled={rewrite?.status === 'streaming'}
+                onClick={() => void startRewrite({ ...target, instruction })}
+              >
+                {result?.status === 'streaming' ? '生成中…' : result ? '重新整理' : '开始整理'}
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn-small"
-              disabled={rewrite?.status !== 'done' || rewrite.noteId !== note.id}
+              disabled={changed || result?.status !== 'done' || !result.text.trim()}
               onClick={() => {
-                applyRewrite()
-                setPanel(false)
+                if (applyRewrite()) setRange(null)
               }}
             >
               应用到原文
             </button>
+            {changed && result?.status === 'done' && result.text.trim() ? (
+              <button type="button" className="btn btn-primary btn-small" onClick={() => void copyRewrite()}>
+                复制结果
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn btn-ghost btn-small"
               onClick={() => {
-                cancelRewrite()
-                setPanel(false)
+                if (result) cancelRewrite()
+                setRange(null)
               }}
             >
-              取消
+              {changed && result ? '关闭结果' : '取消'}
             </button>
           </div>
         </div>

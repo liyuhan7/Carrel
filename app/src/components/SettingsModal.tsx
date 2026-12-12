@@ -85,7 +85,7 @@ export function SettingsModal () {
   /** The bundled demo connection needs no endpoint, key or model list. */
   const demoMode = connection.protocol === 'demo' || connection.authMethod === 'none'
 
-  useModalA11y(true, closeSettings)
+  const dialogRef = useModalA11y(true, closeSettings)
 
   useEffect(() => {
     setKey('')
@@ -293,7 +293,7 @@ export function SettingsModal () {
         if (event.target === event.currentTarget) closeSettings()
       }}
     >
-      <div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div ref={dialogRef} tabIndex={-1} className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header className="modal-head">
           <h2 id="settings-title">模型服务</h2>
           <button type="button" className="icon-btn" aria-label="关闭" onClick={closeSettings}>

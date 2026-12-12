@@ -4,6 +4,7 @@
 import type {
   ContentSelector,
   NavigationService,
+  Resource,
   SearchResult
 } from '../contracts/content'
 import type { SharedDataPort } from './port'
@@ -15,7 +16,7 @@ export interface NavigationHost {
     location?: { page?: number; quote?: string }
   ): Promise<void>
   openNote(sourceId: string): void
-  openConversation(sourceId: string, messageId?: string): void
+  openConversation(sourceId: string, messageId?: string): Promise<void>
 }
 
 interface Located {
@@ -54,17 +55,22 @@ export function createNavigationService(
     return { anchor, resource }
   }
 
-  const navigateToAnchor = async (anchorId: string): Promise<void> => {
-    const { anchor, resource } = resolve(anchorId)
+  const open = async (resource: Resource, selector: ContentSelector): Promise<void> => {
     if (resource.availability === 'missing') throw new Error('来源文件已缺失')
-    const located = locate(anchor.accepted.selector)
+    if (resource.availability === 'deleted') throw new Error('来源内容已删除')
+    const located = locate(selector)
     if (resource.kind === 'document') {
       await host.openDocument(resource.sourceId, { page: located.page, quote: located.quote })
     } else if (resource.kind === 'note') {
       host.openNote(resource.sourceId)
     } else {
-      host.openConversation(resource.sourceId, located.messageId)
+      await host.openConversation(resource.sourceId, located.messageId)
     }
+  }
+
+  const navigateToAnchor = async (anchorId: string): Promise<void> => {
+    const { anchor, resource } = resolve(anchorId)
+    await open(resource, anchor.accepted.selector)
   }
 
   return {
@@ -76,9 +82,8 @@ export function createNavigationService(
     },
     async navigateToSearchResult(result: SearchResult) {
       const resource = port.read().resources[result.resourceId]
-      if (!resource || resource.kind !== 'document') throw new Error('无法打开检索结果')
-      const located = locate(result.locator)
-      await host.openDocument(resource.sourceId, { page: located.page, quote: located.quote })
+      if (!resource) throw new Error('无法打开检索结果')
+      await open(resource, result.locator)
     }
   }
 }

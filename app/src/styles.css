@@ -103,6 +103,17 @@ ul { margin: 0; padding: 0; list-style: none; }
 .app.is-dragging .view { outline: 2px dashed var(--accent); outline-offset: -10px; }
 
 .boot { display: grid; place-items: center; height: 100vh; color: var(--muted); }
+.boot .btn { margin-top: 12px; }
+.save-warning {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 6px 16px;
+  background: var(--evidence-soft);
+  color: var(--ink);
+  border-bottom: 1px solid var(--evidence);
+}
 
 .drop-hint {
   position: fixed;

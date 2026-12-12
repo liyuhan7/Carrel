@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
 import { IconSearch } from './Icons'
@@ -8,7 +8,7 @@ import { courseNameOf } from './CourseSelect'
 import { NoteModuleHost } from '../notes/NoteModuleHost'
 // <<< integration:note-capture-editing
 
-const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
+import { noteExcerpt, sourceCount } from '../notes/summary'
 
 export function NotesPage () {
   const notes = useStore((s) => s.notes)
@@ -16,6 +16,9 @@ export function NotesPage () {
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const selectNote = useStore((s) => s.selectNote)
   const createNote = useStore((s) => s.createNote)
+  const trash = useStore((s) => s.noteTrash)
+  const restoreNote = useStore((s) => s.restoreNote)
+  const trashDialog = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [course, setCourse] = useState('all')
 
@@ -41,12 +44,49 @@ export function NotesPage () {
         </div>
         {/* >>> integration:note-capture-editing */}
         <div className="row">
+          <button type="button" className="btn" aria-haspopup="dialog" onClick={() => trashDialog.current?.showModal()}>
+            最近删除{trash.length ? `（${trash.length}）` : ''}
+          </button>
           <button type="button" className="btn btn-primary" onClick={() => createNote()}>
             新建笔记
           </button>
         </div>
         {/* <<< integration:note-capture-editing */}
       </header>
+
+      <dialog ref={trashDialog} className="note-trash" aria-labelledby="trash-title">
+        <div className="modal-head">
+          <h2 id="trash-title">最近删除</h2>
+          <button type="button" className="btn btn-small" onClick={() => trashDialog.current?.close()}>关闭</button>
+        </div>
+        {trash.length === 0 ? (
+          <p className="notes-empty muted">没有已删除的笔记</p>
+        ) : (
+          <ul>
+            {trash.map((note) => (
+              <li key={note.id}>
+                <div>
+                  <strong>{note.title || '未命名笔记'}</strong>
+                  <p className="item-excerpt">{truncate(noteExcerpt(note.body), 90) || '空笔记'}</p>
+                  <span className="item-meta">{courseNameOf(note.courseId, courses)} · {formatTime(note.deletedAt)} 删除</span>
+                </div>
+                <button
+                  type="button" className="btn btn-small"
+                  aria-label={`恢复《${note.title || '未命名笔记'}》`}
+                  onClick={() => {
+                    restoreNote(note.id)
+                    setQuery('')
+                    setCourse('all')
+                    trashDialog.current?.close()
+                  }}
+                >
+                  恢复
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </dialog>
 
       <div className="notes-layout">
         <aside className="notes-list">
@@ -67,23 +107,26 @@ export function NotesPage () {
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索笔记" aria-label="搜索笔记" />
           </label>
           <ul>
-            {filtered.map((note) => (
-              <li key={note.id}>
-                <button
-                  type="button"
-                  className={`notes-list-item${note.id === active?.id ? ' is-active' : ''}`}
-                  onClick={() => selectNote(note.id)}
-                >
-                  <span className="item-title">{note.title || '未命名笔记'}</span>
-                  <span className="item-excerpt">{truncate(plain(note.body), 56) || '空笔记'}</span>
-                  <span className="item-meta">
-                    {note.courseId ? `${courseNameOf(note.courseId, courses)} · ` : ''}
-                    {formatTime(note.updatedAt)}
-                    {note.refs.length > 0 ? ` · ${note.refs.length} 个来源` : ''}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {filtered.map((note) => {
+              const count = sourceCount(note)
+              return (
+                <li key={note.id}>
+                  <button
+                    type="button"
+                    className={`notes-list-item${note.id === active?.id ? ' is-active' : ''}`}
+                    onClick={() => selectNote(note.id)}
+                  >
+                    <span className="item-title">{note.title || '未命名笔记'}</span>
+                    <span className="item-excerpt">{truncate(noteExcerpt(note.body), 56) || '空笔记'}</span>
+                    <span className="item-meta">
+                      {note.courseId ? `${courseNameOf(note.courseId, courses)} · ` : ''}
+                      {formatTime(note.updatedAt)}
+                      {count > 0 ? ` · ${count} 个来源` : ''}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
             {filtered.length === 0 ? <li className="muted notes-empty">没有匹配的笔记</li> : null}
           </ul>
         </aside>

@@ -2,6 +2,8 @@
 // - Text selection capture inside a container for SelectionMenu
 // - Non-destructive find-in-page highlighting via CSS Custom Highlight API
 
+import { normalize, normalizeText, originalSpan } from '../index/text.ts'
+
 export interface DomSelectPayload {
   text: string
   page: number
@@ -76,6 +78,31 @@ export function findRangesInContainer (container: HTMLElement, query: string): R
   return ranges
 }
 
+/** A quoted sentence may span a heading, inline emphasis and multiple text nodes. */
+export function findDomQuote (container: HTMLElement, quote: string): Range | undefined {
+  const needle = normalize(quote)
+  if (!needle) return
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+  const nodes: Array<{ node: Node; offset: number }> = []
+  let text = ''
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.nodeValue || node.parentElement?.closest('style, script, noscript, .katex-mathml')) continue
+    nodes.push({ node, offset: text.length })
+    text += node.nodeValue
+  }
+  const normalized = normalizeText(text)
+  const at = normalized.text.indexOf(needle)
+  if (at < 0) return
+  const { start, end } = originalSpan(text, normalized, at, needle.length)
+  const first = nodes.find(({ node, offset }) => offset + node.nodeValue!.length > start)
+  const last = nodes.find(({ node, offset }) => offset + node.nodeValue!.length >= end)
+  if (!first || !last) return
+  const range = document.createRange()
+  range.setStart(first.node, start - first.offset)
+  range.setEnd(last.node, end - last.offset)
+  return range
+}
+
 export function clearDomFindHighlights (): void {
   const registry = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights
   if (!registry) return
@@ -142,6 +169,16 @@ export function flashMarkdownElement (target: Element | null | undefined): void 
   fallback = setTimeout(cleanup, 2800)
 }
 
+// Keep the app header stationary. Electron supports the container option,
+// which isn't in the project's TypeScript DOM declarations yet.
+export function scrollWithinPane (target: Element, block: ScrollLogicalPosition = 'center'): void {
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const options: ScrollIntoViewOptions & { container: 'nearest' } = {
+    block, inline: 'nearest', behavior: reduced ? 'auto' : 'smooth', container: 'nearest'
+  }
+  target.scrollIntoView(options)
+}
+
 export function scrollRangeIntoView (range: Range | undefined): void {
   if (!range) return
   const el =
@@ -149,7 +186,6 @@ export function scrollRangeIntoView (range: Range | undefined): void {
       ? (range.startContainer as Element)
       : range.startContainer.parentElement
   if (!el) return
-  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
+  scrollWithinPane(el)
   flashMarkdownElement(el)
 }

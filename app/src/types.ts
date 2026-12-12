@@ -334,6 +334,8 @@ export interface DeviceCode {
 export interface RewriteState {
   reqId: string
   noteId: string
+  /** Local snapshot at selection time. Never sent to the model or persisted. */
+  sourceBody: string
   start: number
   end: number
   original: string
@@ -442,8 +444,7 @@ export interface Bridge {
   startAI(reqId: string, payload: AIPayload): Promise<boolean>
   cancelAI(reqId: string): Promise<void>
   onAI(cb: (event: AIEvent) => void): () => void
-  onFlush(cb: () => void): void
-  flushed(): void
+  onFlush(cb: () => Promise<boolean>): () => void
   pathForFile(file: File): string
 }
 

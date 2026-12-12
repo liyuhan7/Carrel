@@ -16,6 +16,8 @@ import { useIndexRuntime } from './index/runtime'
 
 export default function App () {
   const hydrated = useStore((s) => s.hydrated)
+  const saveFailed = useStore((s) => s.saveStatus === 'error')
+  const [loadFailed, setLoadFailed] = useState(false)
   const view = useStore((s) => s.view)
   const settingsOpen = useStore((s) => s.settingsOpen)
   const [dragging, setDragging] = useState(false)
@@ -24,23 +26,27 @@ export default function App () {
   // <<< integration:unified-content-index
 
   useEffect(() => {
-    void useStore.getState().hydrate()
-    const off = window.cs.onAI((event) => useStore.getState().handleAIEvent(event))
-    window.cs.onFlush(async () => {
-      await (globalThis as unknown as { __csFlush?: () => Promise<void> }).__csFlush?.()
-      window.cs.flushed()
+    void useStore.getState().hydrate().catch((error) => {
+      console.error('[store] load failed', error)
+      setLoadFailed(true)
     })
-    return off
+    const off = window.cs.onAI((event) => useStore.getState().handleAIEvent(event))
+    const offFlush = window.cs.onFlush(() => useStore.getState().flush())
+    return () => {
+      off()
+      offFlush()
+    }
   }, [])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
-      if (!mod) return
+      if (!mod || document.querySelector('dialog[open]')) return
       const state = useStore.getState()
+      if (!state.hydrated) return
       if (event.key.toLowerCase() === 'o') {
         event.preventDefault()
-        void window.cs.pickFiles().then((paths) => state.importPaths(paths))
+        void state.importDialog()
       } else if (event.key.toLowerCase() === 'k') {
         event.preventDefault()
         if (!state.workspace.activeTab) {
@@ -51,13 +57,21 @@ export default function App () {
         state.focusComposer()
       } else if (event.key.toLowerCase() === 's') {
         event.preventDefault()
-        void (globalThis as unknown as { __csFlush?: () => Promise<void> }).__csFlush?.()
+        void state.flush()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  if (loadFailed) return (
+    <div className="boot" role="alert">
+      <div>
+        <p>无法打开本地学习空间。已暂停保存，原数据未被覆盖。</p>
+        <button className="btn" onClick={() => window.location.reload()}>重新加载</button>
+      </div>
+    </div>
+  )
   if (!hydrated) return <div className="boot">正在打开学习空间…</div>
 
   return (
@@ -81,6 +95,12 @@ export default function App () {
       }}
     >
       <TopBar />
+      {saveFailed && (
+        <div className="save-warning" role="alert">
+          <span>本地保存失败。更改仍在当前窗口，请检查磁盘空间和写入权限后重试。</span>
+          <button className="btn btn-small" onClick={() => void useStore.getState().flush()}>重试保存</button>
+        </div>
+      )}
       <main className="view">
         {view === 'home' && <HomePage />}
         {view === 'courses' && <CoursesPage />}

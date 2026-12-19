@@ -88,13 +88,14 @@ export function RecoveryMenu ({ kind, items, restore }: {
                 </div>
                 <button
                   type="button" className="btn btn-small recovery-restore"
+                  aria-busy={restoring === item.id}
                   aria-label={`恢复「${item.name}」`} disabled={restoring !== null}
                   onClick={() => void handleRestore(item.id)}
                 >
                   {restoring === item.id ? '恢复中…' : <><IconRotateCcw size={14} />恢复</>}
                 </button>
                 <button
-                  type="button" className="btn btn-small recovery-delete"
+                  type="button" className="btn btn-small btn-danger"
                   aria-label={`永久删除「${item.name}」`} aria-haspopup="dialog" disabled={restoring !== null}
                   onClick={(event) => askToDelete(event.currentTarget, item)}
                 >删除</button>
@@ -106,7 +107,7 @@ export function RecoveryMenu ({ kind, items, restore }: {
           <footer className="recovery-foot">
             <span>共 {items.length} {unit}</span>
             <button
-              type="button" className="btn btn-small recovery-delete" aria-haspopup="dialog"
+              type="button" className="btn btn-small btn-danger" aria-haspopup="dialog"
               disabled={restoring !== null} onClick={(event) => askToDelete(event.currentTarget)}
             ><IconTrash size={14} />清空回收站</button>
           </footer>

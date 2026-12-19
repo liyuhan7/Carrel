@@ -27,6 +27,27 @@ export default function App () {
   // <<< integration:unified-content-index
 
   useEffect(() => {
+    // Scroll events don't bubble. Track each pane independently, including dialogs.
+    const fades = new WeakMap<HTMLElement, Animation>()
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const onScroll = ({ target }: Event) => {
+      if (!(target instanceof HTMLElement)) return
+      const fade = fades.get(target)
+      if (fade?.playState === 'running') {
+        fade.currentTime = 0
+        return
+      }
+      // Backwards fill shows the thumb immediately and holds it through short pauses.
+      fades.set(target, target.animate(
+        [{ '--scroll-thumb-opacity': '1' }, { '--scroll-thumb-opacity': '0' }],
+        { delay: 600, duration: reducedMotion.matches ? 0 : 150, fill: 'backwards' }
+      ))
+    }
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    return () => document.removeEventListener('scroll', onScroll, true)
+  }, [])
+
+  useEffect(() => {
     const ready = useStore.getState().hydrate().catch(() => {
       setLoadError('请检查存档文件及读取权限，然后重试。原存档未被覆盖。')
     })

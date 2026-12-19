@@ -217,10 +217,10 @@ export function MindMapCanvas ({
               const isSelected = item.node.id === selectedNode.id
               const fill =
                 item.depth === 0
-                  ? '#4f6858'
+                  ? 'var(--brand-primary)'
                   : item.depth === 1
-                    ? '#e9eee8'
-                    : '#ffffff'
+                    ? 'var(--brand-soft)'
+                    : 'var(--bg-paper)'
               const stroke = isSelected
                 ? '#b89352'
                 : item.depth === 0
@@ -228,7 +228,7 @@ export function MindMapCanvas ({
                   : item.depth === 1
                     ? '#bfd0c3'
                     : '#dcd6c8'
-              const textFill = item.depth === 0 ? '#ffffff' : item.depth === 1 ? '#22362a' : '#2d332f'
+              const textFill = item.depth === 0 ? 'var(--text-inverse)' : item.depth === 1 ? 'var(--brand-strong)' : 'var(--ink)'
 
               return (
                 <g
@@ -252,7 +252,7 @@ export function MindMapCanvas ({
                   <text
                     x={item.node.source && item.depth > 0 ? 25 : 16}
                     y={item.h / 2 + 5}
-                    fontSize={item.depth === 0 ? 14.5 : 13.5}
+                    fontSize={item.depth === 0 ? 'var(--type-panel)' : 'var(--type-body)'}
                     fontWeight={item.depth <= 1 ? 600 : 500}
                     fill={textFill}
                   >
@@ -267,8 +267,8 @@ export function MindMapCanvas ({
                         toggleCollapse(item.node.id)
                       }}
                     >
-                      <circle r={9.5} fill="#fcfbf8" stroke="#c8c2b4" strokeWidth={1.2} />
-                      <text textAnchor="middle" y={4} fontSize={12} fontWeight={700} fill="#4f6858">
+                      <circle r={9.5} fill="var(--bg-surface)" stroke="#c8c2b4" strokeWidth={1.2} />
+                      <text textAnchor="middle" y={4} fontSize={12} fontWeight={700} fill="var(--brand-primary)">
                         {item.collapsed ? '+' : '−'}
                       </text>
                     </g>

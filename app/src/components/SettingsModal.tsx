@@ -338,7 +338,7 @@ export function SettingsModal () {
             {!demoMode || (defaultModel && activeModel.connectionId !== connection.id) ? (
               <div className="form-row">
                 {demoMode ? null : (
-                  <button type="button" className="btn" disabled={testing} onClick={() => void test()}>
+                  <button type="button" className="btn" aria-busy={testing} disabled={testing} onClick={() => void test()}>
                     {testing ? '测试中…' : '测试连接'}
                   </button>
                 )}

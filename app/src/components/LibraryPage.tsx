@@ -172,7 +172,7 @@ export function LibraryPage () {
                         <td>
                           <button type="button" className="name-cell" onClick={() => void openFromLibrary(file.id)}>
                             <DocIcon kind={file.kind} size={22} />
-                            <span className="name">{file.name}</span>
+                            <span className="name" title={file.name}>{file.name}</span>
                             <TypeBadge kind={file.kind} ext={file.ext} />
                             {file.missing ? <span className="flag is-error">文件缺失</span> : null}
                             {file.changed ? <span className="flag">已修改</span> : null}

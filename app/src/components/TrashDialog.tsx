@@ -11,7 +11,7 @@ export function FileTrashButton ({ file }: { file: FileRec }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button type="button" title="移入回收站" aria-label="移入回收站" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button type="button" className="icon-danger" title="移入回收站" aria-label="移入回收站" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <IconTrash size={15} />
       </button>
       {open && <TrashDialog kind="file" item={file} onClose={() => setOpen(false)} />}

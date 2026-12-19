@@ -834,7 +834,7 @@ export function ReaderPane ({ collapsed, onExpand, onCollapse }: {
             <span>{formatBytes(file.size)}</span>
             <span>{file.ext.toUpperCase()}</span>
             <span className="tool-spacer" />
-            {file.changed ? <span className="flag is-error">文件已在外部修改</span> : null}
+            {file.changed ? <span className="flag">文件已在外部修改</span> : null}
           </div>
 
           {popup ? (

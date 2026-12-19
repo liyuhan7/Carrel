@@ -2,12 +2,10 @@
    Scoped with .note-* / .capture-* so nothing leaks into the shared shell. */
 
 /* Keep the note toolbar readable in the narrow side pane. */
-.note-toolbar { flex-wrap: wrap; row-gap: 6px; }
 .note-toolbar .seg button,
 .note-toolbar .note-tools button,
 .note-toolbar .btn { white-space: nowrap; }
 .note-editor-pane .note-meta { display: none; }
-.note-editor-pane .note-toolbar { gap: 6px; }
 
 .note-aux {
   display: flex;
@@ -24,10 +22,10 @@
 .note-tabs-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 40px;
-  flex: 0 0 40px;
-  padding: 0 10px;
+  gap: var(--space-2);
+  height: var(--pane-header-height);
+  flex: 0 0 var(--pane-header-height);
+  padding: 0 var(--space-3);
   min-width: 0;
 }
 .note-tabs {
@@ -44,7 +42,7 @@
 }
 .note-tabs::-webkit-scrollbar { display: none; }
 .note-tabs-actions { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
-.note-tabs-actions .icon-btn { width: 26px; height: 26px; }
+.note-tabs-actions .icon-btn { width: var(--compact-height); height: var(--compact-height); }
 .note-pane .note-tabs-bar { border-bottom: 1px solid var(--border-default); }
 .note-tab {
   display: inline-flex;
@@ -58,12 +56,12 @@
   border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--type-control);
   white-space: nowrap;
   cursor: pointer;
   transition: background var(--motion-fast), color var(--motion-fast);
 }
-.note-tab:hover { background: var(--surface-2); color: var(--ink-2); }
+.note-tab:hover { background: var(--bg-hover); color: var(--ink-2); }
 .note-tab.is-active {
   background: var(--brand-soft);
   border-color: transparent;
@@ -72,9 +70,10 @@
 }
 .note-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .note-tab-close {
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
+  flex: none;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -87,15 +86,16 @@
 }
 .note-tab-close:hover { background: var(--surface-3); color: var(--ink-2); }
 .note-tab-add {
-  height: 26px;
-  min-width: 26px;
+  height: var(--compact-height);
+  min-width: var(--compact-height);
+  padding: 0;
   margin-left: 2px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
 }
-.note-tab-add:hover { background: var(--surface-2); color: var(--ink); }
+.note-tab-add:hover { background: var(--bg-hover); color: var(--ink); }
 
 .note-course-hint {
   display: flex;
@@ -105,8 +105,8 @@
   padding: 6px 14px;
   border-bottom: 1px solid var(--border-default);
   background: var(--evidence-soft);
-  color: #6b5733;
-  font-size: 12px;
+  color: var(--evidence-text);
+  font-size: var(--type-meta);
 }
 .note-course-hint .link { color: var(--brand-primary); font-weight: 500; white-space: nowrap; }
 
@@ -119,7 +119,7 @@
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  font-size: 12px;
+  font-size: var(--type-control);
 }
 .capture-head { display: flex; align-items: center; gap: 6px; }
 .capture-head select {
@@ -129,16 +129,16 @@
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--surface);
-  font-size: 12px;
+  font-size: var(--type-control);
 }
-.capture-placement { margin: 8px 0 2px; color: var(--muted); font-size: 11.5px; }
+.capture-placement { margin: 8px 0 2px; color: var(--muted); font-size: var(--type-meta); }
 .capture-quote {
   margin: 4px 0 8px;
   padding: 6px 8px;
   border-left: 3px solid var(--evidence);
   background: var(--surface-2);
   color: var(--ink-2);
-  font-size: 11.5px;
+  font-size: var(--type-support);
   line-height: 1.6;
   max-height: 84px;
   overflow: hidden;
@@ -158,7 +158,7 @@
   background: var(--surface);
   box-shadow: var(--shadow-pop);
 }
-.reader-capture-error { padding: 0 6px; color: var(--danger); font-size: 11px; }
+.reader-capture-error { padding: 0 6px; color: var(--danger-text); font-size: var(--type-support); }
 
 .capture-feedback-bar {
   position: fixed;
@@ -173,7 +173,7 @@
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  font-size: 12px;
+  font-size: var(--type-meta);
 }
 .capture-feedback-bar .link { border: 0; background: none; color: var(--accent); padding: 0; }
 
@@ -189,10 +189,10 @@
   padding: 8px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-button);
-  background: #2d332f;
-  color: #f8f7f2;
+  background: var(--ink);
+  color: var(--text-inverse);
   box-shadow: var(--shadow-md);
-  font-size: 12px;
+  font-size: var(--type-support);
 }
 .note-undo-banner button {
   border: 1px solid rgba(255, 255, 255, 0.28);
@@ -228,7 +228,7 @@
   border: 0;
   border-bottom: 1px solid var(--line);
   background: transparent;
-  font-size: 13px;
+  font-size: var(--type-control);
   outline: none;
 }
 .note-switcher-list { max-height: 300px; overflow: auto; padding: 4px; }
@@ -243,12 +243,12 @@
   background: transparent;
   text-align: left;
 }
-.note-switcher-item:hover,
+.note-switcher-item:hover { background: var(--bg-hover); }
 .note-switcher-item.is-active { background: var(--accent-soft); }
-.note-switcher-title { font-size: 12.5px; color: var(--ink); }
-.note-switcher-excerpt { color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-switcher-title { font-size: var(--type-body); color: var(--ink); }
+.note-switcher-excerpt { color: var(--faint); font-size: var(--type-support); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-switcher-empty { padding: 14px; color: var(--muted); text-align: center; }
-.note-switcher-foot { padding: 6px 10px; border-top: 1px solid var(--line); color: var(--faint); font-size: 10.5px; }
+.note-switcher-foot { padding: 6px 10px; border-top: 1px solid var(--line); color: var(--faint); font-size: var(--type-meta); }
 
 .note-draft-backdrop {
   position: fixed;
@@ -275,8 +275,8 @@
   gap: 8px;
   padding: 12px 14px 6px;
 }
-.note-draft-head h2 { margin: 0; font-size: 14px; }
-.note-draft-head .hint { color: var(--faint); font-size: 11px; }
+.note-draft-head h2 { margin: 0; font-size: var(--type-panel); line-height: var(--leading-heading); font-weight: 600; }
+.note-draft-head .hint { color: var(--faint); font-size: var(--type-support); }
 .note-draft-body { padding: 0 14px; overflow: auto; }
 .note-draft textarea {
   width: 100%;
@@ -285,22 +285,22 @@
   border: 1px solid var(--line);
   border-radius: 5px;
   background: var(--surface);
-  font-size: 12.5px;
+  font-size: var(--type-body);
   line-height: 1.7;
   resize: vertical;
 }
 .note-draft-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-.note-draft-row label { color: var(--muted); font-size: 11.5px; }
+.note-draft-row label { color: var(--muted); font-size: var(--type-support); }
 .note-draft-row select {
   height: 26px;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--surface);
-  font-size: 12px;
+  font-size: var(--type-control);
 }
 .note-draft-sources { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; }
-.note-draft-sources p { margin: 0 0 6px; color: var(--muted); font-size: 11.5px; }
-.note-draft-source { display: flex; align-items: center; gap: 7px; padding: 3px 0; font-size: 11.5px; color: var(--ink-2); }
+.note-draft-sources p { margin: 0 0 6px; color: var(--muted); font-size: var(--type-support); }
+.note-draft-source { display: flex; align-items: center; gap: 7px; padding: 3px 0; font-size: var(--type-support); color: var(--ink-2); }
 .note-draft-source input { margin: 0; }
 .note-draft-foot {
   display: flex;
@@ -315,14 +315,14 @@
   border-radius: 10px;
   background: var(--evidence-soft);
   color: var(--ink-2);
-  font-size: 10.5px;
+  font-size: var(--type-meta);
   white-space: nowrap;
 }
 
 .ref-link.is-missing,
 .ref-link.is-deleted,
 .ref-link.is-orphaned {
-  color: var(--danger);
+  color: var(--danger-text);
   text-decoration: line-through;
 }
 .ref-link.is-relocated { color: var(--accent); font-style: italic; }
@@ -331,8 +331,8 @@
 
 .note-source-group { padding: 4px 2px; }
 .note-source-group + .note-source-group { border-top: 1px solid var(--line); }
-.note-source-label { padding: 4px 8px 2px; color: var(--faint); font-size: 10.5px; }
-.note-source-empty { padding: 8px; color: var(--muted); font-size: 11.5px; }
+.note-source-label { padding: 4px 8px 2px; color: var(--faint); font-size: var(--type-meta); }
+.note-source-empty { padding: 8px; color: var(--muted); font-size: var(--type-support); }
 
 @media (prefers-reduced-motion: reduce) {
   .capture-menu,

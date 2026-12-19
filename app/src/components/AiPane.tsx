@@ -689,6 +689,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                     type="button"
                     className="model-refresh-btn"
                     data-keep-open="true"
+                    aria-busy={refreshingModels}
                     disabled={refreshingModels}
                     title="更新模型列表"
                     onClick={() => void refreshAllReadyModels()}
@@ -729,6 +730,7 @@ export function AiPane ({ collapsed, onExpand, onCollapse }: {
                     <button
                       type="button"
                       className="btn btn-small"
+                      aria-busy={isCompacting}
                       disabled={!activeSession || isCompacting || uncompactedCount === 0}
                       onClick={() => activeSession && void compactSession(activeSession.id)}
                     >

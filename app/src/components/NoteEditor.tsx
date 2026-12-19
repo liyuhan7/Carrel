@@ -438,6 +438,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
             <button
               type="button"
               className="btn btn-primary btn-small"
+              aria-busy={rewrite?.status === 'streaming'}
               disabled={!!stale || rewrite?.status === 'streaming'}
               onClick={() => {
                 if (validateTarget(target)) void startRewrite(target, instruction)
@@ -547,7 +548,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                 onClick={() => void openRef(ref.id)}
                 title={view.title}
               >
-                {ref.label}
+                <span className="ref-chip-label">{ref.label}</span>
                 <span className="ref-chip-quote">{truncate(ref.quote, 24)}</span>
               </button>
             )

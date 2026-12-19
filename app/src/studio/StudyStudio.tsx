@@ -455,6 +455,7 @@ export function StudyStudio ({
               <button
                 type="button"
                 className="btn btn-primary btn-small"
+                aria-busy={generating}
                 disabled={generating}
                 onClick={() => (tab === 'quiz' ? void handleGenerateQuiz() : void handleGenerateMindMap())}
               >
@@ -493,7 +494,7 @@ export function StudyStudio ({
                       </button>
                       <button
                         type="button"
-                        className="studio-saved-del"
+                        className="studio-saved-del icon-danger"
                         aria-label="删除题库"
                         onClick={() => deleteQuiz(q.id)}
                       >
@@ -516,7 +517,7 @@ export function StudyStudio ({
                       </button>
                       <button
                         type="button"
-                        className="studio-saved-del"
+                        className="studio-saved-del icon-danger"
                         aria-label="删除导图"
                         onClick={() => deleteMindMap(m.id)}
                       >

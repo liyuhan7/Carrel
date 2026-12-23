@@ -11,12 +11,23 @@ export interface StudySourceRef {
 export type QuizQuestionType = 'choice' | 'concept' | 'scenario'
 
 export interface QuizGrading {
+  method?: 'online' | 'local'
   score: number // 0..100
   verdict: 'mastered' | 'partial' | 'review'
   matchedPoints: string[]
   missedPoints: string[]
   feedback: string
   gradedAt: number
+}
+
+export type Confidence = 'low' | 'medium' | 'high'
+export interface Attempt {
+  at: number
+  mode: 'practice' | 'exam'
+  choice?: number
+  answer?: string
+  confidence?: Confidence
+  grading?: QuizGrading
 }
 
 export interface QuizChatMessage {
@@ -43,9 +54,16 @@ export interface QuizQuestion {
   userChoice?: number
   userAnswer?: string
   grading?: QuizGrading
+  confidence?: Confidence
+  attempts?: Attempt[]
+  draft?: string
+  gradingError?: string
+  examDraft?: { choice?: number; answer?: string; confidence?: Confidence }
 }
 
 export interface QuizSet {
+  exam?: 'active' | 'submitted'
+  filter?: 'all' | 'todo' | 'review'
   id: string
   courseId: string | null
   title: string

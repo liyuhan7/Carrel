@@ -10,6 +10,7 @@ import type {
   ResolvedAnnotation
 } from '../../shared/contracts/reader'
 import { STATUS_HINT, STATUS_LABEL, isRenderableStatus } from '../annotationResolve'
+import { DoubtToggle } from './Doubts'
 
 export const KIND_LABEL: Record<AnnotationKind, string> = {
   highlight: '高亮',
@@ -59,6 +60,7 @@ interface SidebarProps {
   onRemove: (annotationId: string) => Promise<void>
   onAsk: (item: ResolvedAnnotation) => void
   onAddToNote: (item: ResolvedAnnotation) => void
+  relatedContent: (item: ResolvedAnnotation) => React.ReactNode
   onNavigateLink: (linkId: string) => void
 }
 
@@ -89,6 +91,7 @@ export function AnnotationSidebar ({
   onRemove,
   onAsk,
   onAddToNote,
+  relatedContent,
   onNavigateLink
 }: SidebarProps) {
   const [tab, setTab] = useState<'annotations' | 'links'>('annotations')
@@ -162,6 +165,7 @@ export function AnnotationSidebar ({
                     <span className="ann-line">
                       <span className="ann-swatch" style={{ background: annotation.style.color }} />
                       <span className="ann-kind">{KIND_LABEL[annotation.kind]}</span>
+                      {annotation.doubt && <span className={'doubt-tag is-' + annotation.doubt}>{annotation.doubt === 'open' ? '待解决' : '已解决'}</span>}
                       {item.page ? <span className="ann-page">第 {item.page} 页</span> : null}
                       <span className={`ann-status is-${STATUS_TONE[item.status]}`} title={STATUS_HINT[item.status]}>
                         {STATUS_LABEL[item.status]}
@@ -173,13 +177,14 @@ export function AnnotationSidebar ({
                     ) : null}
                   </button>
 
+                  {relatedContent(item)}
                   {editing ? (
                     <div className="ann-editor">
                       <textarea
                         value={bodyDraft}
                         rows={3}
                         autoFocus
-                        placeholder={annotation.kind === 'note' ? '批注正文（必填）' : '添加批注（可选）'}
+                        placeholder="批注正文（可留空）"
                         onChange={(event) => setBodyDraft(event.target.value)}
                       />
                       <div className="ann-editor-row">
@@ -206,6 +211,7 @@ export function AnnotationSidebar ({
                     </div>
                   ) : (
                     <div className="ann-actions">
+                      <DoubtToggle annotation={annotation} />
                       <button type="button" className="link" onClick={() => startEdit(item)}>
                         编辑
                       </button>

@@ -12,9 +12,56 @@ export interface CaptureSource {
   text: string
 }
 
-/** Removes the `@cite` ledger and the inline `[[pN]]` / `[[D2:pN]]` markers from an AI answer. */
+// Skip literal code before reading citation markers, including in a selection
+// which only contains one line of an example.
+const CODE = /(^[ \t]{0,3}(\x60{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]{0,3}\2[ \t]*$|(\x60+)[^\n]*?\3)/gm
+const MARKER = /[ \t]*(\[\[\s*(?:c\d+|(?:d\d+\s*[:：]\s*)?p\s*\d+)\s*\]\])/gi
+
+function outsideCode (text: string, transform: (part: string) => string) {
+  let cursor = 0
+  let output = ''
+  for (const match of text.matchAll(CODE)) {
+    output += transform(text.slice(cursor, match.index)) + match[0]
+    cursor = match.index + match[0].length
+  }
+  return output + transform(text.slice(cursor))
+}
+
+function normalize (marker: string) {
+  return marker.replace(/\s+/g, '').replace('：', ':').toLowerCase()
+}
+
+export function citationMarkers (content: string) {
+  const markers: string[] = []
+  outsideCode(content, part => {
+    for (const match of part.matchAll(MARKER)) markers.push(normalize(match[1]))
+    return ''
+  })
+  return markers
+}
+
 export function stripCiteMarkers (text: string): string {
-  return stripCiteLines(text).replace(/[ \t]*\[\[\s*(?:[dD]\d+\s*[:：]\s*)?p\s*\d+\s*\]\]/gi, '').trim()
+  return outsideCode(stripCiteLines(text), part => part.replace(MARKER, '')).trim()
+}
+
+export function sourceGroups (candidates: NoteSourceCandidate[]) {
+  const groups = new Map<string, number[]>()
+  candidates.forEach(({ resourceId, selector }, i) => {
+    const key = selector.type === 'document-text' ? 'page:' + resourceId + ':' + selector.page : 'single:' + i
+    const group = groups.get(key)
+    if (group) group.push(i)
+    else groups.set(key, [i])
+  })
+  return [...groups.values()]
+}
+
+function matchesMarker (candidate: NoteSourceCandidate, raw: string, docs?: Record<string, string | undefined>) {
+  const marker = normalize(raw)
+  if (candidate.markers) return candidate.markers.includes(marker)
+  // Legacy callers without an answer index may resolve a unique page only.
+  const page = marker.match(/^\[\[(?:(d\d+):)?p(\d+)\]\]$/)
+  return page && candidate.selector.type === 'document-text' && candidate.selector.page === Number(page[2]) &&
+    (!page[1] || docs?.[page[1].toUpperCase()] === candidate.resourceId)
 }
 
 function shortTitle (name: string): string {
@@ -22,100 +69,60 @@ function shortTitle (name: string): string {
   return base.length > 10 ? `${base.slice(0, 10)}…` : base
 }
 
-/**
- * Converts inline `[[pN]]` and multi-doc `[[D2:pN]]` markers in an AI answer into
- * inline `[第 N 页](csref:NEWk)` / `[简称 · 第 N 页](csref:NEWk)` chips aligned
- * with `selected` candidates (1-based placeholders consumed by
- * `insertService.resolvePlaceholders`). Unverified or unchecked pages are stripped.
- * Only selected document sources that never appeared inline are appended at the end
- * (deduplicated per resource + page), avoiding stacked duplicate chips at the bottom.
- */
+// The editor's atomic csref syntax cannot contain literal square brackets.
+function chip (label: string, index: number) {
+  const safe = label.replaceAll('[', '［').replaceAll(']', '］').replace(/[\r\n]/g, ' ')
+  return '[' + safe + '](csref:NEW' + (index + 1) + ')'
+}
+
+/** One inline link per resolved marker plus one local footer per insertion.
+ * Both use exactly the order of insertService's selected link array. */
 export function buildAnswerCaptureMarkdown (input: {
   content: string
   candidates: NoteSourceCandidate[]
   resourceTitles?: Record<string, string | undefined>
   /** Optional mapping from uppercase docKey (e.g. `D2`) to document resourceId. */
   docKeyToResourceId?: Record<string, string | undefined>
-  fallbackMessageLabel?: string
 }): string {
-  const cleaned = stripCiteLines(input.content).trim()
+  // Draft text (including model output) cannot supply its own internal links.
+  const cleaned = outsideCode(stripCiteLines(input.content), part => part
+    .replace(/\[([^\]\n]*)\]\(csref:[^)]+\)/gi, '$1')
+    .replace(/\\\((.+?)\\\)/g, (_, latex: string) => '$' + latex.trim() + '$')
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, latex: string) => '$$\n' + latex.trim() + '\n$$')
+  ).trim()
   if (!cleaned) return ''
 
   const selected = input.candidates.filter((candidate) => candidate.selected)
-  const docIndicesByPage = new Map<number, number[]>()
-  const docIndicesByResPage = new Map<string, number[]>()
-  selected.forEach((candidate, index) => {
-    if (candidate.selector.type !== 'document-text') return
-    const page = candidate.selector.page
-    const list = docIndicesByPage.get(page) ?? []
-    list.push(index + 1)
-    docIndicesByPage.set(page, list)
+  const withInline = outsideCode(cleaned, part => part.replace(MARKER, (match, marker: string) => {
+    // Resolve against all original candidates before filtering. Deselecting A
+    // must never move its inline marker onto B just because they share a page.
+    const matches = input.candidates.filter(candidate => matchesMarker(candidate, marker, input.docKeyToResourceId))
+    const source = matches.length === 1 ? matches[0] : undefined
+    if (!source?.selected || source.selector.type !== 'document-text') return ''
+    const page = source.selector.page
+    const title = /d\d+/i.test(marker) ? input.resourceTitles?.[source.resourceId] : undefined
+    const label = source.citationNumber ? '〔' + source.citationNumber + '〕'
+      : (title ? shortTitle(title) + ' · ' : '') + '第 ' + page + ' 页'
+    return (match.startsWith('[') ? '' : ' ') + chip(label, selected.indexOf(source))
+  })).trim()
 
-    const rpKey = `${candidate.resourceId}:${page}`
-    const rpList = docIndicesByResPage.get(rpKey) ?? []
-    rpList.push(index + 1)
-    docIndicesByResPage.set(rpKey, rpList)
-  })
-
-  const keyCursor = new Map<string, number>()
-  const usedResPages = new Set<string>()
-  const usedPages = new Set<number>()
-  let inlineCount = 0
-
-  const withInline = cleaned.replace(
-    /([ \t]*)\[\[\s*(?:([dD]\d+)\s*[:：]\s*)?p\s*(\d+)\s*\]\]/gi,
-    (_match, leadingSpace: string, rawKey: string | undefined, rawPage: string) => {
-      const page = Number(rawPage)
-      const docKey = rawKey?.toUpperCase()
-      const mappedResId = docKey ? input.docKeyToResourceId?.[docKey] : undefined
-      const bucketKey = mappedResId ? `${mappedResId}:${page}` : `p:${page}`
-      const list = mappedResId
-        ? (docIndicesByResPage.get(bucketKey) ?? docIndicesByPage.get(page))
-        : docIndicesByPage.get(page)
-      if (!list || list.length === 0) return ''
-      const pos = keyCursor.get(bucketKey) ?? 0
-      const placeholderIndex = list[Math.min(pos, list.length - 1)]
-      keyCursor.set(bucketKey, pos + 1)
-
-      const matchedCand = selected[placeholderIndex - 1]
-      if (matchedCand) usedResPages.add(`${matchedCand.resourceId}:${page}`)
-      usedPages.add(page)
-      inlineCount += 1
-
-      const space = leadingSpace ? ' ' : ''
-      const title = docKey && mappedResId ? input.resourceTitles?.[mappedResId] : undefined
-      const chipText = title ? `${shortTitle(title)} · 第 ${page} 页` : `第 ${page} 页`
-      return `${space}[${chipText}](csref:NEW${placeholderIndex})`
-    }
-  ).trim()
-
-  // Append only selected document sources whose (resource, page) did not appear inline (deduplicated).
-  const fallbackSeen = new Set<string>()
-  const fallbackLines: string[] = []
-  selected.forEach((candidate, index) => {
-    if (candidate.selector.type !== 'document-text') return
-    const page = candidate.selector.page
-    const key = `${candidate.resourceId}:${page}`
-    if (usedResPages.has(key) || (!input.docKeyToResourceId && usedPages.has(page))) return
-    if (fallbackSeen.has(key)) return
-    fallbackSeen.add(key)
-    const title = input.resourceTitles?.[candidate.resourceId] ?? '资料'
-    fallbackLines.push(`[来源：${title} · 第 ${page} 页](csref:NEW${index + 1})`)
-  })
-
-  if (fallbackLines.length > 0) {
-    return `${withInline}\n\n${fallbackLines.join('\n')}`
-  }
-
-  // When no document citation was placed inline or appended, optionally attach the message link.
-  if (inlineCount === 0 && input.fallbackMessageLabel) {
-    const msgIndex = selected.findIndex((candidate) => candidate.selector.type === 'message')
-    if (msgIndex >= 0) {
-      return `${withInline}\n\n[来源：${input.fallbackMessageLabel}](csref:NEW${msgIndex + 1})`
-    }
-  }
-
-  return withInline
+  if (!withInline) return ''
+  const footer = sourceGroups(selected).map(group => group.map((index, position) => {
+    const { selector, resourceId, citationNumber } = selected[index]
+    const title = input.resourceTitles?.[resourceId] || '资料'
+    if (selector.type === 'message') return chip('AI 回答', index)
+    if (selector.type === 'document-region') return chip('框选 · ' + sourceLabel(title, selector.page), index)
+    if (selector.type !== 'document-text') return chip(title, index)
+    const page = position === 0 ? sourceLabel(title, selector.page) : ''
+    const number = group.length > 1 ? '〔' + (citationNumber ?? position + 1) + '〕' : ''
+    return chip(page + number, index)
+  }).join(' ')).join('  ')
+  const screenshots = selected.map((candidate, index) =>
+    candidate.selector.type === 'document-region' && candidate.regionImageId
+      ? regionImageMarkdown(candidate.regionImageId, candidate.selector.page, index) : ''
+  ).filter(Boolean)
+  const body = [withInline, ...screenshots].join('\n\n')
+  return footer ? body + '\n\n' + footer : body
 }
 
 export function sourceLabel (fileName: string, page: number): string {
@@ -172,4 +179,20 @@ export function sourceCandidate (
   selected = true
 ): NoteSourceCandidate {
   return { resourceId, selector, relation, selected }
+}
+
+/** The Markdown image title carries the same link ID as its visible source.
+ * Ordinary images still round-trip without a title. */
+export function regionImageMarkdown (assetId: string, page: number, index?: number) {
+  if (!/^[\w.-]+$/.test(assetId)) throw new Error('框选截图标识无效')
+  const title = index === undefined ? '' : ' "csref:NEW' + (index + 1) + '"'
+  return '![第 ' + page + ' 页框选截图](note-asset:' + assetId + title + ')'
+}
+
+export function regionCaptureMarkdown (assetId: string, page: number, body: string, name: string, withSource: boolean) {
+  return [
+    regionImageMarkdown(assetId, page, withSource ? 0 : undefined),
+    body.trim() && buildCaptureMarkdown({ quote: body, withSource: false }),
+    withSource && chip('框选 · ' + sourceLabel(name, page), 0)
+  ].filter(Boolean).join('\n\n')
 }

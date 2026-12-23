@@ -22,9 +22,15 @@ export type CapturePlacement =
   | { kind: 'append' }
 
 export interface NoteSourceCandidate {
+  /** Region coordinates belong to this exact PDF (including Office conversion). */
+  revision?: string
+  regionImageId?: string
   resourceId: string
   selector: ContentSelector
   relation: NoteSourceRelation
+  /** Original resolved markers, including aliases. Empty means no precise inline target. */
+  markers?: string[]
+  citationNumber?: number
   selected: boolean
 }
 
@@ -32,9 +38,12 @@ export interface CaptureDraft {
   id: string
   targetNoteId: string
   content: string
+  summarize?: boolean
+  excerpt?: boolean
   placement: CapturePlacement
   /** Candidates are not links; links are created only on confirmed save. */
   sourceCandidates: NoteSourceCandidate[]
+  resourceTitles?: Record<string, string | undefined>
   /** Optional docKey (e.g. `D2`) -> document resourceId map for multi-file citations. */
   docKeyToResourceId?: Record<string, string | undefined>
   createdAt: number

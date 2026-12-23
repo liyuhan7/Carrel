@@ -3,6 +3,7 @@
 // Kept pure (no browser DOM dependencies) so unit tests run directly under node.
 
 import MarkdownIt from 'markdown-it'
+import type { Node as EditorNode } from '@tiptap/pm/model'
 
 export interface ProseNode {
   type: string
@@ -28,7 +29,10 @@ mdParser.inline.ruler.before('emphasis', 'mark_highlight', (state, silent) => {
   if (state.src.charCodeAt(start) !== 0x3d || state.src.charCodeAt(start + 1) !== 0x3d) return false
   const close = state.src.indexOf('==', start + 2)
   if (close === -1 || close === start + 2) return false
-  if (silent) return true
+  if (silent) {
+    state.pos = close + 2
+    return true
+  }
   const openToken = state.push('mark_open', 'mark', 1)
   openToken.markup = '=='
   const textToken = state.push('text', '', 0)
@@ -46,7 +50,10 @@ mdParser.inline.ruler.before('link', 'csref_chip', (state, silent) => {
   const slice = state.src.slice(start)
   const match = slice.match(/^\[([^\]]+)\]\(csref:([^)\s]+)\)/)
   if (!match) return false
-  if (silent) return true
+  if (silent) {
+    state.pos = start + match[0].length
+    return true
+  }
   const token = state.push('csref_chip', '', 0)
   token.meta = { label: match[1], linkId: match[2] }
   state.pos = start + match[0].length
@@ -123,7 +130,10 @@ mdParser.inline.ruler.after('escape', 'math_inline', (state, silent) => {
     end += 1
   }
   if (end >= state.posMax || end === start + 1 || state.src[end - 1] === ' ') return false
-  if (silent) return true
+  if (silent) {
+    state.pos = end + 1
+    return true
+  }
 
   const token = state.push('math_inline', 'span', 0)
   token.content = state.src.slice(start + 1, end)
@@ -151,13 +161,48 @@ function transformTaskListsHtml (html: string): string {
   })
 }
 
+/** Map a saved Markdown offset to the top-level rendered block, even for repeating text. */
+export function editorBlockIndex (markdown: string, offset: number): number {
+  const line = markdown.slice(0, offset).split('\n').length - 1
+  const blocks = mdParser.parse(markdown, {}).filter(token => token.level === 0 && token.map)
+  return blocks.findIndex(token => token.map && token.map[1] > line)
+}
+
+/** A block image parsed from <p><img …></p> can leave an empty paragraph
+ * in ProseMirror. Such paragraphs have no corresponding Markdown block. */
+export function editorBlockPosition (doc: EditorNode, markdown: string, offset: number): number | undefined {
+  let remaining = editorBlockIndex(markdown, offset)
+  let position = 0
+  for (let i = 0; remaining >= 0 && i < doc.childCount; i++) {
+    const node = doc.child(i)
+    if (node.type.name !== 'paragraph' || node.content.size > 0) {
+      if (remaining === 0) return position
+      remaining--
+    }
+    position += node.nodeSize
+  }
+}
+
 export function markdownToEditorHtml (markdown: string): string {
   if (!markdown || !markdown.trim()) return '<p></p>'
   const rendered = mdParser.render(markdown)
   return transformTaskListsHtml(rendered)
 }
 
+// Normal prose should use the editor's native paste (including rich clipboard
+// content). Intercept recognizable Markdown only, never text inside a code block.
+export function looksLikeMarkdown (text: string): boolean {
+  return /^ {0,3}(?:#{1,6}\s|[-+*>]\s|\d+\.\s|`{3}|~{3}|\$\$|\|?\s*:?-{3,}:?\s*\|)/m.test(text) ||
+    /\*\*[^*\n]+\*\*|\[[^\]\n]+\]\([^)\n]+\)|\$[^\s$\n][^$\n]*\$|`[^`\n]+`/.test(text)
+}
+
 // ─── ProseMirror JSON -> Standard Markdown ─────────────────────────────────
+
+function serializeImage (node: ProseNode): string {
+  const title = String(node.attrs?.title ?? '')
+  const link = /^csref:[\w.-]+$/.test(title) ? ' "' + title + '"' : ''
+  return '![' + (node.attrs?.alt ?? '') + '](' + (node.attrs?.src ?? '') + link + ')'
+}
 
 function serializeInline (nodes: ProseNode[] = []): string {
   return nodes.map((node) => {
@@ -172,9 +217,7 @@ function serializeInline (nodes: ProseNode[] = []): string {
       return latex ? `$${latex}$` : ''
     }
     if (node.type === 'image') {
-      const src = String(node.attrs?.src ?? '')
-      const alt = String(node.attrs?.alt ?? '')
-      return `![${alt}](${src})`
+      return serializeImage(node)
     }
     if (node.type !== 'text') return ''
     let text = node.text ?? ''
@@ -247,9 +290,7 @@ function serializeBlock (node: ProseNode, indent = ''): string {
       return `$$\n${latex}\n$$`
     }
     case 'image': {
-      const src = String(node.attrs?.src ?? '')
-      const alt = String(node.attrs?.alt ?? '')
-      return `![${alt}](${src})`
+      return serializeImage(node)
     }
     case 'horizontalRule':
       return '---'

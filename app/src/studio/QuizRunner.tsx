@@ -4,11 +4,14 @@
 // - Concrete scenario questions (scenario box + subjective answer + AI/demo grading)
 // Includes source backlinks, inline AI follow-up and note previews.
 
-import { useMemo, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useStore } from '../store'
+import { answerText, answered, choose, confidenceLabels, historyOf, retry, reviewReason, submitExam } from './review'
 import DOMPurify from 'dompurify'
+import { ActionDialog } from '../components/ActionDialog'
 import { IconSource } from '../components/Icons'
 import { md } from '../lib/markdown'
-import type { QuizChatMessage, QuizQuestion, QuizQuestionType, QuizSet, StudySourceRef } from './types'
+import type { Confidence, QuizChatMessage, QuizQuestion, QuizQuestionType, QuizSet, StudySourceRef } from './types'
 
 const TYPE_LABEL: Record<QuizQuestionType, string> = {
   choice: '选择题',
@@ -22,16 +25,16 @@ function renderChatHtml (content: string): string {
 
 export function QuizRunner ({
   quiz,
-  drafts,
-  onDraft,
   chatInputs,
   onChatInput,
   gradingId,
+  generating,
+  onSimilar,
+  onAskQuestion,
   questionChats,
   chatStreaming,
   chatErrors,
   canUseAI,
-  onSelectChoice,
   onSubmitSubjective,
   onOpenSource,
   onSendChat,
@@ -40,90 +43,136 @@ export function QuizRunner ({
   onSaveToNote
 }: {
   quiz: QuizSet
-  drafts: Record<string, string>
-  onDraft: (questionId: string, value: string) => void
   chatInputs: Record<string, string>
   onChatInput: (key: string, value: string) => void
   gradingId: string | null
+  generating: boolean
+  onSimilar: (q: QuizQuestion) => void
+  onSubmitSubjective: (q: QuizQuestion, local: boolean) => void
+  onAskQuestion: (q: QuizQuestion) => void
   questionChats: Record<string, QuizChatMessage[]>
   chatStreaming: { key: string; text: string } | null
   chatErrors: Record<string, string>
   canUseAI: boolean
-  onSelectChoice: (questionId: string, optionIndex: number) => void
-  onSubmitSubjective: (questionId: string, answer: string) => void
   onOpenSource: (source: StudySourceRef) => void
   onSendChat: (question: QuizQuestion, text: string) => void
   onStopChat: () => void
   onClearChat: (questionId: string) => void
   onSaveToNote: (question: QuizQuestion, chat: QuizChatMessage[]) => void
 }) {
-  const [filter, setFilter] = useState<'all' | 'todo' | 'review'>('all')
+  const saveQuiz = useStore(s => s.saveQuiz)
+  const update = useStore(s => s.updateQuizQuestion)
+  const list = useRef<HTMLDivElement>(null)
   const [openChats, setOpenChats] = useState<Record<string, boolean>>({})
-
-  const stats = useMemo(() => {
-    const total = quiz.questions.length
-    let answered = 0
-    let mastered = 0
-    let needReview = 0
-    for (const q of quiz.questions) {
-      if (q.type === 'choice' && q.userChoice !== undefined) {
-        answered += 1
-        if (q.userChoice === q.answerIndex) mastered += 1
-        else needReview += 1
-      } else if (q.type !== 'choice' && q.grading) {
-        answered += 1
-        if (q.grading.verdict === 'mastered') mastered += 1
-        else needReview += 1
-      }
-    }
-    return { total, answered, mastered, needReview }
-  }, [quiz.questions])
-
-  const visible = useMemo(() => {
-    return quiz.questions.filter((q) => {
-      if (filter === 'all') return true
-      const isAnswered = q.type === 'choice' ? q.userChoice !== undefined : Boolean(q.grading)
-      if (filter === 'todo') return !isAnswered
-      const isWeak =
-        q.type === 'choice'
-          ? q.userChoice !== undefined && q.userChoice !== q.answerIndex
-          : Boolean(q.grading && q.grading.verdict !== 'mastered')
-      return isWeak
-    })
-  }, [quiz.questions, filter])
+  const [confirm, setConfirm] = useState(false)
+  const [discardDraft, setDiscardDraft] = useState(false)
+  const [lastSubmitted, setLastSubmitted] = useState<string | null>(null)
+  const exam = quiz.exam === 'active'
+  const submitted = quiz.exam === 'submitted'
+  const filter = quiz.filter ?? 'all'
+  const total = quiz.questions.length
+  const count = quiz.questions.filter(q => answered(q, exam)).length
+  const review = quiz.questions.filter(q => reviewReason(q) || (submitted && !answered(q)))
+  const correct = quiz.questions.filter(q => q.type === 'choice' && q.userChoice === q.answerIndex).length
+  const visible = quiz.questions.filter(q => filter === 'all' || q.id === lastSubmitted ||
+    (filter === 'todo' ? !answered(q, exam) : review.includes(q)))
+  const setFilter = (filter: QuizSet['filter']) => {
+    setLastSubmitted(null)
+    saveQuiz({ ...quiz, filter })
+    list.current?.scrollTo(0, 0)
+  }
+  const finish = () => {
+    saveQuiz(submitExam(quiz))
+    setConfirm(false)
+    list.current?.scrollTo(0, 0)
+  }
+  const mode = (exam?: QuizSet['exam']) => {
+    setLastSubmitted(null)
+    setConfirm(false)
+    saveQuiz({ ...quiz, exam, filter: 'all', updatedAt: Date.now() })
+    list.current?.scrollTo(0, 0)
+  }
+  const leaveExam = () => {
+    setDiscardDraft(false)
+    setConfirm(false)
+    saveQuiz({ ...quiz, exam: undefined, filter: 'all', updatedAt: Date.now(),
+      questions: quiz.questions.map(q => ({ ...q, examDraft: undefined })) })
+  }
+  const redo = (q: QuizQuestion) => {
+    saveQuiz({ ...quiz, exam: undefined, filter: 'all', updatedAt: Date.now(),
+      questions: quiz.questions.map(item => item.id === q.id ? retry(item) : item) })
+    requestAnimationFrame(() => document.getElementById('quiz-' + q.id)?.scrollIntoView({ block: 'center' }))
+  }
 
   return (
     <div className="quiz-wrap">
+      {discardDraft && (
+        <ActionDialog danger title="放弃本次考试草稿？" action="放弃并返回练习"
+          cancelLabel="继续答题" onClose={() => setDiscardDraft(false)} onConfirm={leaveExam}>
+          <p>上次作答记录会保留。若想稍后继续考试，请取消后直接关闭学习工坊。</p>
+        </ActionDialog>
+      )}
       <div className="quiz-head">
         <div className="quiz-head-left">
           <h4>{quiz.title}</h4>
           {quiz.isDemo ? <span className="studio-demo-pill">HCI 本地演示</span> : null}
         </div>
         <div className="quiz-head-right">
-          <span className="quiz-stat">已答 {stats.answered}/{stats.total} · 掌握 {stats.mastered}</span>
-          <div className="seg seg-small" role="tablist">
+          <span className="quiz-stat">已答 {count}/{total}</span>
+          <div className="seg seg-small">
             <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
-              全部 ({stats.total})
+              全部 ({total})
             </button>
-            <button type="button" aria-pressed={filter === 'todo'} onClick={() => setFilter('todo')}>
-              未答 ({stats.total - stats.answered})
-            </button>
-            <button type="button" aria-pressed={filter === 'review'} onClick={() => setFilter('review')}>
-              待巩固 ({stats.needReview})
-            </button>
+            {!exam && <button type="button" aria-pressed={filter === 'todo'} onClick={() => setFilter('todo')}>
+              未答 ({total - count})
+            </button>}
+            {!exam && <button type="button" aria-pressed={filter === 'review'} onClick={() => setFilter('review')}>
+              待巩固 ({review.length})
+            </button>}
           </div>
         </div>
       </div>
 
-      <div className="quiz-list">
+      <div className="quiz-mode">
+        <strong>{exam ? '考试模式' : submitted ? '已交卷' : '练习模式'}</strong>
+        <span>{exam
+          ? confirm ? '还有 ' + (total - count) + ' 道未答，交卷后显示解析。' : '交卷前可修改答案，草稿自动保存。'
+          : submitted
+            ? '选择题答对 ' + correct + ' / ' + quiz.questions.filter(q => q.type === 'choice').length + ' · 主观题请逐题选择批改方式'
+            : '选择后立即反馈，重做保留历史。'}</span>
+        <div className="quiz-mode-actions">
+          {exam ? <>
+            <button type="button" className="link" onClick={() => {
+              if (confirm) setConfirm(false)
+              else if (quiz.questions.some(q => q.examDraft)) setDiscardDraft(true)
+              else leaveExam()
+            }}>
+              {confirm ? '继续答题' : '退出考试'}
+            </button>
+            <button type="button" className="btn btn-primary btn-small" disabled={!count}
+              onClick={() => !confirm && count < total ? setConfirm(true) : finish()}>{confirm ? '确认交卷' : '交卷'}</button>
+          </> : <>
+            {submitted && <button type="button" className="link" onClick={() => mode()}>返回练习</button>}
+            <button type="button" className="btn btn-small" disabled={!!gradingId || !!chatStreaming} onClick={() => mode('active')}>
+              考试模式
+            </button>
+          </>}
+        </div>
+      </div>
+      <div className="quiz-list" ref={list}>
         {visible.length === 0 ? (
           <p className="studio-empty-note">当前筛选下没有题目。</p>
         ) : (
-          visible.map((q, idx) => {
-            const draft = drafts[q.id] ?? q.userAnswer ?? ''
+          visible.map(q => {
+            const idx = quiz.questions.indexOf(q)
+            const draft = exam ? q.examDraft?.answer ?? '' : q.userAnswer ?? (submitted ? '' : q.draft ?? '')
+            const confidence = exam ? q.examDraft?.confidence : q.confidence
+            const choice = exam ? q.examDraft?.choice : q.userChoice
+            const locked = !exam && (submitted || answered(q))
+            const reason = submitted && !answered(q) ? '本次未答' : reviewReason(q)
+            const attempts = historyOf(q)
             const isGrading = gradingId === q.id
-            const choiceAnswered = q.type === 'choice' && q.userChoice !== undefined
-            const choiceCorrect = choiceAnswered && q.userChoice === q.answerIndex
+            const choiceAnswered = !exam && q.type === 'choice' && q.userChoice !== undefined
             const chatKey = `${quiz.id}:${q.id}`
             const chatHistory = questionChats[chatKey] ?? []
             const chatOpen = Boolean(openChats[q.id])
@@ -136,19 +185,17 @@ export function QuizRunner ({
             }
 
             return (
-              <article key={q.id} className="quiz-card">
+              <article key={q.id} id={'quiz-' + q.id} className="quiz-card">
                 <div className="quiz-card-top">
                   <span className={`quiz-type-badge is-${q.type}`}>
                     {idx + 1}. {TYPE_LABEL[q.type]}
                   </span>
-                  {choiceAnswered ? (
-                    <span className={`quiz-verdict ${choiceCorrect ? 'is-ok' : 'is-bad'}`}>
-                      {choiceCorrect ? '回答正确' : '待巩固'}
-                    </span>
-                  ) : q.grading ? (
-                    <span className={`quiz-verdict is-${q.grading.verdict === 'mastered' ? 'ok' : q.grading.verdict === 'partial' ? 'mid' : 'bad'}`}>
-                      {q.grading.score} 分 · {q.grading.verdict === 'mastered' ? '已掌握' : q.grading.verdict === 'partial' ? '部分掌握' : '待巩固'}
-                    </span>
+                  {!exam && reason ? (
+                    <span className="quiz-verdict is-mid">{q.grading ? q.grading.score + ' 分 · ' : ''}{reason}</span>
+                  ) : choiceAnswered ? (
+                    <span className="quiz-verdict is-ok">回答正确</span>
+                  ) : !exam && q.grading ? (
+                    <span className="quiz-verdict is-ok">{q.grading.score} 分 · 本次达标</span>
                   ) : null}
                 </div>
 
@@ -160,19 +207,34 @@ export function QuizRunner ({
                 ) : null}
 
                 <p className="quiz-prompt">{q.prompt}</p>
+                {!locked && <div className="quiz-confidence" role="group" aria-label="作答信心">
+                  <span>把握程度（可选）</span>
+                  {(Object.keys(confidenceLabels) as Confidence[]).map(level => (
+                    <button key={level} type="button" aria-pressed={level === confidence} onClick={() => {
+                      const next = confidence === level ? undefined : level
+                      update(quiz.id, q.id, exam ? { examDraft: { ...q.examDraft, confidence: next } } : { confidence: next })
+                    }}>{confidenceLabels[level]}</button>
+                  ))}
+                </div>}
 
                 {q.type === 'choice' && q.options ? (
                   <div className="quiz-options">
                     {q.options.map((opt, optIdx) => {
-                      const picked = q.userChoice === optIdx
-                      const isRight = choiceAnswered && optIdx === q.answerIndex
+                      const picked = choice === optIdx
+                      const isRight = locked && optIdx === q.answerIndex
                       const isWrong = choiceAnswered && picked && optIdx !== q.answerIndex
                       return (
                         <button
                           key={optIdx}
                           type="button"
                           className={`quiz-opt${picked ? ' is-picked' : ''}${isRight ? ' is-right' : ''}${isWrong ? ' is-wrong' : ''}`}
-                          onClick={() => onSelectChoice(q.id, optIdx)}
+                          aria-pressed={picked}
+                          disabled={locked}
+                          onClick={() => {
+                            if (!exam) setLastSubmitted(q.id)
+                            update(quiz.id, q.id, exam
+                              ? { examDraft: { ...q.examDraft, choice: optIdx } } : choose(q, optIdx))
+                          }}
                         >
                           <span className="quiz-opt-key">{String.fromCharCode(65 + optIdx)}</span>
                           <span className="quiz-opt-text">{opt}</span>
@@ -185,27 +247,35 @@ export function QuizRunner ({
                     <textarea
                       rows={q.type === 'scenario' ? 4 : 3}
                       value={draft}
+                      readOnly={locked}
+                      aria-label={'第 ' + (idx + 1) + ' 题作答'}
                       placeholder={q.type === 'scenario' ? '结合情景约束与课程原理，写出你的分析与设计方案…' : '用自己的话阐释这个概念及其核心机制…'}
-                      onChange={(e) => onDraft(q.id, e.target.value)}
+                      onChange={e => update(quiz.id, q.id, exam
+                        ? { examDraft: { ...q.examDraft, answer: e.target.value } } : { draft: e.target.value })}
                     />
-                    <div className="quiz-sub-actions">
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-small"
-                        disabled={isGrading || !draft.trim()}
-                        onClick={() => onSubmitSubjective(q.id, draft)}
-                      >
-                        {isGrading ? 'AI 批改中…' : q.grading ? '重新提交批改' : '提交作答并批改'}
-                      </button>
-                    </div>
+                    {!exam && !q.grading && (!submitted || q.userAnswer) && <>
+                      {q.gradingError && <p role="alert" className="quiz-failure">批改未完成，已保留作答。{q.gradingError}</p>}
+                      <div className="quiz-sub-actions">
+                        <span className="hint">{q.userAnswer ? '已提交' : draft ? '草稿已保留' : ''}</span>
+                        <button type="button" className="link" disabled={!!gradingId || !draft.trim() || !q.keyPoints.length}
+                          onClick={() => { setLastSubmitted(q.id); onSubmitSubjective(q, true) }}>本地要点比对</button>
+                        <button type="button" className="btn btn-primary btn-small" disabled={!!gradingId || !draft.trim()}
+                          onClick={() => { setLastSubmitted(q.id); onSubmitSubjective(q, false) }}>
+                          {isGrading ? '批改中…' : q.gradingError ? '重试 AI 批改' : q.userAnswer ? 'AI 批改' : '提交并由 AI 批改'}
+                        </button>
+                      </div>
+                    </>}
                   </div>
                 )}
 
-                {choiceAnswered || q.grading ? (
+                {locked && !isGrading ? (
                   <div className="quiz-feedback">
                     {q.grading ? (
                       <>
-                        <p className="quiz-fb-summary">{q.grading.feedback}</p>
+                        <p className="quiz-fb-summary">
+                          <b>{q.grading.method === 'online' ? 'AI 批改' : q.grading.method === 'local' ? '本地要点比对' : '历史批改'}</b>
+                          {' · '}{q.grading.feedback}
+                        </p>
                         {q.grading.matchedPoints.length > 0 ? (
                           <div className="quiz-points is-ok">
                             <strong>已答出要点：</strong>
@@ -221,6 +291,7 @@ export function QuizRunner ({
                       </>
                     ) : null}
 
+                    {q.options && <div>正确选项 {String.fromCharCode(65 + (q.answerIndex ?? 0))}</div>}
                     <div className="quiz-ref-answer">
                       <strong>参考解析：</strong>
                       <span>{q.referenceAnswer}</span>
@@ -238,6 +309,10 @@ export function QuizRunner ({
                         </button>
                       ) : !quiz.isDemo ? <span className="hint">来源未核实</span> : null}
                       <span className="tool-spacer" />
+                      <button type="button" className="link" disabled={isChatStreaming} onClick={() => redo(q)}>重做</button>
+                      <button type="button" className="link" disabled={generating}
+                        title="将原题、参考解析和关联原文摘录发送给当前模型，另存为专项练习"
+                        onClick={() => onSimilar(q)}>生成类似题</button>
                       <button
                         type="button"
                         className="link"
@@ -256,6 +331,8 @@ export function QuizRunner ({
                         <div className="quiz-chat-head">
                           <span>题下追问</span>
                           <div className="quiz-chat-head-actions">
+                            <button type="button" className="link" data-nav-jump disabled={!!chatStreaming}
+                              onClick={() => onAskQuestion(q)}>在学习助手中追问</button>
                             {chatHistory.length > 0 ? (
                               <button type="button" className="link" disabled={isChatStreaming} onClick={() => onClearChat(q.id)}>
                                 清空
@@ -334,6 +411,19 @@ export function QuizRunner ({
                     ) : null}
                   </div>
                 ) : null}
+                {!exam && attempts.length > 0 && <details className="quiz-history">
+                  <summary>作答记录 · {attempts.length} 次</summary>
+                  {attempts.map((entry, i) => <div key={i}>
+                    <span>第 {i + 1} 次 · {entry.mode === 'exam' ? '考试' : '练习'}
+                      {entry.at ? ' · ' + new Date(entry.at).toLocaleString('zh-CN') : ''}
+                      {entry.confidence ? ' · ' + confidenceLabels[entry.confidence] : ''}
+                      {entry.choice !== undefined ? entry.choice === q.answerIndex ? ' · 正确' : ' · 错误' : ''}
+                      {entry.grading ? ' · ' + entry.grading.score + ' 分' : ''}
+                    </span>
+                    <p>{answerText(q, entry)}</p>
+                    {entry.grading && <p>{entry.grading.feedback}</p>}
+                  </div>)}
+                </details>}
               </article>
             )
           })

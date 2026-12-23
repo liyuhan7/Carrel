@@ -1,5 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { currentDraft } from '../courses/questionDrafts'
+import { citationIndex } from '../lib/citations'
+import { jumpCitation } from '../evidence/jump'
+import { CitationPreview } from '../evidence/CitationPreview'
+import { Evidence } from '../evidence/Evidence'
 import { questionBlockReason } from '../courses/documentTabs'
 import { textCache, useStore } from '../store'
 import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
@@ -21,8 +25,9 @@ import { capturePlacement, captureTargetNoteId, stripCiteMarkers } from '../note
 import { stripCiteLines } from '../lib/verify'
 import { CaptureDraftPanel } from '../notes/CaptureDraftPanel'
 import { useNoteUi } from '../notes/ui'
-import { openNewNote } from '../notes/openNote'
-import type { NoteSourceCandidate } from '../notes/contracts'
+import { openNewNote, openNoteAt } from '../notes/openNote'
+import { answerSources } from '../notes/answerSources'
+import { selectedAnswerMarkdown } from '../notes/answerSelection'
 // <<< integration:note-capture-editing
 
 const SCOPE_LABEL: Record<ContextScope, string> = {
@@ -212,7 +217,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
 
   useEffect(() => {
     if (composerFocus > 0) inputRef.current?.focus()
-  }, [composerFocus])
+  }, [composerFocus, collapsed])
 
   useLayoutEffect(() => {
     const area = inputRef.current
@@ -380,13 +385,17 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
             ) : null}
             {selection ? (
               <span className="ctx-chip" title={selection.text}>
-                第 {page} 页 · 选中 {selection.text.length} 字
+                第 {page} 页 · {selection.pageContext
+                  ? (selection.pageContext === 'point' ? '位置批注，参考整页' : '整页疑问')
+                  : selection.draft?.kind === 'region'
+                  ? (supportsImage(active?.model) ? '区域截图与本页文字' : '区域文字行与本页文字')
+                  : `选中 ${selection.text.length} 字`}
                 <button type="button" title="移除选中内容" aria-label="移除选中内容" onClick={() => setSelection(null)}>
                   <IconClose size={12} />
                 </button>
               </span>
             ) : null}
-            {workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model) ? (
+            {(selection?.pageContext || selection?.draft?.kind !== 'region') && workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model) ? (
               <span className="ctx-chip is-subtle">
                 已附第 {page} 页截图
                 <button type="button" title="取消附带截图" aria-label="取消附带截图" onClick={() => setAttachPageImage(false)}>
@@ -586,7 +595,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
                     <span className="cmenu-right-check">{enableWebSearch && modelSupportsWebSearch ? <IconCheck size={14} /> : null}</span>
                   </button>
 
-                  {isPdfMode(activeFile) && supportsImage(active?.model) ? (
+                  {(selection?.pageContext || selection?.draft?.kind !== 'region') && isPdfMode(activeFile) && supportsImage(active?.model) ? (
                     <button
                       type="button"
                       className={`cmenu-row${workspace.attachPageImage ? ' is-selected' : ''}`}
@@ -804,17 +813,13 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
       </div>
       {/* >>> integration:note-capture-editing */}
       <CaptureDraftPanel />
+      <CitationPreview />
       {/* <<< integration:note-capture-editing */}
     </section>
   )
 }
 
 function Message ({ message }: { message: ChatMessage }) {
-  const files = useStore((s) => s.files)
-  const openFile = useStore((s) => s.openFile)
-  const setPage = useStore((s) => s.setPage)
-  const focusOn = useStore((s) => s.focusOn)
-  const setReaderPanel = useStore((s) => s.setReaderPanel)
   // >>> integration:note-capture-editing
   const [selectedText, setSelectedText] = useState('')
   const [traceOpen, setTraceOpen] = useState(false)
@@ -828,7 +833,9 @@ function Message ({ message }: { message: ChatMessage }) {
   const focused = messageFocus?.messageId === message.id
   useEffect(() => {
     if (!focused) return
-    rootRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    // Let thread mount/auto-scroll finish first; the explicit jump takes precedence.
+    const frame = requestAnimationFrame(() => rootRef.current?.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    return () => cancelAnimationFrame(frame)
   }, [focused, messageFocus?.nonce])
   // <<< integration:unified-content-index
 
@@ -837,58 +844,21 @@ function Message ({ message }: { message: ChatMessage }) {
   const docRegistry = message.docRegistry ?? []
   const toolTrace = message.toolTrace ?? []
   const webSources = message.webSources ?? []
-  const inlineRefs = Array.from(message.content.matchAll(/\[\[\s*(?:([dD]\d+)\s*[:：]\s*)?p\s*(\d+)\s*\]\]/gi)).map((match) => ({
-    docKey: match[1]?.toUpperCase(),
-    page: Number(match[2])
-  }))
-  const unverified = inlineRefs.filter(({ docKey, page }) => !citations.some((citation) => (
-    citation.verified &&
-    citation.page === page &&
-    (!docKey || citation.docKey?.toUpperCase() === docKey)
-  ))).length
-
-  const openCitation = async (page: number, fileIdHint?: string | null, docKeyHint?: string | null) => {
-    const normalizedKey = docKeyHint?.toUpperCase()
-    const citation = normalizedKey
-      ? citations.find((item) => item.page === page && (item.docKey?.toUpperCase() === normalizedKey || (fileIdHint && item.fileId === fileIdHint)))
-      : citations.find((item) => item.page === page && (!fileIdHint || item.fileId === fileIdHint)) ??
-        citations.find((item) => item.page === page)
-    const registryFileId = normalizedKey
-      ? docRegistry.find((d) => d.docKey.toUpperCase() === normalizedKey)?.fileId
-      : undefined
-    const targetFileId = fileIdHint || citation?.fileId || registryFileId || message.fileId
-    if (!targetFileId) return
-    const file = files.find((item) => item.id === targetFileId)
-    if (!file) {
-      notify('来源资料已不在资料库中', 'error')
-      return
-    }
-    if (!citation?.verified) notify(`第 ${page} 页没有可核实的原文摘录`)
-    await openFile(file.id)
-    setPage(file.id, page)
-    setReaderPanel('doc')
-    focusOn(file.id, page, citation?.quote ?? '')
-  }
-
+  const index = citationIndex(message.content, citations, docRegistry, message.fileId)
+  const { unverified } = index
   const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    const chip = (event.target as HTMLElement).closest('button.cite')
-    if (chip) {
-      void openCitation(
-        Number(chip.getAttribute('data-page')),
-        chip.getAttribute('data-file-id'),
-        chip.getAttribute('data-doc')
-      )
-    }
+    const marker = (event.target as HTMLElement).closest<HTMLElement>('button.cite')?.dataset.marker
+    if (marker) void jumpCitation(message, index.resolve(marker))
   }
 
   // >>> integration:note-capture-editing
   // Selecting part of an answer only prepares a draft; nothing is written yet.
-  const onBodyMouseUp = () => {
-    const text = window.getSelection()?.toString().trim() ?? ''
-    setSelectedText(text)
+  const captureRange = (root: HTMLDivElement) => {
+    const selection = window.getSelection()
+    setSelectedText(selection?.rangeCount ? selectedAnswerMarkdown(root, selection.getRangeAt(0)) : '')
   }
 
-  const startDraft = async (raw: string) => {
+  const startDraft = async (raw: string, summarize = false) => {
     const text = stripCiteLines(raw).trim()
     if (!text) {
       notify('先选择回答中的一段内容', 'error')
@@ -900,35 +870,18 @@ function Message ({ message }: { message: ChatMessage }) {
       notify('先新建一份笔记', 'error')
       return
     }
-    const conversation = await state.ensureResource({ kind: 'conversation', sourceId: message.sessionId, title: 'AI 学习会话' })
-    const candidates: NoteSourceCandidate[] = [{
-      resourceId: conversation.id,
-      selector: { type: 'message', messageId: message.id, quote: { exact: stripCiteMarkers(text) } },
-      relation: 'derived_from',
-      selected: true
-    }]
-    const fallbackFile = state.files.find((item) => item.id === message.fileId)
-    const docKeyToResourceId: Record<string, string | undefined> = {}
-    const registryByFile = new Map(docRegistry.map((entry) => [entry.fileId, entry.docKey]))
-    for (const citation of citations.filter((item) => item.verified)) {
-      const targetFile = (citation.fileId ? state.files.find((item) => item.id === citation.fileId) : undefined) ?? fallbackFile
-      if (!targetFile) continue
-      const resource = await state.ensureResource({ kind: 'document', sourceId: targetFile.id, title: targetFile.name })
-      const key = citation.docKey?.toUpperCase() ?? registryByFile.get(targetFile.id)?.toUpperCase()
-      if (key) docKeyToResourceId[key] = resource.id
-      candidates.push({
-        resourceId: resource.id,
-        selector: { type: 'document-text', page: citation.page, quote: { exact: citation.quote } },
-        relation: 'derived_from',
-        selected: true
-      })
-    }
+    const { candidates, docKeyToResourceId, resourceTitles } = await answerSources(
+      message, text, Boolean(selectedText), state.files, state.ensureResource
+    )
     useNoteUi.getState().openDraft({
       id: uid(),
       targetNoteId: targetId,
       content: text,
+      summarize,
+      excerpt: Boolean(selectedText),
       placement: capturePlacement(state.notePositions[targetId], state.noteBlocks[targetId] ?? []),
       sourceCandidates: candidates,
+      resourceTitles,
       docKeyToResourceId: Object.keys(docKeyToResourceId).length > 0 ? docKeyToResourceId : undefined,
       createdAt: Date.now()
     })
@@ -937,7 +890,7 @@ function Message ({ message }: { message: ChatMessage }) {
 
   return (
     // >>> integration:unified-content-index
-    <div ref={rootRef} className={`msg msg-${message.role}${focused ? ' is-focused' : ''}`}>
+    <div ref={rootRef} data-message-id={message.id} className={`msg msg-${message.role}${focused ? ' is-focused' : ''}`}>
       <div className="msg-head">
         {isUser ? null : <span className="msg-who">{`${message.providerName ?? 'AI'}${message.model ? ` · ${message.model}` : ''}`}</span>}
         {message.contextLabel ? <span className="msg-context">{message.contextLabel}</span> : null}
@@ -988,9 +941,10 @@ function Message ({ message }: { message: ChatMessage }) {
           className="msg-body"
           onClick={onClick}
           // >>> integration:note-capture-editing
-          onMouseUp={onBodyMouseUp}
+          onMouseUp={event => captureRange(event.currentTarget)}
+          onKeyUp={event => { if (event.shiftKey) captureRange(event.currentTarget) }}
           // <<< integration:note-capture-editing
-          dangerouslySetInnerHTML={{ __html: renderAnswer(message.content, citations, docRegistry) }}
+          dangerouslySetInnerHTML={{ __html: renderAnswer(message.content, citations, docRegistry, index) }}
         />
       ) : message.status === 'streaming' ? (
         <div className="msg-body msg-thinking">
@@ -1050,6 +1004,7 @@ function Message ({ message }: { message: ChatMessage }) {
           )}
         </div>
       ) : null}
+      {!isUser && message.status !== 'streaming' && <Evidence message={message} />}
       {message.status === 'error' ? <p className="msg-error">{message.error}</p> : null}
       {message.status === 'stopped' ? <p className="msg-note">已停止生成</p> : null}
       {!isUser && message.status === 'done' ? (
@@ -1057,6 +1012,9 @@ function Message ({ message }: { message: ChatMessage }) {
           {/* >>> integration:note-capture-editing */}
           <button type="button" className="link" onClick={() => void startDraft(selectedText || message.content)}>
             {selectedText ? '整理选中片段到笔记' : '整理到笔记'}
+          </button>
+          <button type="button" className="link" onClick={() => void startDraft(selectedText || message.content, true)}>
+            {selectedText ? 'AI 总结选中片段到笔记' : 'AI 总结加入到笔记'}
           </button>
           <button
             type="button"
@@ -1109,7 +1067,6 @@ function MessageBacklinks ({ messageId }: { messageId: string }) {
   const resources = useStore((s) => s.resources)
   const anchors = useStore((s) => s.anchors)
   const links = useStore((s) => s.links)
-  const selectNote = useStore((s) => s.selectNote)
 
   const linked = notesLinkedToMessage(messageId, { files, sessions, messages, notes, annotations, resources, anchors, links })
   if (linked.length === 0) return null
@@ -1121,11 +1078,10 @@ function MessageBacklinks ({ messageId }: { messageId: string }) {
           key={item.linkId}
           type="button"
           className="msg-note-chip"
+          data-note-id={item.noteId}
+          data-note-block-id={item.blockId}
           title="点击定位到关联笔记段落"
-          onClick={() => {
-            selectNote(item.noteId)
-            useNoteUi.getState().requestFocus(item.noteId, item.blockId ? 'block' : 'end', item.blockId)
-          }}
+          onClick={() => openNoteAt(item.noteId, item.blockId)}
         >
           已收入《{item.title}》<IconSource size={12} />
         </button>

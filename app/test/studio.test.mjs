@@ -15,6 +15,33 @@ import {
   quizForDisplay
 } from '../src/studio/engine.ts'
 
+import { handleStudioEvent } from '../src/studio/stream.ts'
+
+test('reasoning, tool progress and concurrent chat do not terminate structured generation', async () => {
+  const { promise, resolve, reject } = Promise.withResolvers()
+  const pending = new Map([['quiz', { text: '', resolve, reject }]])
+  const receive = event => handleStudioEvent(pending, { reqId: 'quiz', ...event })
+  assert.equal(receive({ type: 'reasoning', reasoning: 'draft' }), true)
+  assert.equal(receive({ type: 'done', reqId: 'chat', text: 'unrelated' }), false)
+  receive({ type: 'delta', delta: '{"questions":' })
+  receive({ type: 'tool' })
+  receive({ type: 'delta', delta: '[]}' })
+  assert.equal(pending.size, 1)
+  receive({ type: 'done' })
+  assert.equal(await promise, '{"questions":[]}')
+  assert.equal(pending.size, 0)
+})
+
+test('studio rejects errors and cancellations even after partial JSON', async () => {
+  for (const event of [{ type: 'error', message: 'unavailable' }, { type: 'done', stopped: true }]) {
+    const { promise, resolve, reject } = Promise.withResolvers()
+    const pending = new Map([['grade', { text: '{', resolve, reject }]])
+    handleStudioEvent(pending, { reqId: 'grade', ...event })
+    await assert.rejects(promise, /unavailable|已停止生成/)
+    assert.equal(pending.size, 0)
+  }
+})
+
 let seq = 0
 const nextId = () => `id_${++seq}`
 

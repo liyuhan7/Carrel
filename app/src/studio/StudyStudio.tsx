@@ -10,6 +10,7 @@ import { MoveToCourseDialog } from '../components/MoveToCourseDialog'
 import { Select } from '../components/Select'
 import { useModalA11y } from '../lib/useModalA11y'
 import { textCache, useStore } from '../store'
+import { useResume } from '../navigation/useResume'
 import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
 import { currentDraft } from '../courses/questionDrafts'
@@ -37,6 +38,7 @@ import {
 import type { MindMapArtifact, MindMapNode, QuizChatMessage, QuizQuestion, QuizSet, StudySourceRef } from './types'
 import { MindMapCanvas } from './MindMapCanvas'
 import { QuizRunner } from './QuizRunner'
+import { answerText, record, historyOf, gradePatch } from './review'
 import { IconClose, IconFolderPin, IconMinus, IconPlus, IconTrash } from '../components/Icons'
 import { SaveToNoteDialog, type SaveToNotePayload } from './SaveToNoteDialog'
 import './studio.css'
@@ -120,11 +122,9 @@ export function StudyStudio ({
   const setStudioCourse = useStore(s => s.setStudioCourse)
   const [pendingDelete, setPendingDelete] = useState<SavedItem | null>(null)
   const [moving, setMoving] = useState<SavedItem | null>(null)
-  const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({})
   const openFile = useStore((s) => s.openFile)
   const setPage = useStore((s) => s.setPage)
   const focusOn = useStore((s) => s.focusOn)
-  const sendQuestion = useStore((s) => s.sendQuestion)
   const ensureResource = useStore((s) => s.ensureResource)
   const insertCapture = useStore((s) => s.insertCapture)
   const notify = useStore((s) => s.notify)
@@ -189,6 +189,12 @@ export function StudyStudio ({
   useEffect(() => {
     if (modal) initialTab.current?.focus({ preventScroll: true })
   }, [modal])
+
+  useResume(location => {
+    if (location.studioTab === 'quiz' || location.studioTab === 'mindmap') setTab(location.studioTab)
+    if (location.quizId) setActiveQuizId(location.quizId)
+    if (location.mapId) setActiveMapId(location.mapId)
+  })
 
   // Keep selections synced if course changes
   useEffect(() => {
@@ -316,26 +322,70 @@ export function StudyStudio ({
     }
   }
 
-  const handleSubmitSubjective = async (questionId: string, answer: string) => {
-    if (!activeQuiz) return
-    const q = activeQuiz.questions.find((item) => item.id === questionId)
-    if (!q) return
-    setGradingId(questionId)
+  const handleSimilar = async (q: QuizQuestion) => {
+    if (generating) return
+    setGenerating(true)
     try {
-      let grading
-      if (activeQuiz.isDemo || isDemoModel) {
-        grading = gradeDemoSubjectiveAnswer(q, answer)
+      // Only send the source excerpt and original exercise, never unrelated selected files or answers.
+      const src = q.source
+      const sources: StudioSourceInput = { files: [], notes: [] }
+      if (src?.kind === 'file' && src.page && src.quote) {
+        const pages: string[] = []
+        pages[src.page - 1] = src.quote
+        sources.files.push({ id: src.id, name: src.title, pages })
+      } else if (src?.kind === 'note' && src.quote) {
+        sources.notes.push({ id: src.id, title: src.title, body: src.quote })
+      }
+      const prompt = buildQuizPrompt(sources, {
+        counts: { choice: Number(q.type === 'choice'), concept: Number(q.type === 'concept'), scenario: Number(q.type === 'scenario') },
+        focusTopic: '基于原题更换情境或数据，考查同一个知识点。原题：' + q.prompt +
+          '\n参考知识：' + q.referenceAnswer + '\n没有可核实的来源时省略 source。'
+      })
+      const raw = await runStudioAI('请只生成一道同类型变式题，避免复述原题和泄露答案，输出合法 JSON。', prompt)
+      const parsed = parseQuizResponse(raw, sources, uid)
+      const question = parsed.questions.find(item => item.type === q.type && item.prompt.trim() !== q.prompt.trim())
+      if (!question) throw new Error('模型未生成新的同类题，请重试。')
+      const now = Date.now()
+      const quiz: QuizSet = {
+        id: uid(), courseId, title: '专项练习 · ' + parsed.title, questions: [question],
+        sourceFileIds: sources.files.map(f => f.id), sourceNoteIds: sources.notes.map(n => n.id),
+        createdAt: now, updatedAt: now
+      }
+      saveQuiz(quiz)
+      setActiveQuizId(quiz.id)
+      setTab('quiz')
+      notify('已生成类似题，原题记录保留在之前的题库中。')
+    } catch (error) {
+      notify((error as Error).message || '生成类似题失败，请重试', 'error')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const handleSubmitSubjective = async (q: QuizQuestion, local: boolean) => {
+    if (!activeQuiz || gradingId || activeQuiz.exam === 'active') return
+    const submitted = q.userAnswer ? q : record(q, 'practice')
+    const answer = submitted.userAnswer
+    if (!answer) return
+    const id = activeQuiz.id
+    const count = historyOf(submitted).length
+    if (!q.userAnswer) updateQuizQuestion(id, q.id, submitted)
+    const finish = (grading?: QuizQuestion['grading'], error?: string) => {
+      const current = useStore.getState().quizzes.find(quiz => quiz.id === id)?.questions.find(item => item.id === q.id)
+      if (!current) return
+      const patch = gradePatch(current, count, grading, error)
+      if (patch) updateQuizQuestion(id, q.id, patch)
+    }
+    setGradingId(q.id)
+    try {
+      if (local) {
+        finish({ ...gradeDemoSubjectiveAnswer(q, answer), method: 'local' })
       } else {
         const raw = await runStudioAI('你是一位严谨友善的大学助教，严格输出合法 JSON 评分。', buildGradingPrompt(q, answer))
-        grading = parseGradingResponse(raw)
+        finish({ ...parseGradingResponse(raw), method: 'online' })
       }
-      updateQuizQuestion(activeQuiz.id, questionId, { userAnswer: answer, grading })
     } catch (err) {
-      notify((err as Error).message || 'AI 批改失败，已改用本地要点比对', 'error')
-      updateQuizQuestion(activeQuiz.id, questionId, {
-        userAnswer: answer,
-        grading: gradeDemoSubjectiveAnswer(q, answer)
-      })
+      finish(undefined, (err as Error).message || '请重试或选择本地要点比对。')
     } finally {
       setGradingId(null)
     }
@@ -373,17 +423,17 @@ export function StudyStudio ({
     if (state.workspace.activeTab !== fileId) return
     if (source?.page) setPage(fileId, source.page)
     onClose?.()
-    if (source?.kind !== 'file' || state.selection || state.workspace.contextScope === 'file') {
-      if (currentDraft(state.questionDrafts, state.workspace)) {
-        notify('当前会话有未发送的草稿，请处理后再追问。')
-        return
-      }
-      state.setQuestionDraft(questionText)
-      state.focusComposer()
-      notify('问题已填入，请确认提问范围后发送。')
+    if (currentDraft(state.questionDrafts, state.workspace)) {
+      notify('当前会话有未发送的草稿，请处理后再追问。')
       return
     }
-    void sendQuestion(questionText)
+    if (source?.kind === 'file' && source.page && source.quote) {
+      state.setContextScope('selection')
+      state.setSelection({ fileId, page: source.page, text: source.quote })
+    }
+    state.setQuestionDraft(questionText)
+    state.focusComposer()
+    notify('问题已填入，请确认提问范围后发送。')
   }
 
   const gatherFollowUpSourcesText = async (question: QuizQuestion): Promise<string> => {
@@ -572,6 +622,7 @@ export function StudyStudio ({
   return (
     <div
       className={`studio-shell studio-${variant}`}
+      data-tab={tab} data-quiz={activeQuizId} data-map={activeMapId} data-studio-course={courseId ?? ''}
       role={modal ? 'dialog' : undefined}
       aria-modal={modal || undefined}
       aria-labelledby={modal ? 'studio-title' : undefined}
@@ -737,7 +788,7 @@ export function StudyStudio ({
                     <button type="button" className="studio-saved-btn"
                       onClick={() => tab === 'quiz' ? setActiveQuizId(id) : setActiveMapId(id)}>
                       <span className="studio-saved-name">{title}</span>
-                      {'questions' in item && <span className="studio-saved-meta">{item.questions.length} 题</span>}
+                      {'questions' in item && <span className="studio-saved-meta">{item.exam === 'active' ? '考试中' : item.questions.length + ' 题'}</span>}
                     </button>
                     <button type="button" className="icon-btn" aria-label={`修改${savedKind}归属`}
                       title={`修改${savedKind}「${title}」归属`} aria-haspopup="dialog"
@@ -763,20 +814,20 @@ export function StudyStudio ({
               <QuizRunner
                 key={activeQuiz.id}
                 quiz={activeQuiz}
-                drafts={drafts[activeQuiz.id] ?? {}}
-                onDraft={(id, value) => setDrafts(prev => ({
-                  ...prev, [activeQuiz.id]: { ...prev[activeQuiz.id], [id]: value }
-                }))}
                 gradingId={gradingId}
+                generating={generating}
+                onSimilar={q => void handleSimilar(q)}
+                onSubmitSubjective={(q, local) => void handleSubmitSubjective(q, local)}
+                onOpenSource={(src) => void handleOpenSource(src)}
+                onAskQuestion={q => void handleAskInWorkspace(
+                  ['请结合资料讲解这道题，分析我的作答与易错点。', q.scenario, q.prompt, q.options?.join(' / '),
+                    '我的作答：' + answerText(q), '参考解析：' + q.referenceAnswer].filter(Boolean).join('\n'), q.source)}
                 questionChats={questionChats}
                 chatInputs={chatInputs}
                 onChatInput={(key, value) => setChatInputs(prev => ({ ...prev, [key]: value }))}
                 chatStreaming={chatStreaming}
                 chatErrors={chatErrors}
                 canUseAI={!isDemoModel}
-                onSelectChoice={(qId, optIdx) => updateQuizQuestion(activeQuiz.id, qId, { userChoice: optIdx })}
-                onSubmitSubjective={(qId, ans) => void handleSubmitSubjective(qId, ans)}
-                onOpenSource={(src) => void handleOpenSource(src)}
                 onSendChat={(q, text) => void handleSendQuizChat(q, text)}
                 onStopChat={handleStopQuizChat}
                 onClearChat={handleClearQuizChat}

@@ -1,0 +1,8 @@
+.trail {display:flex; align-items:center; gap:1px; flex:none}
+.trail button {border:0; background:transparent; border-radius:7px; color:#385a4b; font:18px/1 system-ui; width:30px; height:30px;}
+.trail button:hover:not(:disabled) {background:#e0e8dc}
+.trail button:disabled {color:#aaa99f; cursor:default}
+.source-overlay {position:absolute; z-index:6; pointer-events:none; background:#edbc5260; outline:1px solid #c3903c9c; border-radius:3px}
+.app .source-glow {background-color:#fbebc7 !important; box-shadow:0 0 0 2px #d2ae6d; border-radius:4px}
+::highlight(source-glow) {background:#f5dfad}
+@media(max-width:1200px){.app .topbar{gap:10px}.app .topbar .brand{min-width:0}}

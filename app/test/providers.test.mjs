@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { environmentKey, environmentKeyUrl } from '../electron/environmentKey.cjs'
 import {
   DEFAULT_ACTIVE_MODEL, PRESETS, activeEndpoint, activeRoute, adoptSaved, authReady,
   connectionFromPreset, describeModel, enabledModels, hasEndpointKey, mergeDiscovered,
@@ -8,6 +9,23 @@ import {
 
 const presetWithModels = PRESETS.find((preset) => preset.protocol !== 'demo' && preset.models.length)
 const knownModelId = presetWithModels.models[0].id
+
+test('DeepSeek environment credentials are restricted to the official standard API', () => {
+  const env = { DEEPSEEK_API_KEY: 'dummy' }
+  const connection = connectionFromPreset(PRESETS.find(p => p.id === 'deepseek'))
+  const route = routeOf(connection, enabledModels(connection)[0])
+  assert.equal(environmentKey(route, {}), null)
+  assert.equal(environmentKey(route, env), 'dummy')
+  for (const change of [
+    { connectionId: 'other' }, { protocol: 'anthropic-messages' }, { endpointId: 'coding' },
+    { authMethod: 'oauth' }, { baseUrl: 'https://api.deepseek.com.example.org/v1' },
+    { baseUrl: 'http://api.deepseek.com/v1' }, { baseUrl: undefined, connectionId: 'other' }
+  ]) assert.equal(environmentKey({ ...route, ...change }, env), null)
+  const ready = { ...connection, environmentKeyUrl: environmentKeyUrl(connection.id, env) }
+  assert.equal(authReady(ready), true)
+  assert.equal(hasEndpointKey(ready), false)
+  assert.equal(authReady({ ...ready, baseUrl: 'https://example.org/v1' }), false)
+})
 
 test('legacy provider list migrates to connections and keeps the active choice', () => {
   const { connections, activeModel } = adoptSaved({

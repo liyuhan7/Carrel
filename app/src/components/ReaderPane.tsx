@@ -17,7 +17,17 @@ import {
   IconPlus,
   IconSearch
 } from './Icons'
-import { formatBytes } from '../lib/format'
+import { formatBytes, uid } from '../lib/format'
+import { cropBounds } from '../region/bounds'
+import { captureTargetNoteId } from '../notes/capture'
+import { useCaptureInsert } from '../notes/useCaptureInsert'
+import { useNoteUi } from '../notes/ui'
+import { relationsForDocument } from '../shared/services/relations'
+import { readerBacklinks, forAnnotation, annotationTurns, annotationNoteLinks, type AnnotationTurn } from '../reader/backlinks'
+import { DocumentBacklinks, AnnotationNotes, AnnotationAnswers } from '../reader/components/Backlinks'
+import { ReaderDoubts } from '../reader/components/Doubts'
+import { markDoubt, openAnnotation } from '../reader/doubtActions'
+import { isRenderableStatus } from '../reader/annotationResolve'
 import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
 import type { DomSelectPayload } from '../lib/domPreview'
 import type { AnnotationStyle, ResolvedAnnotation, SelectionDraft } from '../shared/contracts/reader'
@@ -75,6 +85,9 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
   const anchors = useStore((s) => s.anchors)
   const resources = useStore((s) => s.resources)
   const links = useStore((s) => s.links)
+  const notes = useStore((s) => s.notes)
+  const noteBlocks = useStore((s) => s.noteBlocks)
+  const capture = useCaptureInsert()
   const linkService = useStore((s) => s.linkService)
   const navigation = useStore((s) => s.navigation)
   const setPage = useStore((s) => s.setPage)
@@ -102,7 +115,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
   const setView = useStore((s) => s.setView)
 
   const [popup, setPopup] = useState<SelectionPopup | null>(null)
-  const [selected, setSelected] = useState<{ items: ResolvedAnnotation[]; x: number; y: number } | null>(null)
+  const [selected, setSelected] = useState<{ items: ResolvedAnnotation[]; index: number; x: number; y: number } | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [matchAt, setMatchAt] = useState(0)
@@ -125,9 +138,31 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
   // <<< integration:course-reading-annotation
 
   const adapterRef = useRef<PdfAdapter | null>(null)
+  const paneRef = useRef<HTMLElement>(null)
+  const annotationJump = useNoteUi(s => s.annotationJump)
   const viewStateRef = useRef<PdfViewState | null>(null)
 
   const file = files.find((item) => item.id === workspace.activeTab)
+  const backlinks = useMemo(() => {
+    if (!file) return []
+    const graph = { files, notes, annotations, anchors, resources, links, sessions: [], messages: [] }
+    return readerBacklinks(relationsForDocument(file.id, graph).notes, links, anchors, noteBlocks)
+  }, [file, files, notes, annotations, anchors, resources, links, noteBlocks])
+  const messages = useStore(s => s.messages)
+  const sessions = useStore(s => s.sessions)
+  const showRelated = Boolean(selected) || workspace.readerPanel === 'ann'
+  const turns = useMemo(() => showRelated ? annotationTurns(messages, sessions) : new Map<string, AnnotationTurn[]>(),
+    [showRelated, messages, sessions])
+  const relatedNotes = useMemo(() => showRelated ? annotationNoteLinks(
+    { notes, links, anchors, resources }, turns, noteBlocks
+  ) : [], [showRelated, notes, links, anchors, resources, turns, noteBlocks])
+  const relatedContent = (item: ResolvedAnnotation) => (
+    <>
+      <AnnotationAnswers rows={turns.get(item.annotation.id) ?? []} onOpen={() => setSelected(null)} />
+      <AnnotationNotes rows={forAnnotation(relatedNotes, item.annotation)}
+        onOpen={() => setSelected(null)} />
+    </>
+  )
   const ready = opened && opened.fileId === file?.id
   const resourceId = ready ? opened.resourceId : null
   const pdfMode = isPdfMode(file)
@@ -137,6 +172,15 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
   const pageCount = file?.pageCount || 1
   const zoom = workspace.zoom
   const showAnnoToolbar = pdfMode && (annoToolsOpen || tool !== 'select' || panMode)
+
+  useEffect(() => {
+    if (tool !== 'box') return
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTool('select')
+    }
+    window.addEventListener('keydown', cancel)
+    return () => window.removeEventListener('keydown', cancel)
+  }, [tool])
 
   useEffect(() => {
     setDomMatchCount(0)
@@ -335,10 +379,10 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
     return {
       kind: 'text',
       resourceId,
-      revision: file.hash,
+      revision: effectivePdfRevision(file),
       selector: {
         type: 'document-text',
-        page,
+        page: payload.page,
         quote: { exact: payload.text },
         rects: payload.rects,
         rotation
@@ -348,7 +392,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
   }
 
   const commitCreate = async (draftInput: SelectionDraft, kind: ReaderTool, body?: string) => {
-    if (kind === 'select') return
+    if (kind === 'select' || kind === 'box') return
     const annotation = await createAnnotation(draftInput, kind, styleFor(kind, color), body)
     if (annotation) {
       setPopup(null)
@@ -364,7 +408,8 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
       void commitCreate(draftInput, tool)
       return
     }
-    setPopup({ draft: draftInput, text: payload.text, page, x: payload.x, y: payload.y, note: tool === 'note', allowAnnotate: true })
+    const targetPage = draftInput.selector.type === 'document-text' ? draftInput.selector.page : payload.page
+    setPopup({ draft: draftInput, text: payload.text, page: targetPage, x: payload.x, y: payload.y, note: tool === 'note', allowAnnotate: true })
   }
 
   const handleDomSelect = useCallback((payload: DomSelectPayload) => {
@@ -383,11 +428,11 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
     if (!file || !resourceId) return
     const hits = hitTestAnnotations(
       payload.point,
-      displayResolved.filter((item) => item.page === payload.page)
+      showAnnotations ? filteredResolved.filter((item) => item.page === payload.page) : []
     )
     if (hits.length) {
       setPopup(null)
-      setSelected({ items: hits, x: payload.x, y: payload.y })
+      setSelected({ items: hits, index: 0, x: payload.x, y: payload.y })
       return
     }
     setSelected(null)
@@ -399,22 +444,32 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
         0.024
       ]
       const draftInput = adapterRef.current?.captureRegion(payload.page, rect)
-      if (draftInput) setPopup({ draft: draftInput, text: '页面位置批注', page: payload.page, x: payload.x, y: payload.y, note: true, allowAnnotate: true })
+      if (draftInput?.kind === 'region') draftInput.selector.point = true
+      if (draftInput) setPopup({ draft: draftInput, text: '页面位置批注 · 向 AI 提问时会参考本页', page: payload.page, x: payload.x, y: payload.y, note: true, allowAnnotate: true })
     }
   }
 
   const handleRegion = (payload: PdfRegionPayload) => {
-    if (!adapterRef.current || !resourceId) return
+    if (!adapterRef.current || !resourceId || !file) return
     const selection: SelectionDraft = {
       kind: 'region',
       resourceId,
-      revision: file?.hash ?? '0',
+      revision: effectivePdfRevision(file),
       selector: {
         type: 'document-region',
         page: payload.page,
         geometry: payload.geometry,
         rotation: payload.rotation
       }
+    }
+    if (tool === 'box') {
+      setTool('select')
+      setSelected(null)
+      setPopup({
+        draft: selection, page: payload.page, x: payload.x, y: payload.y,
+        text: '第 ' + payload.page + ' 页框选区域', note: false, allowAnnotate: true
+      })
+      return
     }
     const kind = payload.geometry.type
     void commitCreate(selection, kind)
@@ -443,7 +498,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
     return () => window.removeEventListener('keydown', onKey)
   }, [resourceId, undo])
 
-  const jumpTo = (item: ResolvedAnnotation) => {
+  const jumpTo = useCallback((item: ResolvedAnnotation) => {
     if (!file) return
     const target = item.page ?? 1
     setPage(file.id, target)
@@ -451,49 +506,63 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
     setSelected(null)
     const anchor = anchors[item.annotation.anchorId]
     if (anchor?.accepted.selector.type === 'document-text') {
-      focusOn(file.id, target, anchor.accepted.selector.quote.exact)
+      focusOn(file.id, target, anchor.accepted.selector.quote.exact, item.rects)
+    } else if (item.geometry && !item.annotation.wholePage) {
+      const bounds = cropBounds(item.geometry)
+      if (bounds) focusOn(file.id, target, '', [bounds])
     }
-  }
+  }, [file, anchors, setPage, setReaderPanel, focusOn])
+
+  // Consume the request only after the destination resource has been restored.
+  // Select by identity, including when several annotations share a position.
+  useEffect(() => {
+    if (!annotationJump || useNoteUi.getState().annotationJump !== annotationJump) return
+    if (file?.id !== annotationJump.fileId) {
+      useNoteUi.setState({ annotationJump: null })
+      return
+    }
+    if (collapsed) { onExpand(); return }
+    if (!ready || converting) return
+    useNoteUi.setState({ annotationJump: null })
+    const item = displayResolved.find(entry => entry.annotation.id === annotationJump.annotationId)
+    if (!item) return notify('找不到原标注，笔记内容仍保留', 'error')
+    setPopup(null)
+    if (isRenderableStatus(item.status)) jumpTo(item)
+    const pane = paneRef.current?.getBoundingClientRect()
+    setSelected({
+      items: [item], index: 0,
+      // Keep the highlighted passage visible beside the card when space permits.
+      x: (pane?.right ?? 0) + 8,
+      y: (pane?.top ?? 0) + 74
+    })
+  }, [annotationJump, file?.id, collapsed, onExpand, ready, converting, displayResolved, jumpTo, notify])
 
   const askAbout = (item: ResolvedAnnotation) => {
     if (!file) return
-    const anchor = anchors[item.annotation.anchorId]
-    const selector = anchor?.accepted.selector
-    if (!anchor || selector?.type !== 'document-text') {
-      notify('区域标注暂不支持直接向 AI 提问，可先选中原文再提问', 'error')
-      return
-    }
-    const draftInput: SelectionDraft = {
-      kind: 'text',
-      resourceId: item.annotation.resourceId,
-      revision: anchor.accepted.revision,
-      selector,
-      text: selector.quote.exact
-    }
-    if (workspace.contextScope === 'page') setContextScope('selection')
-    setSelection({
-      fileId: file.id,
-      page: item.page ?? selector.page,
-      text: selector.quote.exact,
-      draft: draftInput
-    })
     setPopup(null)
     setSelected(null)
-    setReaderPanel('doc')
-    focusComposer()
+    void openAnnotation({ annotation: item.annotation, file, page: item.page ?? page }, true)
   }
 
   const addToNote = (item: ResolvedAnnotation) => {
     if (!file) return
     const anchor = anchors[item.annotation.anchorId]
     const selector = anchor?.accepted.selector
-    const text = selector?.type === 'document-text' ? selector.quote.exact : item.annotation.body
-    if (!text) {
-      notify('这条标注没有可摘录的文字', 'error')
-      return
-    }
-    setSelection({ fileId: file.id, page: item.page ?? 1, text })
-    insertSelectionToNote()
+    if (selector?.type !== 'document-text' && selector?.type !== 'document-region') return
+    const ui = useNoteUi.getState()
+    const targetNoteId = workspace.activeNoteId && captureTargetNoteId(notes, workspace.activeNoteId, ui.lastTargetNoteId)
+    const text = [selector.type === 'document-text' ? selector.quote.exact : '', item.annotation.body]
+      .filter(Boolean).join('\n') || '第 ' + selector.page + ' 页区域标注'
+    const page = item.page ?? selector.page
+    const base = { resourceId: item.annotation.resourceId, revision: anchor.accepted.revision }
+    const origin = { annotationId: item.annotation.id, page }
+    const draft = selector.type === 'document-text'
+      ? { textAnchor: { ...base, kind: 'text' as const, text, selector: { ...selector, ...origin } } }
+      : { region: { ...base, kind: 'region' as const, selector: { ...selector, ...origin } } }
+    const source = { fileId: file.id, fileName: file.name, page, text, ...draft }
+    if (!targetNoteId) ui.openCapture(source)
+    else void capture(source, { targetNoteId, withSource: true, operationId: uid() })
+      .catch(error => notify(error.message || '插入失败', 'error'))
     setPopup(null)
     setSelected(null)
   }
@@ -503,12 +572,6 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
     setSelected(null)
   }
 
-  const quoteOf = (item: ResolvedAnnotation): string => {
-    const anchor = anchors[item.annotation.anchorId]
-    const selector = anchor?.accepted.selector
-    if (selector?.type === 'document-text') return selector.quote.exact
-    return anchor?.snapshot?.text ?? item.annotation.body ?? ''
-  }
   // <<< integration:course-reading-annotation
 
   if (collapsed) {
@@ -520,27 +583,37 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
   }
 
   // >>> integration:course-reading-annotation
+  const box = popup?.draft?.kind === 'region' && !popup.note && popup.draft.selector.geometry.type === 'rect'
+    ? popup.draft.selector.geometry.rect : null
   const overlay = (view: { page: number; rotation: Rotation; width: number; height: number }) => (
-    <AnnotationOverlay
-      resolved={filteredResolved}
-      page={view.page}
-      pageWidth={view.width}
-      pageHeight={view.height}
-      visible={showAnnotations}
-      filters={ALL_FILTERS}
-      selectedId={selected?.items[0]?.annotation.id ?? null}
-      onSelect={(annotationId) => {
-        const item = displayResolved.find((candidate) => candidate.annotation.id === annotationId)
-        if (item) setSelected({ items: [item], x: window.innerWidth / 2, y: window.innerHeight / 2 })
-      }}
-    />
+    <>
+      <AnnotationOverlay
+        resolved={filteredResolved}
+        page={view.page}
+        pageWidth={view.width}
+        pageHeight={view.height}
+        visible={showAnnotations}
+        filters={ALL_FILTERS}
+        selectedId={selected?.items[selected.index]?.annotation.id ?? null}
+        onSelect={(annotationId) => {
+          const item = displayResolved.find((candidate) => candidate.annotation.id === annotationId)
+          if (item) setSelected({ items: [item], index: 0, x: window.innerWidth / 2, y: window.innerHeight / 2 })
+        }}
+      />
+      {box && popup?.page === view.page && (
+        <span className="selection-wash region" style={{
+          left: box[0] * view.width, top: box[1] * view.height,
+          width: box[2] * view.width, height: box[3] * view.height
+        }} />
+      )}
+    </>
   )
 
   const pageAnnotations = annotations.filter((annotation) => annotation.resourceId === resourceId)
   // <<< integration:course-reading-annotation
 
   return (
-    <section className="pane reader-pane">
+    <section className="pane reader-pane" ref={paneRef}>
       <div className="pane-head reader-head">
         <WorkspaceTabs
           kind="file"
@@ -692,7 +765,13 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
           {showAnnoToolbar ? (
             <ReaderToolbar
               tool={tool}
-              onTool={setTool}
+              onTool={next => {
+                if (next === 'box') {
+                  setReaderPanel('doc')
+                  window.getSelection()?.removeAllRanges()
+                }
+                setTool(next)
+              }}
               color={color}
               onColor={setColor}
               showAnnotations={showAnnotations}
@@ -765,8 +844,12 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
                 onRemove={removeItem}
                 onAsk={askAbout}
                 onAddToNote={addToNote}
+                relatedContent={relatedContent}
                 onNavigateLink={(linkId) => {
-                  void navigation.navigateToLink(linkId).catch((error: Error) => notify(error.message || '无法打开关联来源', 'error'))
+                  const link = links[linkId]
+                  if (!link) return notify('关联已失效', 'error')
+                  const target = anchors[link.fromAnchorId]?.resourceId === resourceId ? link.toAnchorId : link.fromAnchorId
+                  void navigation.navigateToAnchor(target).catch((error: Error) => notify(error.message || '无法打开关联来源', 'error'))
                 }}
               />
             ) : (pdfMode || file.kind === 'md' || file.kind === 'image') && !ready ? null : pdfMode ? (
@@ -810,6 +893,8 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
             <span>{formatBytes(file.size)}</span>
             <span>{file.ext.toUpperCase()}</span>
             <span className="tool-spacer" />
+            {resourceId && <ReaderDoubts page={page} file={file} resourceId={resourceId} />}
+            <DocumentBacklinks rows={backlinks} page={page} />
             {file.changed ? <span className="flag">文件已在外部修改</span> : null}
           </div>
 
@@ -821,12 +906,26 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
               initialNote={popup.note}
               allowAnnotate={popup.allowAnnotate}
               onClose={() => setPopup(null)}
-              capture={{ fileId: file.id, fileName: file.name, page: popup.page }}
+              capture={{ fileId: file.id, fileName: file.name, page: popup.page,
+                textAnchor: popup.draft?.kind === 'text' ? popup.draft : undefined,
+                region: popup.draft?.kind === 'region' ? popup.draft : undefined }}
               onHighlight={(kind) => {
                 if (popup.draft) void commitCreate(popup.draft, kind)
               }}
-              onNote={(body) => {
-                if (popup.draft) void commitCreate(popup.draft, 'note', body)
+              onNote={async (body, ask) => {
+                if (!popup.draft) return
+                const draft = popup.draft
+                if (draft.kind === 'region') draft.selector.point ??= false
+                const annotation = await commitCreate(draft, 'note', body)
+                if (ask && annotation) await openAnnotation({ annotation, file, page: popup.page }, true)
+              }}
+              onDoubt={() => {
+                if (!resourceId) return notify('正在准备资料，请稍后再试')
+                void markDoubt(popup.draft ?? {
+                  kind: 'text', resourceId, revision: file.hash, text: popup.text,
+                  selector: { type: 'document-text', page: popup.page, quote: { exact: popup.text } }
+                })
+                setPopup(null)
               }}
               onCopy={() => {
                 void navigator.clipboard.writeText(popup.text)
@@ -834,19 +933,21 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
                 setPopup(null)
               }}
               onAsk={() => {
-                if (workspace.contextScope === 'page') setContextScope('selection')
+                if (page !== popup.page) setPage(file.id, popup.page)
+                if (popup.draft?.kind === 'region' || workspace.contextScope === 'page') setContextScope('selection')
                 setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
                 focusComposer()
               }}
               onExplain={() => {
+                if (page !== popup.page) setPage(file.id, popup.page)
                 if (workspace.contextScope === 'page') setContextScope('selection')
                 setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
                 void sendQuestion('请解释这段内容的含义。')
               }}
               onAddToNote={() => {
-                setSelection({ fileId: file.id, page: popup.page, text: popup.text })
+                setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 insertSelectionToNote()
                 setPopup(null)
               }}
@@ -854,11 +955,14 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
           ) : null}
 
           {selected ? (
-              <AnnotationPopover
+            <AnnotationPopover
+              key={selected.items[0].annotation.id}
               x={selected.x}
               y={selected.y}
-              items={selected.items}
-              quote={quoteOf(selected.items[0])}
+              items={selected.items.map(item => displayResolved.find(entry => entry.annotation.id === item.annotation.id) ?? item)}
+              index={selected.index}
+              onSelect={index => setSelected({ ...selected, index })}
+              relatedContent={relatedContent}
               onClose={() => setSelected(null)}
               onUpdate={updateAnnotation}
               onRemove={removeItem}

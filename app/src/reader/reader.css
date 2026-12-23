@@ -46,7 +46,8 @@
   white-space: nowrap;
 }
 
-.reader-tool.is-active {
+.reader-toolbar .reader-tool.is-active,
+.reader-toolbar .reader-tool.is-active:hover {
   background: var(--brand-primary);
   color: var(--text-inverse);
   border-color: var(--brand-primary);
@@ -296,7 +297,7 @@
 
 /* Narrow pane: tighten spacing so groups wrap as whole units instead of
    squeezing labels into two lines. */
-@container reader (max-width: 430px) {
+@container reader (max-width: 540px) {
   .reader-tools { gap: 2px; padding: 4px 8px; }
   .reader-tools .tool-sep { display: none; }
   .reader-tools .tool-spacer { display: none; }
@@ -613,16 +614,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.anno-popover-quote {
-  margin-top: 8px;
-  padding: 7px 9px;
-  border-left: 2px solid var(--evidence);
-  background: var(--surface-2);
-  color: var(--ink-2);
-  font-size: var(--type-support);
-  line-height: 1.6;
-}
-
 .anno-popover-status {
   margin-top: 8px;
   color: var(--evidence-text);
@@ -635,6 +626,7 @@
   font-size: var(--type-body);
   line-height: 1.65;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .anno-popover-actions {
@@ -665,9 +657,25 @@
   font-size: var(--type-meta);
 }
 
-.anno-popover-candidates .link.is-active {
-  color: var(--accent);
-  font-weight: 600;
+.anno-popover-candidates button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--ink-2);
+  font-size: var(--type-control);
+}
+
+.anno-popover-candidates button[aria-pressed=false]:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--brand-soft);
+}
+.anno-popover-candidates button[aria-pressed=true] {
+  background: var(--brand-primary);
+  color: var(--text-inverse);
 }
 
 /* ---------- selection note composer ---------- */
@@ -745,3 +753,7 @@
   border-radius: 50%;
   background: var(--ok);
 }
+
+.app .selection-pop.box-actions button { height: 32px; padding-inline: 8px; }
+.app .selection-pop.box-actions button:first-child { color: #e0f6e8; background: #40634e; }
+.app .selection-pop.box-actions button:first-child:hover { background: #4b785e; }

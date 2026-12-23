@@ -1,6 +1,7 @@
 // Transient note UI state: capture menu, draft panel, focus/highlight requests and
 // the delete undo banner. Not persisted; durable state lives in the store.
 
+import type { SelectionDraft } from '../shared/contracts/reader'
 import { create } from 'zustand'
 import type { Note } from '../types'
 import type { CaptureDraft } from './contracts'
@@ -15,6 +16,8 @@ export interface NewNoteRequest {
 
 export interface CaptureSourceInput {
   fileId: string
+  region?: Extract<SelectionDraft, { kind: 'region' }>
+  textAnchor?: Extract<SelectionDraft, { kind: 'text' }>
   fileName: string
   page: number
   text: string
@@ -56,6 +59,7 @@ export interface UndoBanner {
 }
 
 interface NoteUi {
+  annotationJump: { fileId: string; annotationId: string } | null
   newNote: NewNoteRequest | null
   focus: NoteFocusRequest | null
   highlight: NoteHighlight | null
@@ -88,6 +92,7 @@ let nonce = 0
 let undoTimer: ReturnType<typeof setTimeout> | undefined
 
 export const useNoteUi = create<NoteUi>((set) => ({
+  annotationJump: null,
   newNote: null,
   focus: null,
   highlight: null,

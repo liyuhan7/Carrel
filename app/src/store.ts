@@ -22,13 +22,17 @@ import type { ReadingStatePatch } from './reader/readingState'
 // <<< integration:course-reading-annotation
 import {
   DEFAULT_ACTIVE_MODEL, DEFAULT_CONNECTIONS,
-  activeRoute, adoptSaved, authReady, hasEndpointKey, mergeDiscovered, presetOf,
+  activeRoute, adoptSaved, authReady, mergeDiscovered, presetOf,
   reconcileEnabled, routeOf, setRemoteCatalog, supportsImage, supportsReasoning, supportsTools
 } from './lib/providers'
 import { endpointOf, hotPresetModels } from './lib/catalog'
 import { extractPageTexts, dropPdf, loadPdf, renderPageImage, type PageImage } from './lib/pdf'
+import { checkRegionFile } from './region/source'
+import { readerCapture } from './notes/readerCapture'
+import { regionInput, saveRegionImage } from './region/region'
+import { cropBounds } from './region/bounds'
 import { isOfficeDocument, isPdfMode } from './lib/office'
-import { parseAnswerMulti, stripCiteLines } from './lib/verify'
+import { locateQuote, parseAnswerMulti, stripCiteLines } from './lib/verify'
 import { assembleContext, buildCompactionPrompt, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
 import { uid } from './lib/format'
 import type {
@@ -51,14 +55,16 @@ import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
 import {
-  buildAnswerCaptureMarkdown, buildCaptureMarkdown, capturePlacement, captureTargetNoteId, sourceLabel, stripCiteMarkers
+  buildAnswerCaptureMarkdown, capturePlacement, captureTargetNoteId
 } from './notes/capture'
 import { useNoteUi } from './notes/ui'
+import { answerSources } from './notes/answerSources'
 import { closeNoteTab, openNoteTab, restoreNoteTabs } from './notes/tabs'
 import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
 } from './notes/contracts'
 import type { MindMapArtifact, QuizQuestion, QuizSet } from './studio/types'
+import { handleStudioEvent, type StudioRequest } from './studio/stream'
 // <<< integration:note-capture-editing
 
 export type View = 'home' | 'courses' | 'course' | 'workspace' | 'library' | 'notes'
@@ -87,9 +93,11 @@ interface Store extends PersistedState {
     // >>> integration:course-reading-annotation
     /** In-memory selector for the pending selection; cleared on send/cancel. */
     draft?: SelectionDraft
+    pageContext?: 'point' | 'whole'
+    sessionId?: string | null
     // <<< integration:course-reading-annotation
   } | null
-  focusQuote: { fileId: string; page: number; quote: string; nonce: number } | null
+  focusQuote: { fileId: string; page: number; quote: string; nonce: number; rects?: Rect[] } | null
   toasts: Toast[]
   streaming: { reqId: string; messageId: string } | null
   composerFocus: number
@@ -127,7 +135,7 @@ interface Store extends PersistedState {
   setSessionCourse: (sessionId: string, courseId: string | null) => void
   setNoteCourse: (noteId: string, courseId: string | null) => void
   newSession: () => void
-  selectSession: (id: string) => Promise<void>
+  selectSession: (id: string, keepReading?: boolean) => Promise<void>
   renameSession: (id: string, title: string) => void
   toggleSessionPin: (id: string) => void
   archiveSession: (id: string) => void
@@ -152,7 +160,7 @@ interface Store extends PersistedState {
   revealFile: (id: string) => void
 
   setSelection: (selection: Store['selection']) => void
-  focusOn: (fileId: string, page: number, quote: string) => void
+  focusOn: (fileId: string, page: number, quote: string, rects?: Rect[]) => void
   addAnnotation: (fileId: string, page: number, rects: Rect[], text: string) => void
   removeAnnotation: (id: string) => Promise<void>
   // >>> integration:course-reading-annotation
@@ -313,7 +321,7 @@ function snapshot (state: Store): PersistedState {
     links: state.links,
     quizzes: state.quizzes,
     mindMaps: state.mindMaps,
-    connections: state.connections.map(({ hasKey: _hasKey, endpointKeys: _endpointKeys, ...rest }) => rest),
+    connections: state.connections.map(({ hasKey, endpointKeys, environmentKeyUrl, ...rest }) => rest),
     activeModel: state.activeModel,
     workspace: state.workspace
   }
@@ -341,6 +349,7 @@ function withAuth (connection: ProviderConnection, auth?: ProviderAuthState): Pr
   return {
     ...connection,
     hasKey,
+    environmentKeyUrl: auth?.environmentKeyUrl,
     endpointKeys,
     hasOAuth: Boolean(auth?.hasOAuth),
     hasOAuthClient: Boolean(auth?.hasOAuthClient),
@@ -421,10 +430,24 @@ export const useStore = create<Store>((set, get) => {
   const transactions = createTransactionService(sharedPort)
   const navigation = createNavigationService(sharedPort, {
     async openDocument (sourceId, location) {
-      if (!get().files.some((item) => item.id === sourceId)) throw new Error('来源文件不可访问')
+      const file = get().files.find(item => item.id === sourceId)
+      if (!file || file.missing) throw new Error('来源文件不可访问，已保留笔记摘录')
+      if (location?.regionRevision) {
+        await checkRegionFile(file, location.regionRevision, location.page)
+      }
       await get().openFile(sourceId)
+      if (get().workspace.activeTab !== sourceId) return
+      get().setReaderPanel('doc')
       if (location?.page) get().setPage(sourceId, location.page)
-      if (location?.quote) get().focusOn(sourceId, location.page ?? 1, location.quote)
+      if (location?.quote && location.page && !location.rects?.length) {
+        const text = textCache.get(sourceId)?.[location.page - 1]
+        if (text && locateQuote(location.quote, [text])?.ambiguous) {
+          get().notify('同页有多处相同原文，仅定位到页面。')
+          get().focusOn(sourceId, location.page, '')
+          return
+        }
+      }
+      if (location?.quote || location?.rects?.length) get().focusOn(sourceId, location.page ?? 1, location.quote ?? '', location.rects)
     },
     openNote (sourceId, location) {
       if (!get().notes.some((item) => item.id === sourceId)) throw new Error('目标笔记不存在')
@@ -500,7 +523,7 @@ export const useStore = create<Store>((set, get) => {
   }
   // <<< integration:note-capture-editing
 
-  const studioPending = new Map<string, { text: string; onDelta?: (delta: string) => void; resolve: (t: string) => void; reject: (e: Error) => void }>()
+  const studioPending = new Map<string, StudioRequest>()
   const pendingAutoCompact = new Map<string, { sessionId: string; shouldAutoCompact: boolean }>()
 
   return {
@@ -693,7 +716,7 @@ export const useStore = create<Store>((set, get) => {
       } else {
         const note = starterNote()
         set({
-          connections: DEFAULT_CONNECTIONS.map((item) => withAuth(item)),
+          connections: DEFAULT_CONNECTIONS.map((item) => withAuth(item, auth[item.id])),
           activeModel: DEFAULT_ACTIVE_MODEL,
           notes: [note],
           courses: [],
@@ -859,13 +882,14 @@ export const useStore = create<Store>((set, get) => {
       persist()
     },
 
-    selectSession: async (id) => {
+    selectSession: async (id, keepReading = false) => {
       const session = get().sessions.find((item) => item.id === id)
       if (!session) return
       const fileId = session.lastFileId && session.scopeFileIds.includes(session.lastFileId)
         ? session.lastFileId
         : session.scopeFileIds[0]
-      if (fileId) {
+      const current = get().workspace.activeTab
+      if (fileId && !(keepReading && current && session.scopeFileIds.includes(current))) {
         try {
           await get().openFile(fileId)
         } catch {
@@ -1388,8 +1412,8 @@ export const useStore = create<Store>((set, get) => {
     },
 
     setSelection: (selection) => set({ selection }),
-    focusOn: (fileId, page, quote) => {
-      set({ focusQuote: { fileId, page, quote, nonce: Date.now() } })
+    focusOn: (fileId, page, quote, rects) => {
+      set({ focusQuote: { fileId, page, quote, rects, nonce: Date.now() } })
     },
 
     addAnnotation: (fileId, page, rects, text) => {
@@ -1690,7 +1714,11 @@ export const useStore = create<Store>((set, get) => {
       const file = files.find((f) => f.id === selection.fileId)
       if (!file) return
       if (view === 'workspace' && !workspace.activeNoteId) {
-        useNoteUi.getState().openCapture({ fileId: file.id, fileName: file.name, page: selection.page, text: selection.text })
+        useNoteUi.getState().openCapture({
+          fileId: file.id, fileName: file.name, page: selection.page, text: selection.text,
+          region: selection.draft?.kind === 'region' ? selection.draft : undefined,
+          textAnchor: selection.draft?.kind === 'text' ? selection.draft : undefined
+        })
         set({ selection: null })
         return
       }
@@ -1699,26 +1727,29 @@ export const useStore = create<Store>((set, get) => {
         get().notify('先新建一份笔记', 'error')
         return
       }
-      const label = sourceLabel(file.name, selection.page)
-      const markdown = buildCaptureMarkdown({ quote: selection.text, label, withSource: true })
+      const selector = selection.draft?.selector ??
+        { type: 'document-text' as const, page: selection.page, quote: { exact: selection.text } }
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       const operationId = uid()
-      set({ selection: null })
       void (async () => {
         try {
           const resource = await ensureResource({ kind: 'document', sourceId: file.id, title: file.name })
+          const markdown = await readerCapture(file, resource.id, selector, selection.draft?.revision,
+            selection.page, selection.text, true, get().annotations)
           const result = await get().insertCapture({
             targetNoteId: targetId,
             placement,
             contentMarkdown: markdown,
             sourceCandidates: [{
               resourceId: resource.id,
-              selector: { type: 'document-text', page: selection.page, quote: { exact: selection.text } },
+              revision: selection.draft?.revision,
+              selector,
               relation: 'quotes',
               selected: true
             }],
             operationId
           })
+          if (get().selection === selection) set({ selection: null })
           const title = get().notes.find((item) => item.id === targetId)?.title ?? '笔记'
           useNoteUi.getState().setFeedback({
             noteId: targetId,
@@ -1739,49 +1770,17 @@ export const useStore = create<Store>((set, get) => {
     insertAnswerToNote: (messageId, targetId) => {
       const message = get().messages.find((m) => m.id === messageId)
       if (!message) return
-      const file = get().files.find((f) => f.id === message.fileId) ?? get().files.find((f) => f.id === get().workspace.activeTab)
       if (!get().notes.some(note => note.id === targetId)) return
       const session = get().sessions.find((item) => item.id === message.sessionId)
       const rawBody = stripCiteLines(message.content).trim()
-      const plainBody = stripCiteMarkers(message.content)
-      const citations = (message.citations ?? []).filter((citation) => citation.verified)
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       void (async () => {
         try {
-          const convResource = await ensureResource({
-            kind: 'conversation',
-            sourceId: message.sessionId,
-            title: session?.title || 'AI 学习会话'
-          })
-          const candidates: NoteSourceCandidate[] = [{
-            resourceId: convResource.id,
-            selector: { type: 'message', messageId: message.id, quote: { exact: plainBody.slice(0, 140) } },
-            relation: 'derived_from',
-            selected: true
-          }]
-          const resourceTitles: Record<string, string | undefined> = { [convResource.id]: convResource.title }
-          const docKeyToResourceId: Record<string, string | undefined> = {}
-          const registryByFile = new Map((message.docRegistry ?? []).map((entry) => [entry.fileId, entry.docKey]))
-          for (const citation of citations) {
-            const targetFile = (citation.fileId ? get().files.find((f) => f.id === citation.fileId) : undefined) ?? file
-            if (!targetFile) continue
-            const resource = await ensureResource({ kind: 'document', sourceId: targetFile.id, title: targetFile.name })
-            resourceTitles[resource.id] = resource.title
-            const key = citation.docKey?.toUpperCase() ?? registryByFile.get(targetFile.id)?.toUpperCase()
-            if (key) docKeyToResourceId[key] = resource.id
-            candidates.push({
-              resourceId: resource.id,
-              selector: { type: 'document-text', page: citation.page, quote: { exact: citation.quote } },
-              relation: 'derived_from',
-              selected: true
-            })
-          }
+          const { candidates, resourceTitles, docKeyToResourceId } = await answerSources(
+            message, rawBody, false, get().files, ensureResource, session?.title
+          )
           const contentMarkdown = buildAnswerCaptureMarkdown({
-            content: rawBody,
-            candidates,
-            resourceTitles,
-            docKeyToResourceId: Object.keys(docKeyToResourceId).length > 0 ? docKeyToResourceId : undefined,
-            fallbackMessageLabel: `${session?.title || 'AI 会话'} · 回答`
+            content: rawBody, candidates, resourceTitles, docKeyToResourceId
           })
           await get().insertCapture({
             targetNoteId: targetId,
@@ -2041,7 +2040,6 @@ export const useStore = create<Store>((set, get) => {
         const preset = presetOf(c)
         if (!preset || preset.modelList !== 'api') return false
         if (!authReady(c)) return false
-        if (c.authMethod === 'api-key' && !hasEndpointKey(c)) return false
         return !c.models?.length || !c.modelsFetchedAt || now - c.modelsFetchedAt > MODEL_REFRESH_TTL_MS
       })
       if (!candidates.length) return
@@ -2135,7 +2133,13 @@ export const useStore = create<Store>((set, get) => {
       const pages = textCache.get(file.id) ?? []
       const scope = state.workspace.contextScope
       // >>> integration:course-reading-annotation
-      const selectionDraft = selection?.draft ?? null
+      const anchorDraft = selection?.draft
+      // Keep the original anchor for backlinks without pretending a point is a crop.
+      const selectionDraft = selection?.pageContext ? null : anchorDraft ?? null
+      const selectedAnnotationId = anchorDraft && 'annotationId' in anchorDraft.selector
+        ? anchorDraft.selector.annotationId : undefined
+      // Suggestions can run while the composer contains an unrelated draft.
+      const originAnnotationId = draft ? selectedAnnotationId : undefined
       // <<< integration:course-reading-annotation
       const now = Date.now()
       const current = state.sessions.find((item) => item.id === state.workspace.activeSessionId)
@@ -2177,11 +2181,28 @@ export const useStore = create<Store>((set, get) => {
 
       const wantsImage = supportsImage(model) && state.workspace.attachPageImage && isPdfMode(file)
       let image: PageImage | null = null
-      if (wantsImage) {
+      let focusSelection = selection?.pageContext ? null : selection
+      let previewImageId: string | undefined
+      if (selection && selectionDraft?.kind === 'region') {
+        if (connection.protocol === 'demo') {
+          state.notify('区域提问需要选择在线模型。', 'error')
+          return
+        }
         try {
-          image = await renderPageImage(file.id, page)
-        } catch {
-          image = null
+          const region = await regionInput(file, selectionDraft, supportsImage(model))
+          image = region.image
+          // Text-only models get the intersecting lines. The crop remains local for later notes.
+          previewImageId = await saveRegionImage(await region.screenshot())
+          focusSelection = { ...selection, text: region.text }
+        } catch (error) {
+          state.notify((error as Error).message || '无法读取标注区域，请重试。', 'error')
+          return
+        }
+      } else if (wantsImage) {
+        try { image = await renderPageImage(file.id, page) } catch { image = null }
+        if (!image) {
+          state.notify('本页截图未生成，请等待页面加载或移除截图。', 'error')
+          return
         }
       }
 
@@ -2195,7 +2216,8 @@ export const useStore = create<Store>((set, get) => {
         activeFile: { id: file.id, name: file.name, pages: activePages },
         page,
         scope,
-        selection,
+        selection: focusSelection,
+        region: selectionDraft?.kind === 'region',
         scopedFiles: scopedFilesRec.map((f) => ({ id: f.id, name: f.name, pages: textCache.get(f.id) ?? [] })),
         scopedNotes,
         pageAnnotations,
@@ -2241,6 +2263,7 @@ export const useStore = create<Store>((set, get) => {
       const userMessage: ChatMessage = {
         id: uid(),
         role: 'user',
+        originAnnotationId,
         content: trimmed,
         createdAt: Date.now(),
         sessionId: session.id,
@@ -2251,6 +2274,8 @@ export const useStore = create<Store>((set, get) => {
       const assistant: ChatMessage = {
         id: uid(),
         role: 'assistant',
+        questionMessageId: userMessage.id,
+        originAnnotationId,
         content: '',
         createdAt: Date.now(),
         sessionId: session.id,
@@ -2261,6 +2286,15 @@ export const useStore = create<Store>((set, get) => {
         page,
         withImage: Boolean(image),
         contextReceipt: assembled.receipt,
+        evidence: {
+          ...assembled.evidence,
+          hash: file.hash,
+          region: selectionDraft?.kind === 'region',
+          regionDraft: selectionDraft?.kind === 'region' ? { ...selectionDraft, previewImageId } : undefined,
+          rects: selectionDraft?.kind === 'region'
+            ? [cropBounds(selectionDraft.selector.geometry)!]
+            : selectionDraft?.selector.type === 'document-text' ? selectionDraft.selector.rects : undefined
+        },
         docRegistry: assembled.docRegistry,
         toolTrace: []
       }
@@ -2268,7 +2302,7 @@ export const useStore = create<Store>((set, get) => {
       const latest = get()
       if (latest.streaming || latest.workspace.activeTab !== file.id ||
           latest.workspace.activeSessionId !== state.workspace.activeSessionId) return
-      if (latest.workspace.contextScope !== scope || latest.selection !== state.selection ||
+      if (latest.activeModel !== state.activeModel || latest.workspace.contextScope !== scope || latest.selection !== state.selection ||
           questionTarget(latest.workspace, latest.selection).page !== page ||
           latest.workspace.attachPageImage !== state.workspace.attachPageImage ||
           latest.workspace.enableWebSearch !== state.workspace.enableWebSearch ||
@@ -2298,7 +2332,7 @@ export const useStore = create<Store>((set, get) => {
         questionDrafts,
         messages: [...s.messages, userMessage, assistant],
         streaming: { reqId, messageId: assistant.id },
-        selection: null
+        selection: selectedAnnotationId && !draft && selection ? { ...selection, sessionId: session.id } : null
       }))
       persist()
 
@@ -2321,15 +2355,18 @@ export const useStore = create<Store>((set, get) => {
         if (!started) throw new Error('问题未能发送，请重试')
         if (submitted) set((s) => ({ questionDrafts: clearSentDraft(s.questionDrafts, submitted) }))
       } catch (error) {
+        if (originAnnotationId && !get().selection && get().workspace.activeSessionId === session.id && selection) {
+          set({ selection: { ...selection, sessionId: session.id } })
+        }
         get().handleAIEvent({ type: 'error', reqId, message: (error as Error).message || '问题未能发送，请重试' })
         return
       }
       // >>> integration:course-reading-annotation
       // Only a message that actually started creates the asks_about relation.
-      if (selectionDraft) {
+      if (anchorDraft && (!selectedAnnotationId || originAnnotationId)) {
         try {
           await createAsksAboutLink(
-            { selection: selectionDraft, messageId: userMessage.id, conversationId: session.id },
+            { selection: anchorDraft, messageId: userMessage.id, conversationId: session.id },
             {
               transactions,
               anchorService,
@@ -2353,23 +2390,7 @@ export const useStore = create<Store>((set, get) => {
     },
 
     handleAIEvent: (event) => {
-      const studioReq = studioPending.get(event.reqId)
-      if (studioReq) {
-        if (event.type === 'delta') {
-          const delta = event.delta || ''
-          studioReq.text += delta
-          studioReq.onDelta?.(delta)
-          return
-        }
-        if (event.type === 'reasoning' || event.type === 'tool') return
-        studioPending.delete(event.reqId)
-        if (event.type === 'done') {
-          studioReq.resolve(event.text || studioReq.text)
-        } else if (event.type === 'error') {
-          studioReq.reject(new Error(event.message || '生成失败'))
-        }
-        return
-      }
+      if (handleStudioEvent(studioPending, event)) return
       const state = get()
       const rewrite = state.rewrite
       if (rewrite && rewrite.reqId === event.reqId) {

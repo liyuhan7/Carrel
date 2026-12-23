@@ -136,6 +136,10 @@ export interface Note {
 }
 
 export interface Citation {
+  /** Answer-local key from the model's inline marker and matching ledger row. */
+  citeId?: string
+  /** The quote is present more than once on its page. */
+  ambiguous?: boolean
   page: number
   quote: string
   verified: boolean
@@ -197,6 +201,10 @@ export interface DocManifestEntry {
 export type MessageStatus = 'streaming' | 'done' | 'stopped' | 'error'
 
 export interface ChatMessage {
+  /** Set only for an explicit question from this annotation. */
+  originAnnotationId?: string
+  /** Explicit user turn paired with this answer, not inferred by proximity. */
+  questionMessageId?: string
   id: string
   role: 'user' | 'assistant'
   content: string
@@ -216,6 +224,18 @@ export interface ChatMessage {
   usage?: TokenUsage
   /** Context assembly receipt for transparency in the context popover. */
   contextReceipt?: ContextReceipt
+  /** Snapshot of this turn. Never store image bytes in chat history. */
+  evidence?: {
+    hash: string
+    text?: string
+    truncated?: boolean
+    region?: boolean
+    regionDraft?: Extract<import('./shared/contracts/reader').SelectionDraft, { kind: 'region' }>
+    rects?: Rect[]
+    annotations?: string
+    pages?: { fileId: string; name: string; pages: number[] }[]
+    notes?: string[]
+  }
   /** Multi-file manifest snapshot used to resolve `[[D2:p12]]` citations. */
   docRegistry?: DocManifestEntry[]
   /** Read-only study tool invocations performed while answering. */
@@ -342,6 +362,7 @@ export interface ProviderConnection {
   defaultModelId?: string
   /** Credential state reported by the main process, never the secret itself. */
   hasKey?: boolean
+  environmentKeyUrl?: string
   /** Per-endpoint key presence reported by the main process (non-persisted). */
   endpointKeys?: Record<string, boolean>
   hasOAuth?: boolean
@@ -465,6 +486,7 @@ export interface OAuthBeginPayload {
 
 export interface ProviderAuthState {
   hasKey: boolean
+  environmentKeyUrl?: string
   endpointKeys?: Record<string, boolean>
   hasOAuth: boolean
   hasOAuthClient: boolean

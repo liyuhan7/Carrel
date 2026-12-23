@@ -6,6 +6,7 @@ import type { FileRec } from '../types'
 import { formatTime, greeting } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
+import { PendingDoubts } from '../reader/components/Doubts'
 import { HomeCourses } from './HomeCourses'
 import { courseNameOf } from './CourseSelect'
 import { openNewNote } from '../notes/openNote'
@@ -114,9 +115,12 @@ export function HomePage () {
             {new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })} · {new Date().toLocaleDateString('zh-CN', { weekday: 'long' })}
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
-          导入资料
-        </button>
+        <div className="row">
+          <PendingDoubts />
+          <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
+            导入资料
+          </button>
+        </div>
       </header>
 
       {file ? (

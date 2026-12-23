@@ -397,6 +397,33 @@
 
 /* ─── Quiz Runner ─── */
 
+.quiz-mode, .quiz-mode-actions, .quiz-confidence, .quiz-sub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.quiz-mode {
+  padding: 8px 20px;
+  background: #edf1eb;
+  border-bottom: 1px solid #dfe6de;
+  font-size: 12px;
+  color: #526355;
+}
+.quiz-mode-actions { margin-left: auto; }
+.quiz-confidence, .quiz-history { font-size: 12px; color: #697369; }
+.quiz-confidence { gap: 4px; }
+.quiz-confidence button { padding: 4px 9px; border-radius: 6px; }
+.quiz-confidence button[aria-pressed="true"], .quiz-confidence button:hover { color: #315039; background: #e7eee4; }
+.quiz-history summary { cursor: pointer; width: fit-content; }
+.quiz-history div { padding: 9px 0; border-top: 1px solid #ede9e1; margin-top: 6px; }
+.quiz-history p { color: #383f38; margin: 4px 0 0; white-space: pre-wrap; line-height: 1.6; }
+.quiz-failure { color: #954331; margin: 0; font-size: 13px; }
+.quiz-card { flex-shrink: 0; overflow-wrap: anywhere; }
+.quiz-sub-actions .hint { margin-right: auto; }
+.app .quiz-opt.is-picked:not(.is-right, .is-wrong) { border-color: #567263; background: #edf3ef; }
+.app .quiz-opt:disabled { opacity: 1; cursor: default; }
+
 .quiz-wrap {
   flex: 1;
   min-height: 0;

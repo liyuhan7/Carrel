@@ -1,4 +1,4 @@
-import { normalize } from './verify'
+import { evidenceText, normalize } from './verify'
 import type { Rect } from '../types'
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
@@ -43,8 +43,9 @@ export function rangeWithinPage (range: Range, pageEl: HTMLElement): Range | nul
  * Map a quote back to rectangles in the rendered text layer, so a note
  * reference or a verified citation can actually flash the passage it cites.
  */
-export function locateQuoteRects (pageEl: HTMLElement, quote: string): Rect[] {
-  const needle = normalize(quote)
+export function locateQuoteRects (pageEl: HTMLElement, quote: string, search = false): Rect[] {
+  const compare = search ? normalize : evidenceText
+  const needle = compare(quote)
   if (!needle) return []
   let flat = ''
   const chars: { node: Node; offset: number }[] = []
@@ -54,7 +55,7 @@ export function locateQuoteRects (pageEl: HTMLElement, quote: string): Rect[] {
     if (!node || node.nodeType !== Node.TEXT_NODE) continue
     const text = node.textContent || ''
     for (let i = 0; i < text.length; i++) {
-      const ch = normalize(text[i])
+      const ch = compare(text[i])
       if (!ch) continue
       flat += ch
       chars.push({ node, offset: i })
@@ -62,7 +63,7 @@ export function locateQuoteRects (pageEl: HTMLElement, quote: string): Rect[] {
   }
 
   const at = flat.indexOf(needle)
-  if (at < 0) return []
+  if (at < 0 || (!search && flat.indexOf(needle, at + 1) >= 0)) return []
   const start = chars[at]
   const end = chars[at + needle.length - 1]
   if (!start || !end) return []

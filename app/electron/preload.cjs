@@ -42,19 +42,14 @@ contextBridge.exposeInMainWorld('cs', {
   startAI: (reqId, payload) => ipcRenderer.invoke('ai:start', reqId, payload),
   cancelAI: (reqId) => ipcRenderer.invoke('ai:cancel', reqId),
   onAI: (callback) => {
-    const handler = (_event, payload) => callback(payload)
-    ipcRenderer.on('ai:delta', (_e, p) => handler(_e, { type: 'delta', ...p }))
-    ipcRenderer.on('ai:reasoning', (_e, p) => handler(_e, { type: 'reasoning', ...p }))
-    ipcRenderer.on('ai:tool', (_e, p) => handler(_e, { type: 'tool', ...p }))
-    ipcRenderer.on('ai:done', (_e, p) => handler(_e, { type: 'done', ...p }))
-    ipcRenderer.on('ai:error', (_e, p) => handler(_e, { type: 'error', ...p }))
-    return () => {
-      ipcRenderer.removeAllListeners('ai:delta')
-      ipcRenderer.removeAllListeners('ai:reasoning')
-      ipcRenderer.removeAllListeners('ai:tool')
-      ipcRenderer.removeAllListeners('ai:done')
-      ipcRenderer.removeAllListeners('ai:error')
-    }
+    // A temporary summary subscriber must not disconnect the chat subscriber.
+    const listeners = ['delta', 'reasoning', 'tool', 'done', 'error'].map((type) => {
+      const channel = 'ai:' + type
+      const handler = (_event, payload) => callback({ type, ...payload })
+      ipcRenderer.on(channel, handler)
+      return () => ipcRenderer.removeListener(channel, handler)
+    })
+    return () => listeners.forEach((off) => off())
   },
   onEditMenu: (callback) => {
     const listener = (_event, menu) => callback(menu)

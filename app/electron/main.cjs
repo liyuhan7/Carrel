@@ -5,6 +5,7 @@ const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const { pathToFileURL } = require('node:url')
 const store = require('./store.cjs')
+const { environmentKeyUrl, environmentKey } = require('./environmentKey.cjs')
 const { installCloseGuard } = require('./closeGuard.cjs')
 const { installEditMenu } = require('./editMenu.cjs')
 const ai = require('./ai.cjs')
@@ -83,11 +84,15 @@ function registerIpc () {
     if (route.authMethod === 'external-cli') {
       return subscriptions.getAuth(route)
     }
-    return { credential: await store.getSecret(secretKey(route.connectionId, route.endpointId)) }
+    const saved = await store.getSecret(secretKey(route.connectionId, route.endpointId))
+    return { credential: saved || environmentKey(route) }
   }
 
   const authSnapshot = async (connections) => {
     const auth = {}
+    if (!connections.some((c) => c.id === 'deepseek') && environmentKeyUrl('deepseek')) {
+      connections = [...connections, { id: 'deepseek' }]
+    }
     for (const item of connections) {
       const [token, hasClient, subscription] = await Promise.all([
         oauth.status(item.id),
@@ -98,6 +103,7 @@ function registerIpc () {
       const hasCoding = store.hasSecret(secretKey(item.id, 'coding'))
       const activeEndpoint = item.endpointId || 'standard'
       auth[item.id] = {
+        environmentKeyUrl: environmentKeyUrl(item.id),
         hasKey: activeEndpoint === 'standard' ? hasStandard : store.hasSecret(secretKey(item.id, activeEndpoint)),
         endpointKeys: { standard: hasStandard, coding: hasCoding },
         hasOAuth: token.connected,

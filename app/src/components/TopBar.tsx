@@ -1,5 +1,6 @@
 import { useStore } from '../store'
 import { IconSearch } from './Icons'
+import { History } from '../navigation/History'
 // >>> integration:unified-content-index
 import { useIndexUi } from '../index/uiState'
 // <<< integration:unified-content-index
@@ -29,6 +30,7 @@ export function TopBar () {
         <span className="brand-name">Carrel</span>
       </div>
 
+      <History />
       <nav className="nav" aria-label="主导航">
         {ITEMS.map((item) => (
           <button

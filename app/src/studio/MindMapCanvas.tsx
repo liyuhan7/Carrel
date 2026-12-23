@@ -329,7 +329,7 @@ export function MindMapCanvas ({
           ) : !artifact.isDemo ? <span className="hint">来源未核实</span> : null}
 
           <div className="mm-detail-actions">
-            <button type="button" className="btn btn-primary btn-small" onClick={() => onAskNode(selectedNode)}>
+            <button type="button" className="btn btn-primary btn-small" data-nav-jump onClick={() => onAskNode(selectedNode)}>
               围绕此节点向 AI 提问
             </button>
             <button type="button" className="btn btn-small" onClick={() => onQuizNode(selectedNode)}>

@@ -1,0 +1,35 @@
+.doubt-page {
+  white-space: nowrap; color: #835019; font-weight: 550; font-size: 12px;
+  padding: 3px 5px; border-radius: 5px;
+}
+.doubt-page:hover { background: #f4e8d5; }
+.app .reader-foot { flex-wrap: wrap; height: auto; min-height: 32px; flex-basis: auto; padding-block: 3px; gap: 3px 10px; }
+.app .reader-foot .popover-wrap { display: inline-flex; }
+.doubt-list { min-width: 0; padding: 8px; font-size: 13px; text-align: left; }
+.doubt-list p { margin: 14px 2px 4px; line-height: 1.65; }
+.doubt-list ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.doubt-row { padding: 10px 0 9px; border-bottom: 1px solid var(--line); }
+.doubt-row:last-child { border-bottom: 0; }
+.doubt-jump { display: grid; width: 100%; text-align: left; gap: 3px; }
+.doubt-jump span, .doubt-jump strong {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  font-size: 12px; line-height: 1.55; color: var(--muted); overflow: hidden; overflow-wrap: anywhere;
+}
+.doubt-jump strong { color: var(--ink); font-weight: 550; font-size: 14px; }
+.doubt-jump:hover strong { text-decoration: underline; color: var(--accent); }
+.doubt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding-top: 5px; }
+.doubt-actions .link { font-size: 12px; }
+.doubt-actions .doubt-cancel { color: var(--muted); margin-left: auto; }
+.doubt-edit textarea { width: 100%; margin-top: 6px; border-radius: 6px; padding: 8px; border: 1px solid var(--line); resize: vertical; }
+.app .ann-actions, .app .anno-popover-actions { gap: 6px 11px; flex-wrap: wrap; }
+.app .doubt-tag { font-size: 11px; font-weight: 600; color: #835019; }
+.app .doubt-tag.is-resolved { color: var(--accent); }
+.app .anno-note-marker.is-doubt { color: white; background: #97632a; border-color: white; font-weight: 700; }
+.app .anno-note-marker.is-doubt.is-resolved { background: #50765d; }
+.app .selection-pop .selection-doubt { color: #ffd68c; font-weight: 600; }
+.app .selection-pop:not(.selection-note) { width: max-content; max-width: 356px; flex-wrap: wrap; }
+.app .selection-pop button { white-space: nowrap; }
+@container reader (max-width: 360px) {
+  .reader-foot > span:first-child, .reader-foot > span:nth-child(2) { display: none; }
+  .app .reader-foot { padding-inline: 5px; gap: 4px; }
+}

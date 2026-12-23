@@ -123,11 +123,11 @@
 
 * { box-sizing: border-box; }
 
-html, body, #root { height: 100%; }
+/* Panel-local scrollIntoView must never scroll the desktop shell itself. */
+html, body, #root { height: 100%; overflow: clip; }
 
 body {
   margin: 0;
-  overflow: hidden;
   background: var(--bg-app);
   color: var(--text-primary);
   font: var(--type-body)/var(--leading-body) var(--font-ui);
@@ -179,7 +179,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .drop-hint {
   position: fixed;
-  inset: auto 0 40px 0;
+  inset: 12px 0 auto;
+  pointer-events: none;
   margin: 0 auto;
   width: max-content;
   padding: 8px 16px;
@@ -1143,7 +1144,16 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   background: var(--surface-2);
   font-size: var(--type-support);
 }
-.context-label { color: var(--faint); }
+.context-label { color: var(--faint); white-space: nowrap; }
+.session-strip > .popover-wrap, .composer-right > .popover-wrap:first-child {
+  min-width: 0;
+}
+.session-strip .popover-trigger, .composer-right .popover-trigger {
+  max-width: 100%;
+  min-width: 0;
+}
+.session-strip .session-chip { min-width: 0; }
+.composer-left, .composer-right > :not(:first-child) { flex-shrink: 0; }
 .context-value { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .context-change { border: 0; background: none; color: var(--accent); font-size: var(--type-meta); padding: 0 2px; }
 .context-change:hover { text-decoration: underline; }
@@ -1385,7 +1395,8 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   border-radius: 999px;
   font-size: var(--type-control);
   color: var(--ink);
-  max-width: 190px;
+  min-width: 0;
+  max-width: min(100%, 190px);
   transition: background var(--motion-fast);
 }
 .composer-model-btn:hover { background: var(--bg-hover); }
@@ -1762,6 +1773,15 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   border-radius: 0 0 var(--radius-card) var(--radius-card);
 }
 .note-refs-label { color: var(--evidence-text); font-size: var(--type-meta); font-weight: 500; }
+.note-annotation-list { max-height: 96px; overflow: auto; }
+.note-annotation-source {
+  display: inline-block; margin: 0 2px; padding: 1px 7px; vertical-align: 1px;
+  font-size: 12px; font-weight: 500; line-height: 1.45; white-space: nowrap;
+  color: #405e4d; background: #edf3ee; border: 1px solid #c6d6ca; border-radius: 5px; cursor: pointer;
+}
+.note-annotation-source:hover, .note-annotation-source:focus-visible {
+  background: #dfebe1; border-color: #74947d;
+}
 .ref-chip {
   display: inline-flex;
   align-items: center;

@@ -162,7 +162,8 @@ export function parseMindMapResponse (
 
 export function parseGradingResponse (rawText: string): QuizGrading {
   const parsed = extractJsonBlock(rawText) as Record<string, unknown>
-  const score = Math.max(0, Math.min(100, Math.round(Number(parsed?.score ?? 60))))
+  if (typeof parsed?.score !== 'number' || !Number.isFinite(parsed.score)) throw new Error('评分结果缺少有效分数，请重试。')
+  const score = Math.max(0, Math.min(100, Math.round(parsed.score)))
   const verdict: QuizGrading['verdict'] =
     score >= 80 ? 'mastered' : score >= 55 ? 'partial' : 'review'
   return {

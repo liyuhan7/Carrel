@@ -134,6 +134,7 @@ export function markdownHeadingId (href: string, headings: HeadingItem[]): strin
 interface RenderEnv {
   headings: HeadingItem[]
   seen: Map<string, number>
+  note?: boolean
 }
 
 const docMd: MarkdownIt = new MarkdownIt({
@@ -160,6 +161,20 @@ docMd.use(texmath, {
 })
 docMd.use(taskLists, { enabled: false })
 
+// Keep note-only highlighting out of code, equations, and ordinary course documents.
+docMd.inline.ruler.before('emphasis', 'note_mark', (state, silent) => {
+  if (!state.env?.note || !state.src.startsWith('==', state.pos)) return false
+  const end = state.src.indexOf('==', state.pos + 2)
+  if (end <= state.pos + 2 || end >= state.posMax) return false
+  if (!silent) {
+    state.push('mark_open', 'mark', 1)
+    state.push('text', '', 0).content = state.src.slice(state.pos + 2, end)
+    state.push('mark_close', 'mark', -1)
+  }
+  state.pos = end + 2
+  return true
+})
+
 // Filter author HTML before the task-list plugin creates its disabled checkboxes.
 docMd.core.ruler.before('github-task-lists', 'document-html', (state) => {
   if (!state.md.options.html) return
@@ -181,7 +196,7 @@ docMd.renderer.rules.heading_open = (tokens, idx, options, env, self) => {
   const text = inline?.type === 'inline' ? inline.content.trim() : ''
   const level = Number(tokens[idx].tag.slice(1)) || 1
   if (renderEnv && text) {
-    const id = slugifyHeading(text, renderEnv.seen)
+    const id = (renderEnv.note ? 'note-' : '') + slugifyHeading(text, renderEnv.seen)
     tokens[idx].attrSet('id', id)
     renderEnv.headings.push({ id, level, text })
   }
@@ -195,11 +210,17 @@ const defaultImageRule =
 docMd.renderer.rules.image = (tokens, idx, options, env, self) => {
   const token = tokens[idx]
   const src = token.attrGet('src') ?? ''
-  if (isRelativeAssetPath(src)) {
+  if (env?.note && !/^note-asset:[\w.-]+$/.test(src) && !/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(src)) {
+    return `<span class="note-image-unavailable">${docMd.utils.escapeHtml(token.content || '图片')}（未加载外部图片）</span>`
+  }
+  if ((env?.note && src.startsWith('note-asset:')) || isRelativeAssetPath(src)) {
     token.attrSet('data-local-src', src)
     token.attrSet('src', TRANSPARENT_PIXEL)
   }
-  return defaultImageRule(tokens, idx, options, env, self)
+  const ref = env?.note && /^note-asset:/.test(src) && token.attrGet('title')?.match(/^csref:([\w.-]+)$/)?.[1]
+  if (ref) token.attrSet('title', '回到课件框选位置')
+  const html = defaultImageRule(tokens, idx, options, env, self)
+  return ref ? '<a class="region-image-link" data-ref="' + ref + '" href="#">' + html + '</a>' : html
 }
 
 const defaultLinkOpen =
@@ -208,6 +229,11 @@ const defaultLinkOpen =
 
 docMd.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   const href = tokens[idx].attrGet('href') ?? ''
+  if (env?.note && href.startsWith('csref:')) {
+    tokens[idx].attrSet('data-ref', href.slice(6))
+    tokens[idx].attrSet('class', 'ref-link')
+    tokens[idx].attrSet('href', '#')
+  }
   if (/^https?:/i.test(href)) {
     tokens[idx].attrSet('target', '_blank')
     tokens[idx].attrSet('rel', 'noreferrer')
@@ -241,13 +267,41 @@ export function renderMarkdownOpening (raw: string): string {
 
 export function renderMarkdownDocument (raw: string): RenderedMarkdownDoc {
   const env: RenderEnv = { headings: [], seen: new Map() }
-  const unsafeHtml = docMd.render(raw, env)
-  const html =
-    typeof window !== 'undefined'
+  return { html: sanitizeMarkdown(docMd.render(raw, env)), headings: env.headings }
+}
+
+function sanitizeMarkdown (unsafeHtml: string): string {
+  return typeof window !== 'undefined'
       ? DOMPurify.sanitize(unsafeHtml, {
           ADD_TAGS: ['input', 'math', 'semantics', 'mrow', 'mi', 'mo', 'mn', 'msup', 'msub', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'mtable', 'mtr', 'mtd', 'mtext', 'mspace', 'annotation', 'mover', 'munder', 'munderover'],
           ADD_ATTR: ['data-local-src', 'target', 'rel', 'checked', 'disabled', 'type', 'xmlns', 'encoding', 'mathvariant', 'stretchy', 'fence', 'separator', 'lspace', 'rspace', 'aria-hidden', 'style']
         })
       : unsafeHtml
-  return { html, headings: env.headings }
+}
+
+// Share the document parser and plugins, but keep raw HTML literal in notes,
+// including C++ examples such as <vector> and draft text from AI answers.
+const noteMd: MarkdownIt = Object.create(docMd, {
+  options: { value: { ...docMd.options, html: false } }
+})
+
+// Parse as a single document so reference links, nested lists and fenced code
+// keep their context. Top-level token ranges map reading positions to Markdown.
+export function renderNoteMarkdown (raw: string) {
+  const env: RenderEnv = { headings: [], seen: new Map(), note: true }
+  const tokens = noteMd.parse(raw, env)
+  const offsets = [0]
+  for (const newline of raw.matchAll(/\n/g)) offsets.push(newline.index + 1)
+  const blocks = []
+  let start = 0
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].level !== 0 || tokens[i].nesting === 1) continue
+    const first = tokens[start]
+    const from = offsets[first.map?.[0] ?? 0]
+    const to = first.map ? offsets[first.map[1]] ?? raw.length : raw.length
+    const html = sanitizeMarkdown(noteMd.renderer.render(tokens.slice(start, i + 1), noteMd.options, env))
+    blocks.push({ from, to, html })
+    start = i + 1
+  }
+  return { blocks, headings: env.headings }
 }

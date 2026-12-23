@@ -1,3 +1,4 @@
+import { evidenceText } from './verify.ts'
 import { normalize, normalizeText, originalSpan } from '../index/text.ts'
 
 // Shared DOM preview interactions for HTML document viewers (Markdown):
@@ -17,12 +18,26 @@ const QUOTE_KEY = 'carrel-quote'
 
 /** Global search indexes Markdown source. Formatting can split a hit across text nodes. */
 export function locateQuote (parts: string[], quote: string) {
-  const needle = normalize(quote)
-  if (!needle) return null
   const text = parts.join('')
-  const normalized = normalizeText(text)
+  // Prefer the original expression even if a visually similar line comes
+  // first. Search may fall back to punctuation folding for Markdown markup.
+  const strict = { text: '', offsets: [] as number[] }
+  for (let i = 0; i < text.length; i++) {
+    const ch = evidenceText(text[i])
+    if (!ch) continue
+    strict.text += ch
+    strict.offsets.push(i)
+  }
+  let needle = evidenceText(quote)
+  let normalized = strict
+  if (!strict.text.includes(needle)) {
+    if (/[!=<>+%&|^()/\\[\]]/.test(quote)) return null
+    normalized = normalizeText(text)
+    needle = normalize(quote)
+  }
+  if (!needle) return null
   const at = normalized.text.indexOf(needle)
-  if (at < 0) return null
+  if (at < 0 || normalized.text.indexOf(needle, at + 1) >= 0) return null
   const { start, end } = originalSpan(text, normalized, at, needle.length)
   let offset = 0
   let from: { index: number; offset: number } | undefined

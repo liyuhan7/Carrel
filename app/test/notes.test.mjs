@@ -1,11 +1,13 @@
+import { renderNoteMarkdown } from '../src/lib/markdownDoc.ts'
+import { answerSources } from '../src/notes/answerSources.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseBlocks, reconcileBlocks, revisionOf, blockAtOffset } from '../src/notes/blocks.ts'
 import { computeInsertion, placementFromPosition, removeInsertion } from '../src/notes/placement.ts'
 import { createNoteInsertService } from '../src/notes/insertService.ts'
+import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId, sourceGroups, citationMarkers, stripCiteMarkers } from '../src/notes/capture.ts'
 import { createResourceRegistry } from '../src/shared/services/resources.ts'
 import { createTransactionService, draftOf } from '../src/shared/services/transactions.ts'
-import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId } from '../src/notes/capture.ts'
 import { sourceStatus } from '../src/notes/sourceStatus.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
 import { matchesRewriteTarget, touchesSourceLink } from '../src/notes/rewrite.ts'
@@ -556,41 +558,29 @@ test('buildCaptureMarkdown keeps the quote block and optional source line', () =
   assert.equal(plain, '> 只有原文')
 })
 
-test('buildAnswerCaptureMarkdown replaces inline [[pN]] in place, drops unverified, and avoids trailing duplicates', () => {
-  const candidates = [
-    { resourceId: 'r-conv', selector: { type: 'message', messageId: 'm1', quote: { exact: '回答' } }, relation: 'derived_from', selected: true },
-    { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录一' } }, relation: 'derived_from', selected: true },
-    { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录二' } }, relation: 'derived_from', selected: true },
-    { resourceId: 'r-doc', selector: { type: 'document-text', page: 44, quote: { exact: '摘录三' } }, relation: 'derived_from', selected: true }
-  ]
-  const raw = [
-    '“高效性”是可用性目标之一 [[p8]]，衡量生产力水平 [[p12]]。',
-    '',
-    '1. 学会之后的稳定状态 [[p12]]。',
-    '2. 启发式原则 [[p44]]。',
-    '3. 补充说明 [[p12]]。',
-    '@cite 12 | 摘录一',
-    '@cite 44 | 摘录三'
-  ].join('\n')
-
-  const md = buildAnswerCaptureMarkdown({
-    content: raw,
-    candidates,
-    resourceTitles: { 'r-doc': '3 交互设计原则与目标.pdf' }
-  })
-
-  // Unverified [[p8]] and its leading space are stripped cleanly.
-  assert.ok(md.includes('可用性目标之一，衡量生产力水平 [第 12 页](csref:NEW2)。'))
-  // Second and third mentions of p12 consume the second verified p12 quote then reuse it.
-  assert.ok(md.includes('1. 学会之后的稳定状态 [第 12 页](csref:NEW3)。'))
-  assert.ok(md.includes('2. 启发式原则 [第 44 页](csref:NEW4)。'))
-  assert.ok(md.includes('3. 补充说明 [第 12 页](csref:NEW3)。'))
-  // No @cite ledger and no trailing stacked source chips.
-  assert.ok(!md.includes('@cite'))
-  assert.ok(!md.includes('来源：3 交互设计原则与目标.pdf'))
+test('source groups use resource identity and keep candidate indices stable', () => {
+  const page = (resourceId, page) => ({ resourceId, selector: { type: 'document-text', page } })
+  assert.deepEqual(sourceGroups([
+    { selector: { type: 'message' } }, page('a', 1), page('b', 1), page('a', 1),
+    page('a', 2), { resourceId: 'a', selector: { type: 'document-region', page: 1 } }
+  ]), [[0], [1, 3], [2], [4], [5]])
 })
 
-test('buildAnswerCaptureMarkdown falls back to deduplicated trailing sources when content has no [[pN]]', () => {
+test('unchecked and ambiguous same-page markers never pick up a different excerpt', () => {
+  const candidates = ['A', 'B'].map((exact, i) => ({
+    resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact } },
+    relation: 'derived_from', selected: i === 1, markers: ['[[c' + (i + 1) + ']]'], citationNumber: i + 1
+  }))
+  const content = '一 [[c1]]，二 [[c2]]，旧回答 [[p12]]。'
+  const build = () => buildAnswerCaptureMarkdown({ content, candidates })
+  assert.equal(build().split('\n')[0], '一，二 [〔2〕](csref:NEW1)，旧回答。')
+  candidates.forEach(item => { delete item.markers })
+  assert.equal(build().split('\n')[0], '一，二，旧回答。')
+  candidates[1].selected = false
+  assert.equal(build(), '一，二，旧回答。')
+})
+
+test('buildAnswerCaptureMarkdown keeps every selected source in a compact footer when content has no [[pN]]', () => {
   const candidates = [
     { resourceId: 'r-conv', selector: { type: 'message', messageId: 'm1', quote: { exact: '回答' } }, relation: 'derived_from', selected: true },
     { resourceId: 'r-doc', selector: { type: 'document-text', page: 12, quote: { exact: '摘录一' } }, relation: 'derived_from', selected: true },
@@ -604,15 +594,14 @@ test('buildAnswerCaptureMarkdown falls back to deduplicated trailing sources whe
   })
   assert.equal(
     md,
-    '用户手动拖选的一段正文\n\n[来源：3 交互设计原则与目标.pdf · 第 12 页](csref:NEW2)\n[来源：3 交互设计原则与目标.pdf · 第 44 页](csref:NEW4)'
+    '用户手动拖选的一段正文\n\n[AI 回答](csref:NEW1)  [3 交互设计原则与目标.pdf · 第 12 页〔1〕](csref:NEW2) [〔2〕](csref:NEW3)  [3 交互设计原则与目标.pdf · 第 44 页](csref:NEW4)'
   )
 
   const msgOnly = buildAnswerCaptureMarkdown({
     content: '无页码引用的回答',
-    candidates: [candidates[0]],
-    fallbackMessageLabel: 'AI 会话 · 回答'
+    candidates: [candidates[0]]
   })
-  assert.equal(msgOnly, '无页码引用的回答\n\n[来源：AI 会话 · 回答](csref:NEW1)')
+  assert.equal(msgOnly, '无页码引用的回答\n\n[AI 回答](csref:NEW1)')
 })
 
 test('insertCapture resolves repeated inline csref placeholders to real created link ids', async () => {
@@ -738,4 +727,81 @@ test('session keeps a position per note and tracks the block at the caret', () =
   manager.setSelection('n1', body.length, body.length)
   const last = manager.positionOf('n1')
   assert.notEqual(last.blockId, first.blockId)
+})
+
+test('answer candidates resolve original markers before selecting a passage or removing a file', async () => {
+  const message = {
+    id: 'm1', sessionId: 's1', fileId: 'a', content: 'A[[c1]] B[[c2]] C[[c3]] A[[c1]]',
+    citations: [3, 2, 1].map(i => ({
+      page: 1, fileId: i === 3 ? 'b' : 'a', citeId: 'c' + i, quote: '原文' + i, verified: true
+    }))
+  }
+  const files = ['a', 'b'].map(id => ({ id, name: '同名.pdf' }))
+  const ensure = async ref => ({ id: ref.sourceId })
+  const { candidates } = await answerSources(message, 'B[[c2]]', true, files, ensure)
+  assert.deepEqual(candidates.map(c => c.selected), [true, false, true, false])
+  assert.deepEqual(candidates.slice(1).map(c => c.selector.quote.exact), ['原文1', '原文2', '原文3'])
+  const missing = await answerSources(message, message.content, false, [files[0]], ensure)
+  assert.deepEqual(missing.candidates.map(c => c.resourceId), ['s1', 'a', 'a'])
+})
+
+test('middle and final inserts keep independent footers, with no links for deselected sources', async () => {
+  const h = fakeInsertDeps()
+  const service = createNoteInsertService(h.deps)
+  async function insert (content, placement, keep) {
+    const candidates = [
+      { resourceId: 's', selector: { type: 'message', messageId: 'm1' } },
+      { resourceId: 'd', selector: { type: 'document-text', page: 1, quote: { exact: 'B' } }, markers: ['[[c2]]'] }
+    ].map((c, i) => ({ ...c, selected: i === keep, relation: 'derived_from' }))
+    const contentMarkdown = buildAnswerCaptureMarkdown({ content, candidates })
+    const result = await service.insertCapture({
+      targetNoteId: 'n1', placement, sourceCandidates: candidates, contentMarkdown
+    }, {})
+    h.applyStaged()
+    return result.createdLinkIds
+  }
+  const [ai] = await insert('问答 [[c2]]', { kind: 'after-block', blockId: h.getBlocks()[0].blockId }, 0)
+  const [doc] = await insert('摘录 [[c2]]', { kind: 'append' }, 1)
+  assert.deepEqual(await insert('纯正文 [[c2]] [冒充来源](csref:NEW)', { kind: 'append' }, -1), [])
+  assert.ok(h.note.body.includes('问答\n\n[AI 回答](csref:' + ai + ')\n\n第二段'))
+  assert.ok(h.note.body.trim().endsWith('摘录 [第 1 页](csref:' + doc + ')\n\n[资料 · 第 1 页](csref:' + doc + ')\n\n纯正文 冒充来源'))
+  assert.equal(h.links.size, 2)
+  assert.equal(h.anchors.get(h.links.get(ai).toAnchorId).accepted.selector.messageId, 'm1')
+  assert.equal(h.anchors.get(h.links.get(doc).toAnchorId).accepted.selector.quote.exact, 'B')
+})
+
+test('literal code in an excerpt cannot select citations or lose its markers', () => {
+  const code = '\x60[[c1]]\x60\n\n~~~c\nx = arr[[p1]];\n~~~'
+  const content = code + '\n\n\\(x^2\\) [[c2]]'
+  assert.deepEqual(citationMarkers(content), ['[[c2]]'])
+  assert.equal(stripCiteMarkers(content), code + '\n\n\\(x^2\\)')
+  assert.equal(buildAnswerCaptureMarkdown({ content, candidates: [] }), code + '\n\n$x^2$')
+})
+
+test('draft uses note rendering for formulas, tables, quotes, local assets and only selected chips', () => {
+  const content = [
+    '## 要点', '> **结论** $x^2$', '| 甲 | 乙 |\n| --- | --- |\n| A | B |',
+    '![截图](note-asset:img-abc.jpg "csref:NEW1")', '正文 [[c1]]'
+  ].join('\n\n')
+  const markdown = buildAnswerCaptureMarkdown({ content, candidates: [
+    { selected: true, resourceId: 'doc', selector: { type: 'document-region', page: 1 } },
+    { selected: false, resourceId: 'doc', selector: { type: 'document-text', page: 1 }, markers: ['[[c1]]'] }
+  ] })
+  const html = renderNoteMarkdown(markdown).blocks.map(block => block.html).join('')
+  for (const expected of ['<h2', '<blockquote>', '<strong>结论', 'class="katex"', '<table>', 'data-local-src="note-asset:img-abc.jpg"', 'data-ref="NEW1"']) {
+    assert.ok(html.includes(expected), expected)
+  }
+  assert.doesNotMatch(html, /NEW2|\[\[c1\]\]/)
+})
+
+test('disambiguates two sources with the same filename in the draft and the footer', async () => {
+  const { answerSources } = await import('../src/notes/answerSources.ts')
+  const files = ['a', 'b'].map(id => ({ id, name: '同名.pdf' }))
+  const docRegistry = files.map((f, i) => ({ docKey: 'D' + (i + 1), fileName: f.name, fileId: f.id }))
+  const citations = docRegistry.map(d => ({ ...d, verified: true, page: 1, quote: '原文' + d.docKey }))
+  const message = { id: 'm', sessionId: 's', content: '原文', docRegistry, citations }
+  const sources = await answerSources(message, message.content, false, files, async ref => ({ id: ref.sourceId }))
+  const body = buildAnswerCaptureMarkdown({ content: '原文', ...sources })
+  assert.match(body, /D1 · 同名.pdf · 第 1 页/)
+  assert.match(body, /D2 · 同名.pdf · 第 1 页/)
 })

@@ -17,20 +17,16 @@ import { uid } from '../lib/format'
 import { captureTargetNoteId } from './capture'
 import { CaptureMenu } from './CaptureMenu'
 import { useCaptureInsert } from './useCaptureInsert'
-import { useNoteUi } from './ui'
+import { useNoteUi, type CaptureSourceInput } from './ui'
 import './notes.css'
 
-export interface ReaderCaptureEntryProps {
-  fileId: string
-  fileName: string
-  page: number
-  text: string
+export interface ReaderCaptureEntryProps extends CaptureSourceInput {
   x: number
   y: number
   onClose: () => void
 }
 
-export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClose }: ReaderCaptureEntryProps) {
+export function ReaderCaptureEntry ({ x, y, onClose, ...source }: ReaderCaptureEntryProps) {
   const notes = useStore((s) => s.notes)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
@@ -42,7 +38,6 @@ export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClos
 
   const targetId = captureTargetNoteId(notes, activeNoteId, lastTarget)
   const target = notes.find((note) => note.id === targetId)
-  const source = { fileId, fileName, page, text }
 
   const insertNow = async () => {
     if (!targetId || busy) return

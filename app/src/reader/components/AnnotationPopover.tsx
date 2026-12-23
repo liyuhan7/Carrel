@@ -1,11 +1,12 @@
-// Popover for an existing annotation: source excerpt, comment, colour, edit,
+// Popover for an existing annotation: comment, colour, edit,
 // delete, ask AI and send to notes. Also lists overlapping annotations.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { IconCheck, IconClose } from '../../components/Icons'
 import type { AnnotationStyle, ResolvedAnnotation } from '../../shared/contracts/reader'
 import { STATUS_HINT, STATUS_LABEL } from '../annotationResolve'
 import { KIND_LABEL } from './AnnotationSidebar'
+import { DoubtToggle } from './Doubts'
 
 const PALETTE = ['#d9c48f', '#5f6f79', '#6d8272', '#a4685c', '#8a7ba6']
 
@@ -13,7 +14,9 @@ interface PopoverProps {
   x: number
   y: number
   items: ResolvedAnnotation[]
-  quote: string
+  index: number
+  onSelect: (index: number) => void
+  relatedContent: (item: ResolvedAnnotation) => React.ReactNode
   onClose: () => void
   onUpdate: (annotationId: string, changes: { body?: string; style?: AnnotationStyle }) => Promise<void>
   onRemove: (annotationId: string) => Promise<void>
@@ -25,23 +28,33 @@ export function AnnotationPopover ({
   x,
   y,
   items,
-  quote,
+  index,
+  onSelect,
+  relatedContent,
   onClose,
   onUpdate,
   onRemove,
   onAsk,
   onAddToNote
 }: PopoverProps) {
-  const [index, setIndex] = useState(0)
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState('')
   const [saving, setSaving] = useState(false)
-  const item = items[Math.min(index, items.length - 1)]
+  const item = items[index]
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing) return
+      if (editing) setEditing(false)
+      else onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editing, onClose])
   if (!item) return null
   const annotation = item.annotation
 
   const left = typeof window === 'undefined' ? x : Math.max(8, Math.min(x, window.innerWidth - 340))
-  const top = typeof window === 'undefined' ? y : Math.max(8, Math.min(y + 14, window.innerHeight - 260))
+  const top = typeof window === 'undefined' ? y : Math.max(8, Math.min(y + 14, window.innerHeight * .42 - 12))
 
   const startEdit = () => {
     setBody(annotation.body ?? '')
@@ -61,10 +74,11 @@ export function AnnotationPopover ({
   }
 
   return (
-    <div className="anno-popover" role="dialog" aria-label="标注详情" style={{ left, top }}>
+    <div className="anno-popover" role="dialog" aria-label="标注详情" style={{ left, top, maxHeight: 'min(58vh, calc(100vh - ' + (top + 12) + 'px))' }}>
       <div className="anno-popover-head">
         <span className="ann-swatch" style={{ background: annotation.style.color }} />
         <span className="anno-popover-kind">{KIND_LABEL[annotation.kind]}</span>
+        {annotation.doubt && <span className={'doubt-tag is-' + annotation.doubt}>{annotation.doubt === 'open' ? '待解决' : '已解决'}</span>}
         {item.page ? <span className="anno-popover-page">第 {item.page} 页</span> : null}
         <span className="tool-spacer" />
         <button type="button" className="icon-btn" aria-label="关闭" title="关闭标注详情" onClick={onClose}>
@@ -73,24 +87,22 @@ export function AnnotationPopover ({
       </div>
 
       {items.length > 1 ? (
-        <div className="anno-popover-candidates">
-          <span className="muted">此处有 {items.length} 条标注重叠：</span>
+        <div className="anno-popover-candidates" role="group" aria-label="切换此处标注">
+          <span className="muted">此处有 {items.length} 条标注</span>
           {items.map((candidate, candidateIndex) => (
             <button
               key={candidate.annotation.id}
               type="button"
-              className={`link${candidateIndex === index ? ' is-active' : ''}`}
               aria-pressed={candidateIndex === index}
-              onClick={() => setIndex(candidateIndex)}
+              disabled={editing || saving}
+              onClick={() => onSelect(candidateIndex)}
             >
-              {KIND_LABEL[candidate.annotation.kind]}
+              {KIND_LABEL[candidate.annotation.kind]} {candidateIndex + 1}
               {candidateIndex === index ? <IconCheck size={12} /> : null}
             </button>
           ))}
         </div>
       ) : null}
-
-      {quote ? <p className="anno-popover-quote">{quote.length > 160 ? `${quote.slice(0, 160)}…` : quote}</p> : null}
 
       {item.status !== 'ok' ? (
         <p className="anno-popover-status">{STATUS_LABEL[item.status]}：{STATUS_HINT[item.status]}</p>
@@ -102,7 +114,7 @@ export function AnnotationPopover ({
             autoFocus
             rows={3}
             value={body}
-            placeholder={annotation.kind === 'note' ? '批注正文（必填）' : '批注（可选）'}
+            placeholder="批注正文（可留空）"
             onChange={(event) => setBody(event.target.value)}
           />
           <div className="anno-popover-row">
@@ -130,8 +142,10 @@ export function AnnotationPopover ({
         </div>
       ) : (
         <>
-          {annotation.body ? <p className="anno-popover-body">{annotation.body}</p> : null}
+          {annotation.body && <p className="anno-popover-body">{annotation.body}</p>}
+          {relatedContent(item)}
           <div className="anno-popover-actions">
+            <DoubtToggle annotation={annotation} />
             <button type="button" className="link" onClick={startEdit}>
               编辑
             </button>

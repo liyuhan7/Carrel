@@ -869,11 +869,7 @@ function Message ({ message }: { message: ChatMessage }) {
       return
     }
     const state = useStore.getState()
-    const targetId = captureTargetNoteId(state.notes, state.workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
-    if (!targetId) {
-      notify('先新建一份笔记', 'error')
-      return
-    }
+    const targetId = captureTargetNoteId(state.notes, state.workspace.activeNoteId) ?? ''
     const { candidates, docKeyToResourceId, resourceTitles } = await answerSources(
       message, text, Boolean(selectedText), state.files, state.ensureResource,
       state.sessions.find(session => session.id === message.sessionId)?.title

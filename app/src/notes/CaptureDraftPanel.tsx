@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '../store'
 import { Select } from '../components/Select'
+import { CaptureTarget, useCaptureTarget } from './CaptureTarget'
 import { buildAnswerCaptureMarkdown, capturePlacement, sourceGroups, stripCiteMarkers } from './capture'
 import { streamAnswerSummary, summaryFormats, summaryMarkdown, type SummaryFormat } from './answerSummary'
 import type { CaptureDraft } from './contracts'
@@ -26,12 +27,11 @@ export function CaptureDraftPanel () {
 function DraftEditor ({ draft }: { draft: CaptureDraft }) {
   const updateDraft = useNoteUi((s) => s.updateDraft)
   const closeDraft = useNoteUi((s) => s.closeDraft)
-  const notes = useStore((s) => s.notes)
+  const courseId = useStore(s => s.files.find(f => f.id === s.workspace.activeTab)?.courseId ?? null)
   const resources = useStore((s) => s.resources)
   const positions = useStore((s) => s.notePositions)
   const blocks = useStore((s) => s.noteBlocks)
   const insertCapture = useStore((s) => s.insertCapture)
-  const notify = useStore((s) => s.notify)
   const flashInsert = useNoteUi((s) => s.flashInsert)
   const setFeedback = useNoteUi((s) => s.setFeedback)
 
@@ -98,7 +98,11 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
     resourceTitles,
     docKeyToResourceId: draft.docKeyToResourceId
   })
-  const target = notes.find((note) => note.id === draft.targetNoteId)
+  const choice = useCaptureTarget(draft.targetNoteId, targetNoteId => updateDraft({
+    targetNoteId,
+    placement: capturePlacement(positions[targetNoteId], blocks[targetNoteId] ?? [])
+  }))
+  const { target, newNote } = choice
   const placementAtPosition = capturePlacement(positions[draft.targetNoteId], blocks[draft.targetNoteId] ?? [])
 
   const insertDraft = async () => {
@@ -112,6 +116,7 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
     try {
       const result = await insertCapture({
         targetNoteId: draft.targetNoteId,
+        newNote,
         placement: draft.placement,
         contentMarkdown: markdown,
         sourceCandidates: draft.sourceCandidates,
@@ -126,7 +131,6 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
         at: Date.now()
       })
       closeDraft()
-      notify('已插入整理后的内容')
     } catch (err) {
       setError((err as Error).message || '插入失败')
     } finally {
@@ -201,25 +205,7 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
 
           <div className="note-draft-row">
             <label htmlFor="draft-target">目标笔记</label>
-            <Select
-              id="draft-target"
-              disabled={busy || !notes.length}
-              value={draft.targetNoteId}
-              onChange={(event) => {
-                const targetNoteId = event.target.value
-                updateDraft({
-                  targetNoteId,
-                  placement: capturePlacement(positions[targetNoteId], blocks[targetNoteId] ?? [])
-                })
-              }}
-            >
-              {!notes.length && <option value="">暂无笔记</option>}
-              {notes.map((note) => (
-                <option key={note.id} value={note.id}>
-                  {note.title || '未命名笔记'}
-                </option>
-              ))}
-            </Select>
+            <CaptureTarget choice={choice} busy={busy} courseId={courseId} id="draft-target" />
 
             <label htmlFor="draft-placement">落点</label>
             <Select

@@ -3,7 +3,7 @@
 
 import { useStore } from '../store'
 import type { ContentSelector } from '../shared/contracts/content'
-import type { CapturePlacement, InsertCaptureResult } from './contracts'
+import type { CapturePlacement, InsertCaptureCommand, InsertCaptureResult } from './contracts'
 import { readerCapture } from './readerCapture'
 import { capturePlacement } from './capture'
 import { useNoteUi, type CaptureSourceInput } from './ui'
@@ -14,12 +14,12 @@ export function useCaptureInsert () {
   const files = useStore((s) => s.files)
   const flashInsert = useNoteUi((s) => s.flashInsert)
   const setFeedback = useNoteUi((s) => s.setFeedback)
-  const setTargetNote = useNoteUi((s) => s.setTargetNote)
 
   return async (
     source: CaptureSourceInput,
     options: {
       targetNoteId: string
+      newNote?: InsertCaptureCommand['newNote']
       withSource: boolean
       placement?: CapturePlacement
       operationId: string
@@ -47,6 +47,7 @@ export function useCaptureInsert () {
       source.page, source.text, options.withSource, state.annotations)
     const result = await insertCapture({
       targetNoteId: options.targetNoteId,
+      newNote: options.newNote,
       placement,
       contentMarkdown,
       sourceCandidates: options.withSource
@@ -60,7 +61,7 @@ export function useCaptureInsert () {
       operationId: options.operationId
     })
     flashInsert(options.targetNoteId, result.insertedBlockId, result.insertedRange.from, result.insertedRange.to)
-    const title = state.notes.find((note) => note.id === options.targetNoteId)?.title ?? '笔记'
+    const title = useStore.getState().notes.find((note) => note.id === options.targetNoteId)?.title || '未命名笔记'
     setFeedback({
       noteId: options.targetNoteId,
       blockId: result.insertedBlockId,
@@ -68,7 +69,6 @@ export function useCaptureInsert () {
       label: `已加入《${title}》`,
       at: Date.now()
     })
-    setTargetNote(options.targetNoteId)
     return result
   }
 }

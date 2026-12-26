@@ -146,15 +146,10 @@ export function buildCaptureMarkdown (input: {
 
 export function captureTargetNoteId (
   notes: Array<{ id: string }>,
-  activeNoteId: string | null,
-  rememberedNoteId: string | null
+  activeNoteId: string | null
 ): string | null {
-  const remembered = rememberedNoteId && notes.some((note) => note.id === rememberedNoteId)
-    ? rememberedNoteId
-    : null
-  if (remembered) return remembered
-  if (activeNoteId && notes.some((note) => note.id === activeNoteId)) return activeNoteId
-  return notes[0]?.id ?? null
+  // An empty tab strip is an explicit choice. Ask before writing anywhere else.
+  return activeNoteId && notes.some(note => note.id === activeNoteId) ? activeNoteId : null
 }
 
 /** Placement implied by the note's last persisted writing position. */

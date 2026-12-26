@@ -630,12 +630,13 @@ test('insertCapture resolves repeated inline csref placeholders to real created 
   assert.ok(!harness.note.body.includes('csref:NEW'))
 })
 
-test('captureTargetNoteId falls back when the remembered note is gone', () => {
+test('captures follow the current tab and never silently choose a closed or missing note', () => {
   const notes = [{ id: 'a' }, { id: 'b' }]
-  assert.equal(captureTargetNoteId(notes, 'b', 'a'), 'a')
-  assert.equal(captureTargetNoteId(notes, 'b', 'deleted'), 'b')
-  assert.equal(captureTargetNoteId(notes, null, null), 'a')
-  assert.equal(captureTargetNoteId([], null, null), null)
+  assert.equal(captureTargetNoteId(notes, 'a'), 'a')
+  assert.equal(captureTargetNoteId(notes, 'b'), 'b')
+  assert.equal(captureTargetNoteId(notes, 'deleted'), null)
+  assert.equal(captureTargetNoteId(notes, null), null)
+  assert.equal(captureTargetNoteId([], null), null)
 })
 
 test('sourceStatus reports ok, deleted note and missing file without re-pointing', () => {

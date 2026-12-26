@@ -1445,7 +1445,6 @@ export const useStore = create<Store>((set, get) => {
         const ui = useNoteUi.getState()
         if (ui.undoBanner && ids.has(ui.undoBanner.noteId)) ui.showUndo(null)
         if (ui.feedback && ids.has(ui.feedback.noteId)) ui.setFeedback(null)
-        if (ui.lastTargetNoteId && ids.has(ui.lastTargetNoteId)) useNoteUi.setState({ lastTargetNoteId: null })
         set(changes)
       }
       persist()
@@ -1658,7 +1657,6 @@ export const useStore = create<Store>((set, get) => {
           operationId
         )
       }
-      useNoteUi.getState().setTargetNote(id)
       const committedPosition = get().notePositions[id]
       if (committedPosition?.selection) {
         useNoteUi.getState().requestCaret(id, committedPosition.selection.from)
@@ -1719,7 +1717,6 @@ export const useStore = create<Store>((set, get) => {
       set((s) => ({
         workspace: { ...s.workspace, ...closeNoteTab(s.workspace, id) }
       }))
-      if (useNoteUi.getState().lastTargetNoteId === id) useNoteUi.setState({ lastTargetNoteId: null })
       persist()
     },
 
@@ -1757,22 +1754,18 @@ export const useStore = create<Store>((set, get) => {
 
     /** Legacy API: reader selection capture through the single insert command. */
     insertSelectionToNote: () => {
-      const { selection, files, view, workspace } = get()
+      const { selection, files, notes, workspace } = get()
       if (!selection) return
       const file = files.find((f) => f.id === selection.fileId)
       if (!file) return
-      if (view === 'workspace' && !workspace.activeNoteId) {
+      const targetId = captureTargetNoteId(notes, workspace.activeNoteId)
+      if (!targetId) {
         useNoteUi.getState().openCapture({
           fileId: file.id, fileName: file.name, page: selection.page, text: selection.text,
           region: selection.draft?.kind === 'region' ? selection.draft : undefined,
           textAnchor: selection.draft?.kind === 'text' ? selection.draft : undefined
         })
         set({ selection: null })
-        return
-      }
-      const targetId = captureTargetNoteId(get().notes, workspace.activeNoteId, useNoteUi.getState().lastTargetNoteId)
-      if (!targetId) {
-        get().notify('先新建一份笔记', 'error')
         return
       }
       const selector = selection.draft?.selector ??
@@ -1807,7 +1800,6 @@ export const useStore = create<Store>((set, get) => {
             at: Date.now()
           })
           useNoteUi.getState().flashInsert(targetId, result.insertedBlockId, result.insertedRange.from, result.insertedRange.to)
-          get().notify('已加入笔记')
         } catch (error) {
           get().notify((error as Error).message || '插入失败', 'error')
         }

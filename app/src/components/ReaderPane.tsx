@@ -551,7 +551,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
     const selector = anchor?.accepted.selector
     if (selector?.type !== 'document-text' && selector?.type !== 'document-region') return
     const ui = useNoteUi.getState()
-    const targetNoteId = workspace.activeNoteId && captureTargetNoteId(notes, workspace.activeNoteId, ui.lastTargetNoteId)
+    const targetNoteId = captureTargetNoteId(notes, workspace.activeNoteId)
     const page = item.page ?? selector.page
     const draft = annotationCapture(selector, item.annotation, anchor.accepted.revision, page, true)
     const source = { fileId: file.id, fileName: file.name, page, ...draft }

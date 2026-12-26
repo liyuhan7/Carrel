@@ -3,13 +3,12 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { Select } from '../components/Select'
+import { CaptureTarget, useCaptureTarget } from './CaptureTarget'
 import { uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId, sourceLabel } from './capture'
 import { placementLabel } from './placement'
 import { useCaptureInsert } from './useCaptureInsert'
-import { openNewNote } from './openNote'
-import { useNoteUi, type CaptureSourceInput } from './ui'
+import type { CaptureSourceInput } from './ui'
 import './notes.css'
 
 export interface CaptureMenuProps {
@@ -25,10 +24,10 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
   const positions = useStore((s) => s.notePositions)
   const blockMap = useStore((s) => s.noteBlocks)
   const files = useStore((s) => s.files)
-  const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
   const insertSource = useCaptureInsert()
 
-  const [targetId, setTargetId] = useState(() => captureTargetNoteId(notes, activeNoteId, lastTarget) ?? '')
+  const [targetId, setTargetId] = useState(() => captureTargetNoteId(notes, activeNoteId) ?? '')
+  const choice = useCaptureTarget(targetId, setTargetId)
   const [withSource, setWithSource] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -39,7 +38,7 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
     () => capturePlacement(positions[targetId], blockMap[targetId] ?? []),
     [positions, blockMap, targetId]
   )
-  const target = notes.find((note) => note.id === targetId)
+  const { target, newNote } = choice
   const file = files.find((item) => item.id === source.fileId)
 
   const insert = async () => {
@@ -49,6 +48,7 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
     try {
       await insertSource(source, {
         targetNoteId: targetId,
+        newNote,
         withSource,
         placement,
         operationId: operationId.current
@@ -69,36 +69,10 @@ export function CaptureMenu ({ source, x, y, onClose }: CaptureMenuProps) {
     <div className="capture-menu" style={{ left, top }} role="dialog" aria-label="插入到笔记">
       <div className="capture-head">
         <span>加入</span>
-        <Select
-          value={targetId}
-          aria-label="目标笔记"
-          disabled={busy || !notes.length}
-          onChange={(event) => setTargetId(event.target.value)}
-        >
-          {!notes.length && <option value="">暂无笔记</option>}
-          {notes.map((note) => (
-            <option key={note.id} value={note.id}>
-              {note.title || '未命名笔记'}
-            </option>
-          ))}
-        </Select>
-        <button
-          type="button"
-          className="btn btn-ghost btn-small"
-          disabled={busy}
-          aria-haspopup="dialog"
-          aria-label="新建目标笔记"
-          onClick={() => openNewNote({
-            courseId: file?.courseId ?? null,
-            focusEditor: false,
-            onCreated: id => setTargetId(id)
-          })}
-        >
-          新建
-        </button>
+        <CaptureTarget choice={choice} busy={busy} courseId={file?.courseId ?? null} />
       </div>
 
-      <p className="capture-placement">{target ? placementLabel(placement, blockMap[targetId] ?? []) : '请先新建一份笔记'}</p>
+      <p className="capture-placement">{target ? placementLabel(placement, blockMap[targetId] ?? []) : '请选择或新建一篇笔记'}</p>
       <p className="capture-quote">{source.text}</p>
 
       <label className="capture-source-toggle">

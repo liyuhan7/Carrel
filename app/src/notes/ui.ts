@@ -70,8 +70,6 @@ interface NoteUi {
   switcherOpen: boolean
   captureSource: CaptureSourceInput | null
   draft: CaptureDraft | null
-  /** Last explicit capture target; invalidated when that note disappears. */
-  lastTargetNoteId: string | null
 
   requestFocus: (noteId: string, target: NoteFocusRequest['target'], blockId?: string) => void
   requestCaret: (noteId: string, offset: number) => void
@@ -85,7 +83,6 @@ interface NoteUi {
   openDraft: (draft: CaptureDraft) => void
   updateDraft: (patch: Partial<CaptureDraft>) => void
   closeDraft: () => void
-  setTargetNote: (noteId: string) => void
 }
 
 let nonce = 0
@@ -102,7 +99,6 @@ export const useNoteUi = create<NoteUi>((set) => ({
   switcherOpen: false,
   captureSource: null,
   draft: null,
-  lastTargetNoteId: null,
 
   requestFocus: (noteId, target, blockId) => set({ focus: { noteId, target, blockId, nonce: ++nonce } }),
     requestCaret: (noteId, offset) => set({ caret: { noteId, offset, nonce: ++nonce } }),
@@ -127,6 +123,5 @@ export const useNoteUi = create<NoteUi>((set) => ({
   closeCapture: () => set({ captureSource: null }),
   openDraft: (draft) => set({ draft }),
   updateDraft: (patch) => set((state) => ({ draft: state.draft ? { ...state.draft, ...patch } : null })),
-  closeDraft: () => set({ draft: null }),
-  setTargetNote: (lastTargetNoteId) => set({ lastTargetNoteId })
+  closeDraft: () => set({ draft: null })
 }))

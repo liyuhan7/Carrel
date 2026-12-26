@@ -99,6 +99,6 @@
 .answer-capture .answer-output.note-preview > :last-child { margin-bottom: 0; }
 .answer-capture .note-preview a { pointer-events: none; }
 .answer-capture .note-preview:focus-visible { outline: 2px solid var(--accent); }
-.answer-capture .note-draft-row { gap: 6px 10px; }
+.answer-capture .note-draft-row { grid-template-columns: auto minmax(0, 1fr) auto auto 168px; gap: 6px 10px; }
 .answer-capture #draft-target { flex: 1 1 140px; min-width: 0; max-width: 100%; }
 .answer-capture .note-draft-row label { font-size: 12px; }

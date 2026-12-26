@@ -63,9 +63,47 @@ app.whenReady().then(async () => {
   assert.equal(saved.messages[1].status, 'done')
   await wc.executeJavaScript('(' + checkNoteFilters.toString() + ')()')
   assert.equal('noteFilter' in saved, false)
+  await wc.executeJavaScript('(' + checkCapture.toString() + ')()')
+  assert.equal(saved.notes.length, 3)
+  assert.match(saved.notes.find(n => n.title === '课堂摘录').body, /演示模式/)
+  assert.ok(saved.notes.filter(n => n.title !== '课堂摘录').every(n => !n.body.includes('演示模式')))
   console.log('Navigation checks passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })
+
+async function checkCapture () {
+  const el = selector => document.querySelector(selector)
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const click = async selector => {
+    for (let i = 0; i < 50; i++) {
+      const node = el(selector)
+      if (node && !node.disabled) { node.click(); await wait(100); return }
+      await wait(50)
+    }
+    throw Error('Missing capture control ' + selector)
+  }
+  await click('.nav button:nth-child(3)')
+  await click('.name-cell [title="B提纲.md"]')
+  const draft = '.msg-assistant .msg-foot button:first-child'
+  await click(draft)
+  if (el('#draft-target')?.value !== 'note00001') throw Error('Expected current note')
+  await click('.note-draft-foot .btn-primary')
+  await click('.capture-feedback-bar button:nth-of-type(2)')
+  await click('.note-tab.is-active .note-tab-close')
+  for (const confirm of [false, true]) {
+    await click(draft)
+    if (el('#draft-target')?.value || !el('.note-draft-foot .btn-primary')?.disabled) throw Error('Implicit closed note')
+    await click('.note-draft-row [aria-label="新建目标笔记"]')
+    const field = el('dialog [data-dialog-input]')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '课堂摘录')
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await click('dialog .btn-primary')
+    await click(confirm ? '.note-draft-foot .btn-primary' : '.note-draft-foot button:first-child')
+    if (!confirm && el('.note-tab')) throw Error('Cancelled capture created a note')
+  }
+  await wait(550)
+  if (!el('.capture-feedback-bar')?.innerText.includes('课堂摘录')) throw Error('Missing named feedback')
+}
 
 async function checkNoteFilters () {
   const el = selector => document.querySelector(selector)

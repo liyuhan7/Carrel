@@ -24,7 +24,14 @@ interface PopoverProps {
   onAddToNote: (item: ResolvedAnnotation) => void
 }
 
-export function AnnotationPopover ({
+export function AnnotationPopover (props: PopoverProps) {
+  const item = props.items[props.index]
+  // A new hit test can keep the first candidate while changing the active one.
+  return item ? <AnnotationDetails key={item.annotation.id} {...props} item={item} /> : null
+}
+
+function AnnotationDetails ({
+  item,
   x,
   y,
   items,
@@ -36,11 +43,10 @@ export function AnnotationPopover ({
   onRemove,
   onAsk,
   onAddToNote
-}: PopoverProps) {
+}: PopoverProps & { item: ResolvedAnnotation }) {
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState('')
   const [saving, setSaving] = useState(false)
-  const item = items[index]
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.isComposing) return
@@ -50,7 +56,6 @@ export function AnnotationPopover ({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [editing, onClose])
-  if (!item) return null
   const annotation = item.annotation
 
   const left = typeof window === 'undefined' ? x : Math.max(8, Math.min(x, window.innerWidth - 340))

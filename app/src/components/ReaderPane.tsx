@@ -28,7 +28,7 @@ import { DocumentBacklinks, AnnotationNotes, AnnotationAnswers } from '../reader
 import { ReaderDoubts } from '../reader/components/Doubts'
 import { markDoubt, openAnnotation } from '../reader/doubtActions'
 import { isRenderableStatus } from '../reader/annotationResolve'
-import { pageMarker } from '../reader/annotationQuestion'
+import { annotationCapture } from '../notes/readerCapture'
 import { effectivePdfPath, effectivePdfRevision, isPagedFile, isPdfMode } from '../lib/office'
 import type { DomSelectPayload } from '../lib/domPreview'
 import type { AnnotationStyle, ResolvedAnnotation, SelectionDraft } from '../shared/contracts/reader'
@@ -553,16 +553,8 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
     const ui = useNoteUi.getState()
     const targetNoteId = workspace.activeNoteId && captureTargetNoteId(notes, workspace.activeNoteId, ui.lastTargetNoteId)
     const page = item.page ?? selector.page
-    const marker = selector.type === 'document-region' && pageMarker(selector, item.annotation)
-    const fallback = marker === 'whole' ? '整页疑问' : marker ? '点批注' : '区域标注'
-    const text = [selector.type === 'document-text' ? selector.quote.exact : '', item.annotation.body]
-      .filter(Boolean).join('\n') || '第 ' + page + ' 页' + fallback
-    const base = { resourceId: item.annotation.resourceId, revision: anchor.accepted.revision }
-    const origin = { annotationId: item.annotation.id, page }
-    const draft = selector.type === 'document-text'
-      ? { textAnchor: { ...base, kind: 'text' as const, text, selector: { ...selector, ...origin } } }
-      : { region: { ...base, kind: 'region' as const, selector: { ...selector, ...origin, ...(marker && { point: true }) } } }
-    const source = { fileId: file.id, fileName: file.name, page, text, ...draft }
+    const draft = annotationCapture(selector, item.annotation, anchor.accepted.revision, page, true)
+    const source = { fileId: file.id, fileName: file.name, page, ...draft }
     if (!targetNoteId) ui.openCapture(source)
     else void capture(source, { targetNoteId, withSource: true, operationId: uid() })
       .catch(error => notify(error.message || '插入失败', 'error'))
@@ -960,7 +952,6 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
 
           {selected ? (
             <AnnotationPopover
-              key={selected.items[selected.index]?.annotation.id}
               x={selected.x}
               y={selected.y}
               items={selected.items.map(item => displayResolved.find(entry => entry.annotation.id === item.annotation.id) ?? item)}

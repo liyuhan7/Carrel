@@ -5,6 +5,25 @@ import { regionInput, saveRegionImage } from '../region/region'
 import { pageMarker } from '../reader/annotationQuestion'
 import { buildCaptureMarkdown, regionCaptureMarkdown, sourceLabel } from './capture'
 
+/** Both the reader and the note's source picker must keep the same marker identity. */
+export function annotationCapture (
+  selector: Extract<ContentSelector, { type: 'document-region' | 'document-text' }>,
+  annotation: Annotation, revision: string, page: number, includeComment: boolean
+) {
+  const base = { resourceId: annotation.resourceId, revision }
+  const origin = { page, annotationId: annotation.id }
+  if (selector.type === 'document-text') {
+    const text = [selector.quote.exact, includeComment && annotation.body].filter(Boolean).join('\n')
+    return { text, textAnchor: { ...base, kind: 'text' as const, text, selector: { ...selector, ...origin } } }
+  }
+  const marker = pageMarker(selector, annotation)
+  const label = marker === 'whole' ? '整页疑问' : marker ? '点批注' : '框选截图'
+  return {
+    text: annotation.body?.trim() || '第 ' + page + ' 页' + label,
+    region: { ...base, kind: 'region' as const, selector: { ...selector, ...origin, ...(marker && { point: true }) } }
+  }
+}
+
 /** One path for the selection menu, annotation card and both note-side actions. */
 export async function readerCapture (
   file: FileRec, resourceId: string, selector: ContentSelector, revision: string | undefined,

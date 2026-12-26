@@ -18,7 +18,9 @@ app.whenReady().then(async () => {
         "import { SourceInsertButton } from './src/notes/SourceInsertButton.tsx'",
         "import { CitationPreview } from './src/evidence/CitationPreview.tsx'",
         "import { locateQuoteRects } from './src/lib/textLayer.ts'",
-        '(' + check.toString() + ')({ observeLinks, useStore, textCache, jumpCitation, jumpEvidence, createElement, createRoot, NoteReader, AnnotationSources, SourceInsertButton, CitationPreview, locateQuoteRects })'
+        "import { AnnotationPopover } from './src/reader/components/AnnotationPopover.tsx'",
+        "import { annotationCapture, readerCapture } from './src/notes/readerCapture.ts'",
+        '(' + check.toString() + ')({ observeLinks, useStore, textCache, jumpCitation, jumpEvidence, createElement, createRoot, NoteReader, AnnotationSources, SourceInsertButton, CitationPreview, locateQuoteRects, AnnotationPopover, annotationCapture, readerCapture })'
       ].join('\n'),
       resolveDir: process.cwd()
     },
@@ -44,7 +46,8 @@ app.whenReady().then(async () => {
 })
 
 async function check ({ observeLinks, useStore: store, textCache: cache, jumpCitation, jumpEvidence, createElement: h,
-  createRoot, NoteReader: Reader, AnnotationSources: Sources, SourceInsertButton: Insert, CitationPreview, locateQuoteRects }) {
+  createRoot, NoteReader: Reader, AnnotationSources: Sources, SourceInsertButton: Insert, CitationPreview, locateQuoteRects,
+  AnnotationPopover, annotationCapture, readerCapture }) {
   const text = (resourceId, page) => ({ resourceId, accepted: { selector: {
     type: 'document-text', page, quote: { exact: '摘录' }
   } } })
@@ -107,6 +110,30 @@ async function check ({ observeLinks, useStore: store, textCache: cache, jumpCit
   const render = async element => {
     root.render(element)
     await new Promise(resolve => setTimeout(resolve, 80))
+  }
+  const items = ['A', 'B'].map(id => ({
+    status: 'ok', page: 1, annotation: { id, body: '批注' + id, kind: 'note', style: {}, resourceId: 'a' }
+  }))
+  const popover = index => h(AnnotationPopover, { items, index, x: 0, y: 0, relatedContent: () => null })
+  await render(popover(0))
+  await render(popover(1))
+  document.querySelector('.anno-popover-actions button:nth-child(2)').click()
+  await new Promise(resolve => setTimeout(resolve, 50))
+  if (document.querySelector('.anno-popover textarea')?.value !== '批注B') throw Error('Wrong annotation draft')
+  await render(popover(0))
+  if (document.querySelector('.anno-popover textarea') || document.querySelector('.anno-popover-body')?.textContent !== '批注A') {
+    throw Error('Editing a different annotation retained the previous draft')
+  }
+  for (const kind of ['pdf', 'md']) {
+    for (const wholePage of [true, false]) {
+      const size = wholePage ? 0.04 : 0.024
+      const selector = { type: 'document-region', page: 1, annotationId: 'A', geometry: { type: 'rect', rect: [0, 0, size, size] } }
+      const draft = annotationCapture(selector, { ...items[0].annotation, body: '', wholePage }, 'v1', 1, false)
+      if (!draft.region.selector.point || !draft.text.includes(wholePage ? '整页疑问' : '点批注')) throw Error('Missing marker label')
+      const text = await readerCapture({ name: '原文.' + kind, kind }, 'a', selector, undefined, 1, '疑问内容', true,
+        [{ ...items[0].annotation, wholePage }])
+      if (!text.includes('疑问内容') || !text.includes('csref:NEW') || text.includes('![')) throw Error('Unexpected crop')
+    }
   }
   const statusInput = {
     links: { ref1: { toAnchorId: 'match' }, ref2: { toAnchorId: 'match' } },

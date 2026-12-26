@@ -6,6 +6,7 @@ import { textCache, useStore } from '../store'
 import { truncate } from '../lib/format'
 import { useNoteUi, type CaptureSourceInput } from './ui'
 import { stripCiteMarkers } from './capture'
+import { annotationCapture } from './readerCapture'
 import './notes.css'
 
 export function SourceInsertButton ({
@@ -54,11 +55,7 @@ export function SourceInsertButton ({
       if (!anchor || !resource || resource.kind !== 'document' || resource.sourceId !== activeFile?.id) return null
       const selector = anchor.accepted.selector
       if (selector.type !== 'document-text' && selector.type !== 'document-region') return null
-      const base = { resourceId: resource.id, revision: anchor.accepted.revision }
-      const text = selector.type === 'document-text' ? selector.quote.exact : item.body || (selector.point ? '页面位置批注' : '框选截图')
-      const draft = selector.type === 'document-text'
-        ? { textAnchor: { ...base, kind: 'text' as const, text, selector: { ...selector, annotationId: item.id } } }
-        : { region: { ...base, kind: 'region' as const, selector: { ...selector, annotationId: item.id } } }
+      const { text, ...draft } = annotationCapture(selector, item, anchor.accepted.revision, selector.page, false)
       return { id: item.id, page: selector.page, text, draft, updatedAt: item.updatedAt }
     })
     .filter(item => item !== null)

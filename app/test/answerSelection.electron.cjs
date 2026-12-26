@@ -1,12 +1,8 @@
-// Run with electron test/answerSelection.electron.cjs. Chromium Range semantics
+// Run with node test/answerSelection.electron.cjs. Chromium Range semantics
 // are needed for partial text, math trees and selections spanning adjacent blocks.
+if (!require('./electronProfile.cjs')(__filename)) return
 const { app, BrowserWindow } = require('electron')
 const { buildSync } = require('esbuild')
-const { mkdtempSync } = require('node:fs')
-const { tmpdir } = require('node:os')
-const { join } = require('node:path')
-
-app.setPath('userData', mkdtempSync(join(tmpdir(), 'carrel-range-')))
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
   await win.loadURL('about:blank')

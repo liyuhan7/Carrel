@@ -1,24 +1,11 @@
 // Run after npm run build with node test/navigation.electron.cjs.
 // Exercise the production renderer with a temporary profile and in-memory files.
+if (!require('./electronProfile.cjs')(__filename)) return
 const assert = require('node:assert/strict')
-const { mkdtempSync, rmSync } = require('node:fs')
-const { tmpdir } = require('node:os')
 const path = require('node:path')
 const root = path.resolve(__dirname, '..')
-// Windows keeps the profile locked until Electron exits.
-if (!process.versions.electron) {
-  const profile = mkdtempSync(path.join(tmpdir(), 'carrel-nav-'))
-  try {
-    require('node:child_process').execFileSync(require('electron'), [__filename, profile],
-      { stdio: 'inherit', windowsHide: true, timeout: 60000 })
-  } finally {
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
-  }
-  return
-}
 const { app, BrowserWindow, ipcMain, session } = require('electron')
-const profile = process.argv[2]
-app.setPath('userData', profile)
+const profile = app.getPath('userData')
 app.disableHardwareAcceleration()
 
 const stamp = Date.now()

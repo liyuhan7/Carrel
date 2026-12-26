@@ -85,7 +85,7 @@ function QuestionCount ({ label, value, max, onChange }: {
           <IconMinus size={12} />
         </button>
         <input type="number" aria-label={name} min={0} max={max} value={value}
-          onChange={(e) => onChange(Math.max(0, Math.min(max, Number(e.target.value) || 0)))} />
+          onChange={(e) => onChange(Math.max(0, Math.min(max, Math.trunc(Number(e.target.value) || 0))))} />
         <button type="button" aria-label={'增加' + name} disabled={value >= max} onClick={() => onChange(value + 1)}>
           <IconPlus size={12} />
         </button>
@@ -225,20 +225,41 @@ export function StudyStudio ({
   const route = activeRoute(connections, activeModel)
   const isDemoModel = !route || route.connection.protocol === 'demo' || !authReady(route.connection)
 
-  const gatherSources = async (): Promise<StudioSourceInput> => {
-    if (isDemoModel) throw new Error('请先配置可用模型，或点击「HCI 演示样例」体验内置内容。')
-    const pickedFiles = courseFiles.filter((f) => selectedFileIds.includes(f.id))
-    const pickedNotes = courseNotes.filter((n) => selectedNoteIds.includes(n.id))
-    const resolvedFiles: StudioSourceInput['files'] = []
-    for (const file of pickedFiles) {
-      resolvedFiles.push({ id: file.id, name: file.name, pages: await readSourcePages(file.id) })
+  // Inspect only the selected course files locally. Ignore results from an
+  // earlier course/selection so the button and the eventual prompt agree.
+  const pickedFiles = useMemo(() => courseFiles.filter(f => !f.missing && selectedFileIds.includes(f.id)),
+    [courseFiles, selectedFileIds])
+  const pickedNotes = courseNotes.filter(n => selectedNoteIds.includes(n.id) && n.body.trim())
+  const [checked, setChecked] = useState<{
+    selection: typeof pickedFiles
+    files: StudioSourceInput['files']
+  } | null>(null)
+  useEffect(() => {
+    if (isDemoModel || !pickedFiles.length) return
+    let current = true
+    void Promise.all(pickedFiles.map(async f => ({
+      id: f.id, name: f.name, pages: await readSourcePages(f.id)
+    }))).then(files => {
+      if (current) setChecked({ selection: pickedFiles, files })
+    })
+    return () => { current = false }
+  }, [pickedFiles, isDemoModel])
+
+  const checkedFiles = checked?.selection === pickedFiles ? checked.files : []
+  const unreadable = checkedFiles.find(f => !f.pages.some(page => page.trim()))
+  const sourceHint = isDemoModel ? '在「模型服务」中启用并授权可用模型，即可用所选资料生成。'
+    : pickedFiles.length !== checkedFiles.length ? '正在检查所选课件的正文…'
+    : unreadable ? '《' + unreadable.name + '》没有可读正文，请取消勾选或更换课件。'
+    : !checkedFiles.length && !pickedNotes.length ? '请勾选至少一份有正文的课件或笔记。' : ''
+  const generationHint = sourceHint || (tab === 'quiz' && choiceCount + conceptCount + scenarioCount === 0
+    ? '请至少设置一道题。' : '')
+
+  const gatherSources = (): StudioSourceInput => {
+    if (sourceHint) throw new Error(sourceHint)
+    return {
+      files: checkedFiles,
+      notes: pickedNotes.map(n => ({ id: n.id, title: n.title || '未命名笔记', body: n.body }))
     }
-    const sources = {
-      files: resolvedFiles,
-      notes: pickedNotes.map((n) => ({ id: n.id, title: n.title || '未命名笔记', body: n.body }))
-    }
-    if (!serializeStudioSources(sources).trim()) throw new Error('请先选择有可读正文的课件或笔记。')
-    return sources
   }
 
   const handleGenerateQuiz = async (overrideTopic?: string, forceDemo = false) => {
@@ -252,7 +273,7 @@ export function StudyStudio ({
         notify('已加载 HCI 演示题库，未使用个人资料。')
         return
       }
-      const sources = await gatherSources()
+      const sources = gatherSources()
       const topic = overrideTopic ?? focusTopic
       const maxChars = allocateBudget(route?.model.contextWindow).studioMaxChars
       const prompt = buildQuizPrompt(sources, {
@@ -298,7 +319,7 @@ export function StudyStudio ({
         notify('已加载 HCI 演示导图，未使用个人资料。')
         return
       }
-      const sources = await gatherSources()
+      const sources = gatherSources()
       const maxChars = allocateBudget(route?.model.contextWindow).studioMaxChars
       const prompt = buildMindMapPrompt(sources, focusTopic, maxChars)
       const raw = await runStudioAI('你是一位擅长梳理课程知识体系的大学助教，严格输出合法 JSON。', prompt)
@@ -651,6 +672,31 @@ export function StudyStudio ({
     setter(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
   }
 
+  const generationActions = (sidebar = false) => {
+    const size = sidebar ? ' btn-small' : ''
+    const demo = (
+      <button type="button" className={'btn' + (isDemoModel ? ' btn-primary' : '') + size}
+        disabled={generating}
+        onClick={() => tab === 'quiz' ? void handleGenerateQuiz(undefined, true) : void handleGenerateMindMap(true)}>
+        体验 HCI 演示{savedKind}
+      </button>
+    )
+    const generate = (
+      <button type="button" className={'btn' + (isDemoModel ? '' : ' btn-primary') + size}
+        aria-busy={generating} disabled={generating || !!generationHint}
+        onClick={() => tab === 'quiz' ? void handleGenerateQuiz() : void handleGenerateMindMap()}>
+        {generating ? '生成中…' : tab === 'quiz' ? '生成自测题库' : '生成知识导图'}
+      </button>
+    )
+    return <>
+      <div className={sidebar ? 'studio-gen-actions' : 'studio-blank-actions'}>
+        {isDemoModel ? demo : generate}
+        {isDemoModel ? generate : demo}
+      </div>
+      {generationHint && <p className="hint studio-gen-hint">{generationHint}</p>}
+    </>
+  }
+
   return (
     <div
       className={`studio-shell studio-${variant}`}
@@ -744,22 +790,24 @@ export function StudyStudio ({
                 <label key={f.id} className="studio-check-row">
                   <input
                     type="checkbox"
-                    checked={selectedFileIds.includes(f.id)}
+                    disabled={f.missing}
+                    checked={!f.missing && selectedFileIds.includes(f.id)}
                     onChange={() => toggleId(selectedFileIds, f.id, setSelectedFileIds)}
                   />
                   <span className="studio-src-tag">课件</span>
-                  <span className="studio-src-name">{f.name}</span>
+                  <span className="studio-src-name">{f.missing ? '文件缺失 · ' : ''}{f.name}</span>
                 </label>
               ))}
               {courseNotes.map((n) => (
                 <label key={n.id} className="studio-check-row">
                   <input
                     type="checkbox"
-                    checked={selectedNoteIds.includes(n.id)}
+                    disabled={!n.body.trim()}
+                    checked={!!n.body.trim() && selectedNoteIds.includes(n.id)}
                     onChange={() => toggleId(selectedNoteIds, n.id, setSelectedNoteIds)}
                   />
                   <span className="studio-src-tag is-note">笔记</span>
-                  <span className="studio-src-name">{n.title || '未命名笔记'}</span>
+                  <span className="studio-src-name">{!n.body.trim() ? '无正文 · ' : ''}{n.title || '未命名笔记'}</span>
                 </label>
               ))}
               {courseFiles.length === 0 && courseNotes.length === 0 ? (
@@ -783,27 +831,7 @@ export function StudyStudio ({
               </div>
             ) : null}
 
-            <div className="studio-gen-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-small"
-                aria-busy={generating}
-                disabled={generating}
-                onClick={() => (tab === 'quiz' ? void handleGenerateQuiz() : void handleGenerateMindMap())}
-              >
-                {generating ? '生成中…' : tab === 'quiz' ? '生成自测题库' : '生成知识导图'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-small"
-                disabled={generating}
-                title="无需模型密钥，直接载入人机交互（HCI）演示样例"
-                onClick={() => (tab === 'quiz' ? void handleGenerateQuiz(undefined, true) : void handleGenerateMindMap(true))}
-              >
-                HCI 演示样例
-              </button>
-            </div>
-            {isDemoModel ? <p className="hint">当前可体验内置 HCI 样例。使用所选资料生成内容需配置模型。</p> : null}
+            {generationActions(true)}
           </section>
 
           <section className="studio-side-sec studio-saved-sec">
@@ -812,7 +840,7 @@ export function StudyStudio ({
             </div>
             <div className="studio-saved-list">
               {savedItems.length === 0 ? (
-                <p className="studio-side-empty">点击上方生成，或载入 HCI 演示样例。</p>
+                <p className="studio-side-empty">生成或载入演示后，{savedKind}会保存在这里。</p>
               ) : savedItems.map(item => {
                 const { id, title } = item
                 const active = tab === 'quiz' ? activeQuiz : activeMap
@@ -869,15 +897,10 @@ export function StudyStudio ({
             ) : (
               <div className="studio-blank">
                 <h4>课程自测题库</h4>
-                <p>勾选左侧课件与笔记，一键生成选择题、概念阐释题与具体情景主观题；每道题支持 AI 批改、原文溯源回跳与错题沉淀。</p>
-                <div className="studio-blank-actions">
-                  <button type="button" className="btn btn-primary" disabled={generating} onClick={() => void handleGenerateQuiz()}>
-                    立即生成自测题库
-                  </button>
-                  <button type="button" className="btn" disabled={generating} onClick={() => void handleGenerateQuiz(undefined, true)}>
-                    体验 HCI 演示题库
-                  </button>
-                </div>
+                <p>{isDemoModel
+                  ? '内置题库不使用你的资料。可以直接作答、查看解析，或用本地要点比对检查主观题。'
+                  : '勾选左侧课件或笔记，生成选择题、概念题与情景题。也可以先体验内置样例。'}</p>
+                {generationActions()}
               </div>
             )
           ) : (
@@ -887,21 +910,18 @@ export function StudyStudio ({
                 artifact={activeMap}
                 onOpenSource={(src) => void handleOpenSource(src)}
                 onAskNode={(node) => void handleAsk(`请详细讲解「${node.label}」的核心概念、应用场景与常见误区。`, node.source)}
+                canUseAI={!isDemoModel}
+                canQuiz={!generating && (Boolean(activeMap.isDemo) || !sourceHint)}
                 onQuizNode={(node) => void handleGenerateQuiz(node.label, Boolean(activeMap.isDemo))}
                 onSaveBranchToNote={(node) => void handleSaveBranchToNote(node)}
               />
             ) : (
               <div className="studio-blank">
                 <h4>交互式知识脉络导图</h4>
-                <p>自动梳理多份课件与笔记的层级概念结构，支持缩放展开、点击节点查看出处回跳原文、针对节点出专项题或摘录进笔记。</p>
-                <div className="studio-blank-actions">
-                  <button type="button" className="btn btn-primary" disabled={generating} onClick={() => void handleGenerateMindMap()}>
-                    立即生成知识导图
-                  </button>
-                  <button type="button" className="btn" disabled={generating} onClick={() => void handleGenerateMindMap(true)}>
-                    体验 HCI 演示导图
-                  </button>
-                </div>
+                <p>{isDemoModel
+                  ? '内置导图不使用你的资料。展开分支、查看节点摘要，或把一个分支摘录到笔记。'
+                  : '勾选左侧课件或笔记，生成知识导图。带有已核实来源的节点可以跳回原文。'}</p>
+                {generationActions()}
               </div>
             )
           )}

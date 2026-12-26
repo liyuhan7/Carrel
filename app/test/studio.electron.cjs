@@ -134,5 +134,91 @@ async function check (createRoot, h, Studio, store, cache) {
   await wait(50)
   await ask()
   expect(opened.join() === 'original' && store.getState().selection?.text === '真正的原始资料', 'Wrong document context')
+
+  const sent = requests.length
+  const model = { connections: store.getState().connections, activeModel: store.getState().activeModel }
+  store.setState({ connections: [], activeModel: null, files: [], notes: [], quizzes: [], mindMaps: [] })
+  root.render(h(Studio, { key: 'local', courseId: null, onCourseChange () {} }))
+  await wait(80)
+  const panels = ['.studio-gen-actions', '.studio-blank-actions']
+  const checkDemo = kind => {
+    for (const panel of panels) {
+      const primary = el(panel + ' button:first-child')
+      expect(primary?.classList.contains('btn-primary') && !primary.disabled &&
+        primary.textContent === '体验 HCI 演示' + kind, 'Demo is not the first action')
+      expect(el(panel + ' button:last-child')?.disabled && el(panel + ' + .studio-gen-hint')?.innerText.includes('模型服务'),
+        'Unavailable generation needs a reason')
+    }
+  }
+  checkDemo('题库')
+  await click(el('.studio-blank-actions .btn-primary'))
+  expect(el('.studio-demo-pill') && !el('.studio-source-chip'), 'Demo quiz must not claim personal sources')
+  await click(el('.quiz-opt'))
+  expect(el('.quiz-opt.is-picked') && el('.quiz-verdict'), 'Offline choice result missing')
+  const subjective = el('.quiz-card textarea')
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(subjective, '可用性测试需要观察任务完成情况。')
+  subjective.dispatchEvent(new Event('input', { bubbles: true }))
+  await wait(70)
+  await click(button('本地要点比对'))
+  expect(store.getState().quizzes[0].questions.some(q => q.grading?.method === 'local'), 'Missing local grade')
+  await click(button('知识导图'))
+  store.setState({ connections: [{ id: 'demo', protocol: 'demo', enabledModelIds: ['demo'], authMethod: 'none', name: 'demo' }],
+    activeModel: { connectionId: 'demo', modelId: 'demo' } })
+  await wait(50)
+  checkDemo('导图')
+  await click(el('.studio-gen-actions .btn-primary'))
+  const nodeCount = () => document.querySelectorAll('.mm-node').length
+  const nodes = nodeCount()
+  expect(nodes > 1 && el('.studio-demo-pill') && !el('.studio-source-chip'), 'Demo map must not claim sources')
+  el('.mm-toggle').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await wait(50)
+  expect(nodeCount() < nodes, 'Map branch did not collapse')
+  await click(button('全部展开'))
+  expect(nodeCount() === nodes && button('围绕此节点向 AI 提问').disabled, 'Offline map controls')
+  expect(requests.length === sent, 'Local demo contacted a model')
+
+  cache.set('empty', ['   '])
+  store.setState({ ...model, quizzes: [], mindMaps: [],
+    files: [{ id: 'empty', name: '空课件' }, { id: 'new', name: '新课' }, { id: 'gone', name: '丢失', missing: true }],
+    notes: [{ id: 'blank', title: '空笔记', body: ' ' }, note] })
+  root.render(h(Studio, { key: 'ready', courseId: null, onCourseChange () {} }))
+  await wait(100)
+  const checkReady = ready => {
+    for (const panel of panels) {
+      const primary = el(panel + ' .btn-primary')
+      expect(primary?.textContent.startsWith('生成') && primary.disabled === !ready, 'Incorrect generation state')
+    }
+  }
+  const sources = document.querySelectorAll('.studio-check-row input')
+  expect(sources[2].disabled && sources[3].disabled, 'Missing file and blank note should be unavailable')
+  checkReady(false)
+  await click(sources[0])
+  checkReady(true)
+  await click(sources[1])
+  checkReady(false)
+  await click(sources[4])
+  checkReady(true)
+  for (const step of document.querySelectorAll('.studio-stepper button:first-child')) {
+    await click(step)
+    await click(step)
+  }
+  checkReady(false)
+  await click(button('知识导图'))
+  checkReady(true)
+  await click(sources[4])
+  checkReady(false)
+  await click(sources[1])
+  checkReady(true)
+  await click(el('.studio-blank-actions .btn-primary'))
+  const mapRequest = requests.at(-1)
+  expect(requests.length === sent + 1 && mapRequest.messages[0].content.includes('其他课程默认勾选的资料') &&
+    !mapRequest.messages[0].content.includes(note.body), 'Generated map should use only the selected document')
+  const mapSource = { kind: 'file', title: '新课', quote: '默认勾选的资料', page: 1 }
+  store.getState().handleAIEvent({ reqId: mapRequest.reqId, type: 'done',
+    text: JSON.stringify({ root: { label: '课程内容', source: mapSource } }) })
+  await wait(80)
+  expect(!el('.studio-demo-pill') && el('.studio-source-chip'), 'Missing verified map source')
+  await click(el('.studio-source-chip'))
+  expect(opened.at(-1) === 'new' && store.getState().focusQuote?.quote === mapSource.quote, 'Map source did not jump to the quoted text')
   root.unmount()
 }

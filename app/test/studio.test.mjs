@@ -13,7 +13,8 @@ import {
   parseMindMapResponse,
   parseQuizResponse,
   pickDefaultTargetNoteId,
-  quizForDisplay
+  quizForDisplay,
+  serializeStudioSources
 } from '../src/studio/engine.ts'
 
 import { handleStudioEvent } from '../src/studio/stream.ts'
@@ -92,6 +93,16 @@ test('extractJsonBlock parses fenced JSON and raw JSON cleanly', () => {
   assert.deepEqual(extractJsonBlock(fenced), { title: '测试', ok: true })
   const wrapped = '说明文字 {"score": 88} 结束'
   assert.deepEqual(extractJsonBlock(wrapped), { score: 88 })
+})
+
+test('source checks ignore blank pages regardless of page number and keep short content on its original page', () => {
+  const pages = Array(120).fill(' ')
+  const sources = { files: [{ id: 'f', name: '课件', pages }], notes: [] }
+  assert.equal(serializeStudioSources(sources), '')
+  pages[2] = '熵'
+  const prompt = serializeStudioSources(sources)
+  assert.match(prompt, /第 3 页.*熵/)
+  assert.doesNotMatch(prompt, /第 120 页/)
 })
 
 test('HCI local demo supports grading without claiming user materials as sources', () => {

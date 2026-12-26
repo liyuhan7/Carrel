@@ -198,8 +198,8 @@ export function serializeStudioSources (sources: StudioSourceInput, maxChars = 1
 
   for (const file of sources.files) {
     const content = file.pages
-      .map((text, idx) => `[第 ${idx + 1} 页] ${text.trim()}`)
-      .filter((line) => line.length > 8)
+      .map((text, idx) => text.trim() ? `[第 ${idx + 1} 页] ${text.trim()}` : '')
+      .filter(Boolean)
       .join('\n')
       .slice(0, budgetEach)
     if (content) blocks.push(`=== 课件（kind: file, title: ${file.name}）===\n${content}`)

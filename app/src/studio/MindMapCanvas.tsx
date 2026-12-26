@@ -81,12 +81,16 @@ function layoutTree (root: MindMapNode, collapsedIds: Set<string>): {
 
 export function MindMapCanvas ({
   artifact,
+  canUseAI,
+  canQuiz,
   onOpenSource,
   onAskNode,
   onQuizNode,
   onSaveBranchToNote
 }: {
   artifact: MindMapArtifact
+  canUseAI: boolean
+  canQuiz: boolean
   onOpenSource: (source: StudySourceRef) => void
   onAskNode: (node: MindMapNode) => void
   onQuizNode: (node: MindMapNode) => void
@@ -329,13 +333,14 @@ export function MindMapCanvas ({
           ) : !artifact.isDemo ? <span className="hint">来源未核实</span> : null}
 
           <div className="mm-detail-actions">
-            <button type="button" className="btn btn-primary btn-small" data-nav-jump={selectedNode.source?.kind === 'file' || undefined} onClick={() => onAskNode(selectedNode)}>
+            <button type="button" className={canUseAI ? 'btn btn-primary btn-small' : 'btn btn-small'} disabled={!canUseAI}
+              data-nav-jump={selectedNode.source?.kind === 'file' || undefined} onClick={() => onAskNode(selectedNode)}>
               围绕此节点向 AI 提问
             </button>
-            <button type="button" className="btn btn-small" onClick={() => onQuizNode(selectedNode)}>
-              针对此节点出专项题
+            <button type="button" className="btn btn-small" disabled={!canQuiz} onClick={() => onQuizNode(selectedNode)}>
+              {artifact.isDemo ? '体验 HCI 演示题库' : '针对此节点出专项题'}
             </button>
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => onSaveBranchToNote(selectedNode)}>
+            <button type="button" className={canUseAI ? 'btn btn-ghost btn-small' : 'btn btn-primary btn-small'} onClick={() => onSaveBranchToNote(selectedNode)}>
               摘录该分支到笔记
             </button>
           </div>

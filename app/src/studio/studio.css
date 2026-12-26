@@ -225,13 +225,15 @@
 .studio-stepper button:disabled { opacity: .4; }
 
 .studio-gen-actions {
-  display: flex;
+  display: grid;
   gap: var(--space-2);
-  flex-wrap: wrap;
 }
 
-.studio-gen-actions .btn-primary {
-  flex: 1;
+.studio-shell .studio-gen-hint {
+  margin: 0;
+  font-size: var(--type-support);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .studio-saved-sec {
@@ -354,6 +356,8 @@
 
 .studio-blank-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
   margin-top: 8px;
 }

@@ -22,16 +22,20 @@ app.setPath('userData', profile)
 app.disableHardwareAcceleration()
 
 const stamp = Date.now()
-const files = ['Reading.pdf'].map((name, i) => ({
+const files = ['Reading.pdf', 'A提纲.md'].map((name, i) => ({
   id: 'file0000' + i, name, path: path.join(profile, name), pageCount: 1, courseId: null,
   kind: i ? 'md' : 'pdf', ext: path.extname(name).slice(1), size: 98, mtime: stamp,
   addedAt: stamp, lastOpenedAt: stamp - i, hash: name, favorite: false
 }))
 const file = files[0]
+const notes = ['笔记一', '笔记二'].map((title, i) => ({
+  id: 'note0000' + i, title, body: '## ' + title + '\n\n正文', courseId: null, refs: [], createdAt: stamp, updatedAt: stamp
+}))
 const location = { kind: 'page', page: 1, scrollRatio: 0.68, scrollLeftRatio: 0.32, fitsViewport: false }
 let saved = {
-  files, courses: [], messages: [], notes: [], sessions: [],
-  workspace: { tabs: [file.id], activeTab: file.id, pages: { [file.id]: 1 }, noteTabs: [], activeNoteId: null },
+  files, courses: [], messages: [], notes, sessions: [],
+  workspace: { tabs: [file.id], activeTab: file.id, pages: { [file.id]: 1 },
+    noteTabs: notes.map(note => note.id), activeNoteId: notes[1].id },
   resources: { doc: { id: 'doc', kind: 'document', sourceId: file.id, title: file.name,
     createdAt: stamp, updatedAt: stamp, revision: 'd:1', availability: 'available' } },
   readingStates: { doc: { resourceId: 'doc', location, zoom: 1, layout: 'continuous',
@@ -51,12 +55,16 @@ app.whenReady().then(async () => {
     'app:save': (_, state) => { saved = state; return true },
     'auth:state': () => ({}), 'catalog:get': () => null, 'files:exists': () => ({}),
     'files:getText': () => ['Reading notes'], 'files:readBytes': () => pdf,
+    'files:readText': () => '# 阅读提纲\n\n观察用户完成任务的过程，记录遇到的问题。', 'files:saveText': () => true,
     'files:probe': (_, p) => files.find(f => f.path === p),
     'office:converters': () => ({ available: false, engines: [] })
   })) ipcMain.handle(key, handler)
   await win.loadFile(path.join(root, 'dist/index.html'))
   await wc.executeJavaScript('(' + check.toString() + ')()')
   assert.deepEqual(saved.readingStates.doc.location, location)
+  assert.deepEqual(saved.workspace.noteTabs, [])
+  assert.equal(saved.workspace.activeNoteId, null)
+  assert.equal(saved.notes.length, 2)
   console.log('Navigation checks passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })
@@ -87,5 +95,25 @@ async function check () {
   await click(forward)
   await click(back)
   await until(at68, 'Progress after revisiting home')
+
+  await click(library)
+  await click('.name-cell [title="A提纲.md"]')
+  const tabs = (count, title) => until(() =>
+    document.querySelectorAll('.note-pane .note-tab').length === count &&
+    (title ? el('.note-pane .note-title')?.value === title && el('.note-tab.is-active')?.ariaLabel === title
+      : el('.note-pane .doc-empty') && !el('.note-pane .note-title')), 'Expected ' + count + ' note tabs')
+  await tabs(2, '笔记二')
+  await click('.note-tab.is-active .note-tab-close')
+  await tabs(1, '笔记一')
+  await click('.note-tab.is-active .note-tab-close')
+  await tabs(0)
+  await click(back)
+  await tabs(1, '笔记一')
+  await click(back)
+  await tabs(2, '笔记二')
+  await click(forward)
+  await tabs(1, '笔记一')
+  await click(forward)
+  await tabs(0)
   await wait(500)
 }

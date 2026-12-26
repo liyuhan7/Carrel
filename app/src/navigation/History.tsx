@@ -2,6 +2,7 @@ import { useEffect, useReducer } from 'react'
 import { IconArrowLeft, IconArrowRight } from '../components/Icons'
 import { useStore } from '../store'
 import { useNoteUi } from '../notes/ui'
+import { restoreNoteTabs } from '../notes/tabs'
 import { useIndexUi } from '../index/uiState'
 import { Trail } from './trail'
 import { observeLinks } from './linkedFocus'
@@ -46,7 +47,7 @@ const snapshot = (s:State) => {
     s.view === 'workspace' ? (s.files.find(f=>f.id === file)?.name ?? '学习空间') + ' · 第 ' + page + ' 页' :
     { notes:'笔记', library:'资料', home:'首页', course:'课程详情', courses:'课程' }[s.view]
   return { label, view:s.view, courseId:s.courseId, file, page, session:w.activeSessionId, note:w.activeNoteId,
-    panel:w.readerPanel, ui, caret,
+    noteTabs:w.noteTabs, panel:w.readerPanel, ui, caret,
     scroll: panes.flatMap(selector => {
       const node = document.querySelector(selector)
       return node ? [{selector, top:node.scrollTop, left:node.scrollLeft}] : []
@@ -63,14 +64,13 @@ function restore (target:Place) {
   restoring = true
   const s = useStore.getState()
   const file = target.file && s.files.some(f=>f.id===target.file && !f.missing) ? target.file : null
-  const note = s.notes.some(n=>n.id===target.note) ? target.note : null
+  const notes = restoreNoteTabs({ noteTabs:target.noteTabs, activeNoteId:target.note }, s.notes)
   const session = s.sessions.find(t=>t.id===target.session && !t.archivedAt && (!file || t.scopeFileIds.includes(file)))
   useIndexUi.getState().closeSearch()
   s.restoreNavigation({ view:target.view, courseId:target.courseId,
-    workspace:{...s.workspace, activeTab:file, activeNoteId:note, activeSessionId:session?.id ?? null,
+    workspace:{...s.workspace, ...notes, activeTab:file, activeSessionId:session?.id ?? null,
       readerPanel:target.panel,
-      tabs:file && !s.workspace.tabs.includes(file) ? [...s.workspace.tabs,file] : s.workspace.tabs,
-      noteTabs:note && !s.workspace.noteTabs?.includes(note) ? [...(s.workspace.noteTabs ?? []),note].slice(-5) : s.workspace.noteTabs
+      tabs:file && !s.workspace.tabs.includes(file) ? [...s.workspace.tabs,file] : s.workspace.tabs
     }
   }, target.page)
   if (target.ui.searchRow !== undefined) useIndexUi.getState().openSearch()

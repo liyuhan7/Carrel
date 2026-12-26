@@ -58,6 +58,11 @@ app.whenReady().then(async () => {
     'files:getText': () => ['Reading notes'], 'files:readBytes': () => pdf,
     'files:readText': () => '# 阅读提纲\n\n观察用户完成任务的过程，记录遇到的问题。', 'files:saveText': () => true,
     'files:probe': (_, p) => files.find(f => f.path === p),
+    'ai:start': (event, reqId, request) => {
+      assert.ok(request.demoText)
+      setTimeout(() => event.sender.send('ai:done', { reqId, text: request.demoText }), 15)
+      return true
+    },
     'office:converters': () => ({ available: false, engines: [] })
   })) ipcMain.handle(key, handler)
   await win.loadFile(path.join(root, 'dist/index.html'))
@@ -67,6 +72,8 @@ app.whenReady().then(async () => {
   assert.equal('library' in saved, false)
   assert.equal(saved.workspace.activeNoteId, null)
   assert.equal(saved.notes.length, 2)
+  assert.deepEqual(saved.messages.map(message => message.role), ['user', 'assistant'])
+  assert.equal(saved.messages[1].status, 'done')
   console.log('Navigation checks passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })
@@ -168,5 +175,17 @@ async function check () {
   await click(library)
   await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'opened',
     'Entering from the main menu starts with the full library')
+  await click('.topbar-resume')
+  await until(() => el('.md-page p'), 'Markdown reader')
+  await click('[aria-label="收起 AI 区"]')
+  const rail = '[title="展开 AI 学习助手"]'
+  await until(() => el(rail), 'AI pane collapsed')
+  const paragraph = el('.md-page p')
+  window.getSelection().selectAllChildren(paragraph)
+  paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 120, clientY: 220 }))
+  const explain = () => [...document.querySelectorAll('.selection-pop button')].find(btn => btn.textContent.includes('AI 解释'))
+  await until(explain, 'Selection menu')
+  explain().click()
+  await until(() => !el(rail) && el('.msg-assistant')?.innerText.includes('演示模式'), 'Show the explanation in the expanded AI pane')
   await wait(500)
 }

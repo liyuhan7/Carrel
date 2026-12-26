@@ -944,6 +944,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
                 if (workspace.contextScope === 'page') setContextScope('selection')
                 setSelection({ fileId: file.id, page: popup.page, text: popup.text, draft: popup.draft ?? undefined })
                 setPopup(null)
+                focusComposer()
                 void sendQuestion('请解释这段内容的含义。')
               }}
               onAddToNote={() => {

@@ -33,6 +33,7 @@ import { regionInput, saveRegionImage } from './region/region'
 import { cropBounds } from './region/bounds'
 import { isOfficeDocument, isPdfMode } from './lib/office'
 import { locateQuote, parseAnswerMulti, stripCiteLines } from './lib/verify'
+import { demoAnswer } from './lib/demoAnswer'
 import { assembleContext, buildCompactionPrompt, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
 import { uid } from './lib/format'
 import type {
@@ -2378,7 +2379,10 @@ export const useStore = create<Store>((set, get) => {
       }))
       persist()
 
-      const demoText = connection.protocol === 'demo' ? demoAnswer({ file, page, pages: activePages, selection, question: trimmed }) : undefined
+      const demoText = connection.protocol === 'demo' ? demoAnswer({
+        fileName: file.name, page, pageText: activePages[page - 1] ?? '', selectedText: focusSelection?.text,
+        question: trimmed, docKey: assembled.docRegistry.find(d => d.fileId === file.id)?.docKey
+      }) : undefined
       const reasoningEffort = supportsReasoning(model) && state.workspace.reasoningEffort && state.workspace.reasoningEffort !== 'auto'
         ? state.workspace.reasoningEffort
         : undefined
@@ -2906,33 +2910,4 @@ function collectPageAnnotations (
     items.push({ kind: ann.kind, quote, body: ann.body })
   }
   return items
-}
-
-function demoAnswer ({ file, page, pages, selection, question }: {
-  file: FileRec
-  page: number
-  pages: string[]
-  selection: { text: string } | null
-  question: string
-}): string {
-  const rawPage = pages[page - 1] || ''
-  const pageText = rawPage.replace(/\s+/g, ' ').trim()
-  const lines = rawPage.split(String.fromCharCode(10)).map((line) => line.trim()).filter(Boolean)
-  const sentence = lines.find((line) => line.length >= 12 && /[.!?。！？]$/.test(line)) || lines.find((line) => line.length >= 12) || pageText.slice(0, 60)
-  const focus = selection?.text || sentence || '这一页的内容'
-  return [
-    '（演示模式：下面的回答由本地模板生成，不会把资料发送到任何服务。）',
-    '',
-    `关于「${question.length > 36 ? question.slice(0, 36) + '…' : question}」，这一页的核心可以用一句话概括：${sentence || '本页没有可提取的文字。'}`,
-    '',
-    '**可以从三个角度理解**',
-    '',
-    `1. 原文表述：${pageText.slice(0, 120)}${pageText.length > 120 ? '…' : ''}`,
-    `2. 关键对象：「${focus.slice(0, 50)}」是理解本页的入口。`,
-    '3. 下一步：把这个概念和下一节的工作模式对照起来看，注意输入长度与处理单位的区别。',
-    '',
-    `以上内容依据《${file.name}》第 ${page} 页。`,
-    `[[p${page}]]`,
-    `@cite ${page} | ${sentence || focus.slice(0, 40)}`
-  ].join('\n')
 }

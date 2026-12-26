@@ -42,7 +42,9 @@ app.whenReady().then(async () => {
     'app:state': () => ({ state: saved, auth: {}, version: '1' }),
     'app:save': (_, state) => { saved = state; return true },
     'auth:state': () => ({}), 'catalog:get': () => null, 'files:exists': () => ({}),
-    'files:getText': () => ['Reading notes'], 'files:readBytes': () => pdf,
+    'files:getText': (_, id) => id === files[2].id
+      ? ['本章主要讨论人机交互的基本概念。\n\n可用性测试应当观察用户能否独立完成任务。'] : ['Reading notes'],
+    'files:readBytes': () => pdf,
     'files:readText': () => '# 阅读提纲\n\n观察用户完成任务的过程，记录遇到的问题。', 'files:saveText': () => true,
     'files:probe': (_, p) => files.find(f => f.path === p),
     'ai:start': (event, reqId, request) => {
@@ -61,11 +63,13 @@ app.whenReady().then(async () => {
   assert.equal(saved.notes.length, 2)
   assert.deepEqual(saved.messages.map(message => message.role), ['user', 'assistant'])
   assert.equal(saved.messages[1].status, 'done')
+  assert.equal(saved.messages[1].citations[0].quote, '可用性测试应当观察用户能否独立完成任务。')
   await wc.executeJavaScript('(' + checkNoteFilters.toString() + ')()')
   assert.equal('noteFilter' in saved, false)
   await wc.executeJavaScript('(' + checkCapture.toString() + ')()')
   assert.equal(saved.notes.length, 3)
   assert.match(saved.notes.find(n => n.title === '课堂摘录').body, /演示模式/)
+  assert.match(saved.notes.find(n => n.title === '课堂摘录').body, /可用性测试应当观察用户能否独立完成任务。/)
   assert.ok(saved.notes.filter(n => n.title !== '课堂摘录').every(n => !n.body.includes('演示模式')))
   console.log('Navigation checks passed')
   app.quit()
@@ -265,7 +269,8 @@ async function check () {
   await click('[aria-label="收起 AI 区"]')
   const rail = '[title="展开 AI 学习助手"]'
   await until(() => el(rail), 'AI pane collapsed')
-  const paragraph = el('.md-page p')
+  const paragraph = el('.md-page p:nth-of-type(2)')
+  if (!paragraph) throw Error('Missing second paragraph of the selected document')
   window.getSelection().selectAllChildren(paragraph)
   paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 120, clientY: 220 }))
   const explain = () => [...document.querySelectorAll('.selection-pop button')].find(btn => btn.textContent.includes('AI 解释'))
@@ -283,6 +288,8 @@ async function check () {
   await until(() => el(stop), 'Switching back restores the stop control')
   await until(() => !el(rail) && el('.msg-assistant')?.innerText.includes('演示模式'), 'Show the explanation in the expanded AI pane')
   await until(() => !el(back).disabled && el('.md-page p'), 'Unlock history after generation')
+  await until(() => el('.msg-assistant .cite.is-verified')?.dataset.quote === paragraph.textContent.trim(),
+    'The verified demo citation matches the selected second paragraph')
   for (const name of [pdf, a, b]) await click('.reader-pane .tab[aria-label="' + name + '"] .tab-close')
   await docTabs([], undefined)
   await click(back)

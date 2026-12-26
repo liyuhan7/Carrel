@@ -61,9 +61,46 @@ app.whenReady().then(async () => {
   assert.equal(saved.notes.length, 2)
   assert.deepEqual(saved.messages.map(message => message.role), ['user', 'assistant'])
   assert.equal(saved.messages[1].status, 'done')
+  await wc.executeJavaScript('(' + checkNoteFilters.toString() + ')()')
+  assert.equal('noteFilter' in saved, false)
   console.log('Navigation checks passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })
+
+async function checkNoteFilters () {
+  const el = selector => document.querySelector(selector)
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const click = async selector => { el(selector).click(); await wait(100) }
+  const notes = '.nav button:nth-child(4)'
+  const query = '.notes-list input'
+  const course = '.notes-list select[aria-label="按课程筛选"]'
+  const back = '.trail button:first-child'
+  const forward = '.trail button:last-child'
+  await click(notes)
+  el(course).value = 'unfiled'
+  el(course).dispatchEvent(new Event('change', { bubbles: true }))
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el(query), '笔记二')
+  el(query).dispatchEvent(new Event('input', { bubbles: true }))
+  await wait(60)
+  await click('.notes-list-item')
+  function verify () {
+    if (el(course)?.value !== 'unfiled' || el(query)?.value !== '笔记二' ||
+        document.querySelectorAll('.notes-list-item').length !== 1 ||
+        el('.notes-list-item.is-active .item-title')?.textContent !== '笔记二' ||
+        el('.notes-detail .note-title')?.value !== '笔记二') throw Error('Lost note filters or selection')
+  }
+  verify()
+  await click('.nav button:nth-child(3)')
+  await click(back)
+  verify()
+  await click(forward)
+  await click(back)
+  verify()
+  await click('.nav button:first-child')
+  await click(notes)
+  if (el(query)?.value !== '' || el(course)?.value !== 'all') throw Error('Stale filters on fresh navigation')
+  await wait(500)
+}
 
 async function check () {
   const el = selector => document.querySelector(selector)

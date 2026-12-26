@@ -69,10 +69,13 @@ import { handleStudioEvent, type StudioRequest } from './studio/stream'
 
 export type View = 'home' | 'courses' | 'course' | 'workspace' | 'library' | 'notes'
 
-interface LibraryView {
+interface ListFilter {
   query: string
-  type: 'all' | FileKind
   course: string
+}
+
+interface LibraryView extends ListFilter {
+  type: 'all' | FileKind
   sort: 'opened' | 'name'
   selectedId: string | null
 }
@@ -92,6 +95,8 @@ interface Store extends PersistedState {
   view: View
   library: LibraryView
   updateLibrary: (patch: Partial<LibraryView>) => void
+  noteFilter: ListFilter
+  updateNoteFilter: (patch: Partial<ListFilter>) => void
   officeConverters: OfficeConverterStatus | null
   convertingFiles: Record<string, boolean>
   /** Course shown by the course detail view; null is 未归类. */
@@ -135,7 +140,7 @@ interface Store extends PersistedState {
   closeSettings: () => void
   importDialog: (courseId?: string | null) => Promise<void>
   setView: (view: View, initialLibraryFilter?: 'all' | 'unfiled') => void
-  restoreNavigation: (target: Pick<Store, 'view' | 'courseId' | 'workspace' | 'library'>, page: number) => void
+  restoreNavigation: (target: Pick<Store, 'view' | 'courseId' | 'workspace' | 'library' | 'noteFilter'>, page: number) => void
   notify: (text: string, tone?: 'info' | 'error', action?: ToastAction) => void
   dismissToast: (id: string) => void
 
@@ -467,7 +472,7 @@ export const useStore = create<Store>((set, get) => {
     openNote (sourceId, location) {
       if (!get().notes.some((item) => item.id === sourceId)) throw new Error('目标笔记不存在')
       get().selectNote(sourceId)
-      if (get().view !== 'workspace') set({ view: 'notes' })
+      if (get().view !== 'workspace') get().setView('notes')
       useNoteUi.getState().requestFocus(sourceId, location?.blockId ? 'block' : 'end', location?.blockId)
     },
     openConversation (sourceId, messageId) {
@@ -592,6 +597,8 @@ export const useStore = create<Store>((set, get) => {
     view: 'home',
     library: initialLibrary(),
     updateLibrary: (patch) => set((s) => ({ library: { ...s.library, ...patch } })),
+    noteFilter: { query: '', course: 'all' },
+    updateNoteFilter: (patch) => set(s => ({ noteFilter: { ...s.noteFilter, ...patch } })),
     unfiledOrigin: 'home',
     officeConverters: null,
     convertingFiles: {},
@@ -792,12 +799,13 @@ export const useStore = create<Store>((set, get) => {
 
     setView: (view, course) => set((s) => ({
       view,
+      noteFilter: view === 'notes' && s.view !== 'notes' ? { query: '', course: 'all' } : s.noteFilter,
       library: view === 'library' && (s.view !== 'library' || course) ? initialLibrary(course) : s.library
     })),
-    restoreNavigation: ({ view, courseId, workspace, library }, page) => {
+    restoreNavigation: ({ view, courseId, workspace, library, noteFilter }, page) => {
       const file = workspace.activeTab
       set((s) => ({
-        view, courseId, workspace, library, focusQuote: null, messageFocus: null,
+        view, courseId, workspace, library, noteFilter, focusQuote: null, messageFocus: null,
         selection: file === s.workspace.activeTab ? s.selection : null
       }))
       // setPage clears page offsets. Only a real page jump in the reader needs that.

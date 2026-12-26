@@ -9,7 +9,7 @@ import { observeLinks } from './linkedFocus'
 import './history.css'
 
 type State = ReturnType<typeof useStore.getState>
-const panes = ['.pdf-stage','.md-stage','.chat','.note-reader','.note-text','.wysiwyg-host','.studio-main','.quiz-list','.search-results','.course-page','.notes-list','.page.library']
+const panes = ['.pdf-stage','.md-stage','.chat','.note-reader','.note-text','.wysiwyg-host','.studio-main','.quiz-list','.search-results','.course-page','.notes-list ul','.page.library']
 export type Resume = {
   courseTab?: string
   noteMode?: string
@@ -49,6 +49,7 @@ const snapshot = (s:State) => {
   return { label, view:s.view, courseId:s.courseId, file, page, session:w.activeSessionId, note:w.activeNoteId,
     tabs:w.tabs, noteTabs:w.noteTabs, panel:w.readerPanel, ui, caret,
     library:s.view === 'library' ? s.library : undefined,
+    noteFilter:s.view === 'notes' ? s.noteFilter : undefined,
     scroll: panes.flatMap(selector => {
       const node = document.querySelector(selector)
       return node ? [{selector, top:node.scrollTop, left:node.scrollLeft}] : []
@@ -69,11 +70,13 @@ function restore (target:Place) {
   if (file && !tabs.includes(file)) tabs.push(file)
   const notes = restoreNoteTabs({ noteTabs:target.noteTabs, activeNoteId:target.note }, s.notes)
   const library = target.library ?? s.library
-  const validCourse = ['all', 'filed', 'unfiled'].includes(library.course) || s.courses.some(c=>c.id===library.course)
+  const noteFilter = target.noteFilter ?? s.noteFilter
+  const validCourse = (id: string) => ['all', 'filed', 'unfiled'].includes(id) || s.courses.some(c => c.id === id)
   const session = s.sessions.find(t=>t.id===target.session && !t.archivedAt && file && t.scopeFileIds.includes(file))
   useIndexUi.getState().closeSearch()
   s.restoreNavigation({ view:target.view, courseId:target.courseId,
-    library:validCourse ? library : { ...library, course:'all' },
+    library:validCourse(library.course) ? library : { ...library, course:'all' },
+    noteFilter:validCourse(noteFilter.course) ? noteFilter : { ...noteFilter, course:'all' },
     workspace:{...s.workspace, ...notes, tabs, activeTab:file, activeSessionId:session?.id ?? null,
       readerPanel:target.panel }
   }, target.page)
@@ -114,7 +117,7 @@ function restore (target:Place) {
       if (ready.size !== target.scroll.length || !caretRestored) requestAnimationFrame(place)
     }
     // The filtered table is ready on mount. Restore it before the first visible jump.
-    if (target.view === 'library') place()
+    if (target.view === 'library' || target.view === 'notes') place()
     else requestAnimationFrame(()=>requestAnimationFrame(place))
   })
 }

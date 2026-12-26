@@ -48,17 +48,21 @@ export function locateQuoteRects (pageEl: HTMLElement, quote: string, search = f
   const needle = compare(quote)
   if (!needle) return []
   let flat = ''
-  const chars: { node: Node; offset: number }[] = []
+  const chars: { node: Node; start: number; end: number }[] = []
 
   for (const span of pageEl.querySelectorAll<HTMLElement>('.textLayer span')) {
     const node = span.firstChild
     if (!node || node.nodeType !== Node.TEXT_NODE) continue
     const text = node.textContent || ''
-    for (let i = 0; i < text.length; i++) {
-      const ch = compare(text[i])
-      if (!ch) continue
-      flat += ch
-      chars.push({ node, offset: i })
+    let offset = 0
+    for (const glyph of text) {
+      const normalized = compare(glyph)
+      const range = { node, start: offset, end: offset + glyph.length }
+      offset = range.end
+      flat += normalized
+      // String.indexOf and DOM ranges both use UTF-16 offsets. A single
+      // ligature can expand to several code units in the search string.
+      for (let i = 0; i < normalized.length; i++) chars.push(range)
     }
   }
 
@@ -70,8 +74,8 @@ export function locateQuoteRects (pageEl: HTMLElement, quote: string, search = f
 
   const range = document.createRange()
   try {
-    range.setStart(start.node, start.offset)
-    range.setEnd(end.node, end.offset + 1)
+    range.setStart(start.node, start.start)
+    range.setEnd(end.node, end.end)
   } catch {
     return []
   }

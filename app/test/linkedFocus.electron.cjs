@@ -16,7 +16,9 @@ app.whenReady().then(async () => {
         "import { NoteReader } from './src/notes/NoteReader.tsx'",
         "import { AnnotationSources } from './src/notes/AnnotationSource.tsx'",
         "import { SourceInsertButton } from './src/notes/SourceInsertButton.tsx'",
-        '(' + check.toString() + ')(observeLinks, useStore, textCache, jumpCitation, jumpEvidence, createElement, createRoot, NoteReader, AnnotationSources, SourceInsertButton)'
+        "import { CitationPreview } from './src/evidence/CitationPreview.tsx'",
+        "import { locateQuoteRects } from './src/lib/textLayer.ts'",
+        '(' + check.toString() + ')({ observeLinks, useStore, textCache, jumpCitation, jumpEvidence, createElement, createRoot, NoteReader, AnnotationSources, SourceInsertButton, CitationPreview, locateQuoteRects })'
       ].join('\n'),
       resolveDir: process.cwd()
     },
@@ -41,7 +43,8 @@ app.whenReady().then(async () => {
   app.exit(1)
 })
 
-async function check (observeLinks, store, cache, jumpCitation, jumpEvidence, h, createRoot, Reader, Sources, Insert) {
+async function check ({ observeLinks, useStore: store, textCache: cache, jumpCitation, jumpEvidence, createElement: h,
+  createRoot, NoteReader: Reader, AnnotationSources: Sources, SourceInsertButton: Insert, CitationPreview, locateQuoteRects }) {
   const text = (resourceId, page) => ({ resourceId, accepted: { selector: {
     type: 'document-text', page, quote: { exact: '摘录' }
   } } })
@@ -126,5 +129,32 @@ async function check (observeLinks, store, cache, jumpCitation, jumpEvidence, h,
   await render(null)
   await render(h(Insert, { openSignal: 1 }))
   if (document.querySelector('.popover-wrap [role=menu]')) throw Error('Old command reopened on remount')
+  store.setState({ messages: [{ id: 'm', fileId: 'a', content: '[[p0]]' }], files: [{ id: 'a', name: '课件' }] })
+  await render(h(CitationPreview))
+  const cite = document.querySelector('#cite')
+  cite.dataset.marker = '[[p0]]'
+  const hover = async () => {
+    cite.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+    await new Promise(resolve => setTimeout(resolve, 50))
+    return document.querySelector('.citation-preview')
+  }
+  const preview = await hover()
+  if (!preview || preview.textContent.includes('0') || preview.querySelector('button')) throw Error('Invalid page number')
+  const modal = document.body.appendChild(document.createElement('div'))
+  modal.setAttribute('aria-modal', 'true')
+  if (await hover()) throw Error('Citation preview appeared above a dialog')
+  modal.remove()
   root.unmount()
+
+  const page = document.body.appendChild(document.createElement('div'))
+  page.innerHTML = '<div class="textLayer"><span>oﬃce tail</span></div>'
+  const tail = locateQuoteRects(page, 'tail', true)[0]
+  const range = document.createRange()
+  const textNode = page.querySelector('span').firstChild
+  range.setStart(textNode, 5)
+  range.setEnd(textNode, 9)
+  const box = page.getBoundingClientRect()
+  const expected = range.getBoundingClientRect()
+  if (!tail || Math.abs(box.left + box.width * tail[0] - expected.left) > 1 ||
+    Math.abs(tail[2] * box.width - expected.width) > 1) throw Error('Ligature shifted the highlight')
 }

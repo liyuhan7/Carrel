@@ -729,6 +729,19 @@ test('session keeps a position per note and tracks the block at the caret', () =
   assert.notEqual(last.blockId, first.blockId)
 })
 
+test('answer capture uses the session title and never overwrites an existing title with a placeholder', async () => {
+  const message = { id: 'answer', sessionId: 's', content: '答复' }
+  const resource = { id: 'conversation', title: '上次的标题' }
+  const ensure = async ref => {
+    if (ref.title) resource.title = ref.title
+    return resource
+  }
+  await answerSources(message, message.content, false, [], ensure)
+  assert.equal(resource.title, '上次的标题')
+  await answerSources(message, message.content, false, [], ensure, '我的提问')
+  assert.equal(resource.title, '我的提问')
+})
+
 test('answer candidates resolve original markers before selecting a passage or removing a file', async () => {
   const message = {
     id: 'm1', sessionId: 's1', fileId: 'a', content: 'A[[c1]] B[[c2]] C[[c3]] A[[c1]]',

@@ -75,7 +75,7 @@
 
 .citation-preview {
   position: fixed;
-  z-index: 215;
+  z-index: 60;
   width: min(320px, calc(100vw - 20px));
   box-sizing: border-box;
   padding: 12px 14px;

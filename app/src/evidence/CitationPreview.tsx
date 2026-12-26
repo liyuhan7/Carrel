@@ -31,6 +31,7 @@ export function CitationPreview () {
     }
     const enter = (event: Event) => {
       if (!(event.target instanceof Element)) return
+      if (document.querySelector('dialog:modal, [aria-modal="true"]')) return close()
       if (panel.current?.contains(event.target)) return cancel()
       const button = event.target.closest<HTMLElement>('button.cite[data-marker]')
       if (!button) return
@@ -61,6 +62,7 @@ export function CitationPreview () {
     }
     const onKey = (event: KeyboardEvent) => {
       if (!trigger) return
+      if (document.querySelector('dialog:modal, [aria-modal="true"]')) return close()
       if (event.key === 'Escape') {
         event.preventDefault()
         if (panel.current?.contains(document.activeElement)) trigger.focus({ preventScroll: true })
@@ -107,12 +109,13 @@ export function CitationPreview () {
   if (!preview) return null
   const { message, target, title } = preview
   const { page, fileId, citation, ambiguous, number } = target
+  const validPage = page !== undefined && Number.isSafeInteger(page) && page > 0
   return createPortal(
     <div id="citation-preview" ref={panel} className="citation-preview" role="group" aria-label="引用预览">
-      <strong>{number && '引用 ' + number + ' · '}{title}{page && ' · 第 ' + page + ' 页'}</strong>
+      <strong>{number ? '引用 ' + number + ' · ' : ''}{title}{validPage ? ' · 第 ' + page + ' 页' : ''}</strong>
       {citation && <p>{citation.quote}</p>}
       {ambiguous ? <p>无法唯一定位，请展开引用详情核对。</p> : !citation && <p>未能核实原文。</p>}
-      {fileId && page && (
+      {fileId && validPage && (
         <button type="button" className="link" data-nav-jump onClick={() => void jumpCitation(message, target)}>
           {citation && !ambiguous ? '查看原文' : '查看页面'} ↗
         </button>

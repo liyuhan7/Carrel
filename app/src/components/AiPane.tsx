@@ -871,7 +871,8 @@ function Message ({ message }: { message: ChatMessage }) {
       return
     }
     const { candidates, docKeyToResourceId, resourceTitles } = await answerSources(
-      message, text, Boolean(selectedText), state.files, state.ensureResource
+      message, text, Boolean(selectedText), state.files, state.ensureResource,
+      state.sessions.find(session => session.id === message.sessionId)?.title
     )
     useNoteUi.getState().openDraft({
       id: uid(),

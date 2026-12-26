@@ -12,7 +12,7 @@ export async function answerSources (
   sessionTitle?: string
 ) {
   const conversation = await ensureResource({
-    kind: 'conversation', sourceId: message.sessionId, title: sessionTitle || 'AI 学习会话'
+    kind: 'conversation', sourceId: message.sessionId, title: sessionTitle || undefined
   })
   const candidates: NoteSourceCandidate[] = [{
     resourceId: conversation.id,

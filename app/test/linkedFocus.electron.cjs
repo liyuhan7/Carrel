@@ -1,11 +1,7 @@
-// Run with electron test/linkedFocus.electron.cjs.
+// Run with node test/linkedFocus.electron.cjs.
+if (!require('./electronProfile.cjs')(__filename)) return
 const { app, BrowserWindow } = require('electron')
 const { build } = require('esbuild')
-const { mkdtempSync } = require('node:fs')
-const { tmpdir } = require('node:os')
-const { join } = require('node:path')
-
-app.setPath('userData', mkdtempSync(join(tmpdir(), 'carrel-focus-')))
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true } })
   await win.loadURL('about:blank')
@@ -13,8 +9,9 @@ app.whenReady().then(async () => {
     stdin: {
       contents: [
         "import { observeLinks } from './src/navigation/linkedFocus.ts'",
-        "import { useStore } from './src/store.ts'",
-        '(' + check.toString() + ')(observeLinks, useStore)'
+        "import { useStore, textCache } from './src/store.ts'",
+        "import { jumpCitation, jumpEvidence } from './src/evidence/jump.ts'",
+        '(' + check.toString() + ')(observeLinks, useStore, textCache, jumpCitation, jumpEvidence)'
       ].join('\n'),
       resolveDir: process.cwd()
     },
@@ -37,7 +34,7 @@ app.whenReady().then(async () => {
   app.exit(1)
 })
 
-function check (observeLinks, store) {
+async function check (observeLinks, store, cache, jumpCitation, jumpEvidence) {
   const text = (resourceId, page) => ({ resourceId, accepted: { selector: {
     type: 'document-text', page, quote: { exact: '摘录' }
   } } })
@@ -68,4 +65,31 @@ function check (observeLinks, store) {
   expect('region', 'region')
   expect('source', 'answer,source')
   stop()
+
+  const notices = []
+  const original = { id: 'a', kind: 'pdf', hash: 'v1', pageCount: 1 }
+  let opened = original
+  const quote = '同页重复的摘录'
+  const target = { page: 1, fileId: 'a', citation: { quote } }
+  const message = { fileId: 'a', evidence: { hash: 'v1' } }
+  store.setState({
+    files: [original], notify: text => notices.push(text),
+    openFile: async () => {
+      cache.set('a', [quote + quote])
+      store.setState({ view: 'workspace', files: [opened], workspace: { ...store.getState().workspace, activeTab: 'a' } })
+    }, setPage: () => {}, setReaderPanel: () => {}
+  })
+  await jumpCitation(message, target)
+  if (store.getState().focusQuote.quote || notices.length !== 1 || !notices.pop().includes('唯一')) throw Error('Unchecked cold citation')
+  opened = { ...original, hash: 'v2' }
+  await jumpCitation(message, target)
+  if (notices.length !== 1 || !notices.pop().includes('版本')) throw Error('Expected one revision warning')
+  opened = { ...original, kind: 'docx', pdfPreview: { sourceHash: 'v1', pdfHash: 'new', path: 'preview.pdf' } }
+  const evidence = { hash: 'v1', region: true, regionDraft: { revision: 'v1:old', selector: { page: 1 } } }
+  const rects = [[0.1, 0.1, 0.3, 0.2]]
+  await jumpEvidence({ ...message, evidence }, 'a', 1, '', rects)
+  if (store.getState().focusQuote.rects || notices.length !== 1) throw Error('Stale region highlighted')
+  evidence.regionDraft.revision = 'v1:new'
+  await jumpEvidence({ ...message, evidence }, 'a', 1, '', rects)
+  if (!store.getState().focusQuote.rects || notices.length !== 1) throw Error('Valid region lost')
 }

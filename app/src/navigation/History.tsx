@@ -66,15 +66,13 @@ function restore (target:Place) {
   const note = s.notes.some(n=>n.id===target.note) ? target.note : null
   const session = s.sessions.find(t=>t.id===target.session && !t.archivedAt && (!file || t.scopeFileIds.includes(file)))
   useIndexUi.getState().closeSearch()
-  useStore.setState({ view:target.view, courseId:target.courseId, focusQuote:null, messageFocus:null,
-    selection:file === s.workspace.activeTab ? s.selection : null,
+  s.restoreNavigation({ view:target.view, courseId:target.courseId,
     workspace:{...s.workspace, activeTab:file, activeNoteId:note, activeSessionId:session?.id ?? null,
       readerPanel:target.panel,
       tabs:file && !s.workspace.tabs.includes(file) ? [...s.workspace.tabs,file] : s.workspace.tabs,
       noteTabs:note && !s.workspace.noteTabs?.includes(note) ? [...(s.workspace.noteTabs ?? []),note].slice(-5) : s.workspace.noteTabs
     }
-  })
-  if (file) s.setPage(file,target.page)
+  }, target.page)
   if (target.ui.searchRow !== undefined) useIndexUi.getState().openSearch()
   restoring = false
   // Wait for React mounts, then restore positions when the lazy page stack has dimensions.

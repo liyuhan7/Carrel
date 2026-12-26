@@ -2,6 +2,7 @@ import { useStore } from '../store'
 import { locateQuoteRects } from '../lib/textLayer'
 import { findRangesInContainer } from '../lib/domPreview'
 import { effectivePdfRevision } from '../lib/office'
+import { evidenceVersionChanged } from '../evidence/revision'
 import { cropBounds } from '../region/bounds'
 import type { Rect } from '../types'
 
@@ -63,6 +64,8 @@ export function observeLinks () {
       if ((id && id===linkId) || sameQuote || samePage) other.classList.add('source-glow')
     })
     if (!doc || doc!==s.workspace.activeTab || !Number.isInteger(page)) return
+    const file = s.files.find(f => f.id === doc)
+    if (msg && file && evidenceVersionChanged(msg, file, page, !!boxes?.length)) return
     const surface = document.querySelector<HTMLElement>('[data-pdf-page="'+page+'"]')
     if (surface) {
       for (const [x,y,w,h] of (boxes?.length ? boxes : locateQuoteRects(surface,quote))) {

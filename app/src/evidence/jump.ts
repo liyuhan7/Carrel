@@ -3,6 +3,8 @@ import { textCache, useStore } from '../store'
 import type { CitationTarget } from '../lib/citations'
 import { locateQuote } from '../lib/verify'
 import { effectivePdfRevision, isOfficeDocument, isPdfMode } from '../lib/office'
+import { checkFileRevision } from '../region/source'
+import { evidenceVersionChanged } from './revision'
 
 /** Shared by details, inline buttons and preview. Verify the current page again
  * for old answers, which have no stored ambiguity flag. */
@@ -41,15 +43,21 @@ export async function jumpEvidence (
   const file = current.files.find(f => f.id === fileId)
   if (!file || file.missing || (isOfficeDocument(file) && !isPdfMode(file))) return
   if (file.pageCount && page > file.pageCount) return s.notify('原页已不存在。', 'error')
-  const evidence = file.id === m.fileId ? m.evidence : undefined
-  const region = rects?.length ? evidence?.regionDraft : undefined
-  const stale = file.changed || (evidence?.hash && file.hash !== evidence.hash) ||
-    (region && (region.revision !== effectivePdfRevision(file) || region.selector.page !== page)) ||
-    (rects?.length && evidence?.region && !region && isOfficeDocument(file))
   let warning = ''
-  if (stale) {
+  if (evidenceVersionChanged(m, file, page, !!rects?.length)) {
     warning = '资料版本已变，仅定位到页面。'
-  } else if (citation) {
+  } else if (quote || rects?.length) {
+    try {
+      await checkFileRevision(file)
+    } catch (error) {
+      warning = (error as Error).message
+    }
+    const latest = useStore.getState()
+    const source = latest.files.find(f => f.id === fileId)
+    if (latest.view !== 'workspace' || latest.workspace.activeTab !== fileId || !source || source.missing ||
+      effectivePdfRevision(source) !== effectivePdfRevision(file) || latest.focusQuote !== current.focusQuote) return
+  }
+  if (!warning && citation) {
     const text = textCache.get(file.id)?.[page - 1]
     const hit = text && quote ? locateQuote(quote, [text]) : null
     if (citation.ambiguous || citation.citation?.ambiguous || hit?.ambiguous) {

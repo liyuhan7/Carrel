@@ -31,10 +31,15 @@ export async function checkRegionFile (file: FileRec, revision: string, page?: n
     (legacy ? file.changed : revision !== effectivePdfRevision(file))) {
     throw new Error('资料版本或页码已改变，无法确认框选位置，已保留摘录')
   }
+  await checkFileRevision(file)
+}
+
+/** Also used when following a citation while the reader still has the old file cached. */
+export async function checkFileRevision (file: FileRec) {
   const check = async (path: string, hash: string) => {
     const info = await window.cs.probe(path).catch(() => null)
     if (!info) throw new Error('找不到原资料或预览，已保留摘录')
-    if (info.hash !== hash) throw new Error('资料已在外部修改，无法确认框选位置，已保留摘录')
+    if (info.hash !== hash) throw new Error('资料已在外部修改，无法确认原文位置，请从资料库重新打开。')
   }
   await check(file.path, file.hash)
   if (file.kind !== 'pdf' && file.pdfPreview) await check(file.pdfPreview.path, file.pdfPreview.pdfHash)

@@ -2335,7 +2335,9 @@ export const useStore = create<Store>((set, get) => {
             ? [cropBounds(selectionDraft.selector.geometry)!]
             : selectionDraft?.selector.type === 'document-text' ? selectionDraft.selector.rects : undefined
         },
-        docRegistry: assembled.docRegistry,
+        docRegistry: assembled.docRegistry.map(entry => ({
+          ...entry, hash: state.files.find(f => f.id === entry.fileId)?.hash
+        })),
         toolTrace: []
       }
       // Text extraction and page rendering can outlive a tab change or another edit.

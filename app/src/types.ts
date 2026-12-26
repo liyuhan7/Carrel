@@ -196,6 +196,8 @@ export interface DocManifestEntry {
   docKey: string
   fileId: string
   fileName: string
+  /** Revision of this source at question time, including secondary documents. */
+  hash?: string
 }
 
 export type MessageStatus = 'streaming' | 'done' | 'stopped' | 'error'

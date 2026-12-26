@@ -80,15 +80,18 @@ async function check ({ observeLinks, useStore: store, textCache: cache, jumpCit
   stop()
 
   const notices = []
-  const original = { id: 'a', kind: 'pdf', hash: 'v1', pageCount: 1 }
+  const original = { id: 'a', kind: 'pdf', path: 'a.pdf', hash: 'v1', pageCount: 1 }
+  let disk = 'v1'
+  window.cs = { probe: async path => ({ hash: path === 'preview.pdf' ? 'new' : disk }) }
   let opened = original
   const quote = '同页重复的摘录'
+  let content = quote + quote
   const target = { page: 1, fileId: 'a', citation: { quote } }
   const message = { fileId: 'a', evidence: { hash: 'v1' } }
   store.setState({
     files: [original], notify: text => notices.push(text),
     openFile: async () => {
-      cache.set('a', [quote + quote])
+      cache.set('a', [content])
       store.setState({ view: 'workspace', files: [opened], workspace: { ...store.getState().workspace, activeTab: 'a' } })
     }, setPage: () => {}, setReaderPanel: () => {}
   })
@@ -97,6 +100,22 @@ async function check ({ observeLinks, useStore: store, textCache: cache, jumpCit
   opened = { ...original, hash: 'v2' }
   await jumpCitation(message, target)
   if (notices.length !== 1 || !notices.pop().includes('版本')) throw Error('Expected one revision warning')
+  content = quote
+  disk = 'v2'
+  opened = { ...opened, changed: true }
+  const fresh = { fileId: 'a', evidence: { hash: 'v2' } }
+  await jumpCitation(fresh, target)
+  if (notices.length || store.getState().focusQuote.quote !== quote) throw Error('Lost citation from updated file')
+  await jumpCitation({ fileId: 'b', docRegistry: [{ fileId: 'a', hash: 'v2' }] }, target)
+  if (notices.length || store.getState().focusQuote.quote !== quote) throw Error('Lost secondary document citation')
+  for (const old of [message, { fileId: 'a' }]) {
+    await jumpCitation(old, target)
+    if (store.getState().focusQuote.quote || !notices.pop()?.includes('版本')) throw Error('Old revision highlighted')
+  }
+  disk = 'v3'
+  await jumpCitation(fresh, target)
+  if (store.getState().focusQuote.quote || !notices.pop()?.includes('外部修改')) throw Error('Stale cached text highlighted')
+  disk = 'v1'
   opened = { ...original, kind: 'docx', pdfPreview: { sourceHash: 'v1', pdfHash: 'new', path: 'preview.pdf' } }
   const evidence = { hash: 'v1', region: true, regionDraft: { revision: 'v1:old', selector: { page: 1 } } }
   const rects = [[0.1, 0.1, 0.3, 0.2]]

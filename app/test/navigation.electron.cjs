@@ -22,7 +22,8 @@ app.setPath('userData', profile)
 app.disableHardwareAcceleration()
 
 const stamp = Date.now()
-const files = ['Reading.pdf', 'A提纲.md'].map((name, i) => ({
+const more = Array.from({ length: 16 }, (_, i) => 'C提纲' + i + '.md')
+const files = ['Reading.pdf', 'A提纲.md', 'B提纲.md', ...more].map((name, i) => ({
   id: 'file0000' + i, name, path: path.join(profile, name), pageCount: 1, courseId: null,
   kind: i ? 'md' : 'pdf', ext: path.extname(name).slice(1), size: 98, mtime: stamp,
   addedAt: stamp, lastOpenedAt: stamp - i, hash: name, favorite: false
@@ -63,6 +64,7 @@ app.whenReady().then(async () => {
   await wc.executeJavaScript('(' + check.toString() + ')()')
   assert.deepEqual(saved.readingStates.doc.location, location)
   assert.deepEqual(saved.workspace.noteTabs, [])
+  assert.equal('library' in saved, false)
   assert.equal(saved.workspace.activeNoteId, null)
   assert.equal(saved.notes.length, 2)
   console.log('Navigation checks passed')
@@ -82,7 +84,7 @@ async function check () {
   async function click (selector) {
     await until(() => el(selector) && !el(selector).disabled, selector)
     el(selector).click()
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    await wait(60)
   }
   const back = '.trail button:first-child'
   const forward = '.trail button:last-child'
@@ -139,5 +141,32 @@ async function check () {
   await keepDraft('.note-tab-add', 'ArrowRight')
   navigate('ArrowRight')
   await until(() => el('.courses-page'), 'Forward after dismissing dialog')
+
+  await click(library)
+  const search = '.lib-toolbar input'
+  const course = '.lib-select select[aria-label="按课程筛选"]'
+  const sort = '.lib-select select[aria-label="排序方式"]'
+  const markdown = '.lib-types button:nth-child(5)'
+  input(el(search), '提纲')
+  for (const [selector, value] of [[course, 'unfiled'], [sort, 'name']]) {
+    el(selector).value = value
+    el(selector).dispatchEvent(new Event('change', { bubbles: true }))
+  }
+  await click(markdown)
+  el('.page.library').scrollTop = 150
+  await click('.name-cell [title="B提纲.md"]')
+  await until(() => el('.md-page p'), 'Open the second result')
+  await click(back)
+  const restored = () => el(search)?.value === '提纲' && el(course).value === 'unfiled' &&
+    el(sort).value === 'name' && el(markdown).getAttribute('aria-pressed') === 'true' &&
+    el('.detail-title')?.title === 'B提纲.md' && Math.abs(el('.page.library').scrollTop - 150) < 2
+  await until(restored, 'Restore library filters, sort and selected result')
+  await click(forward)
+  await click(back)
+  await until(restored, 'Restore the same library entry twice')
+  await click('.nav button:first-child')
+  await click(library)
+  await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'opened',
+    'Entering from the main menu starts with the full library')
   await wait(500)
 }

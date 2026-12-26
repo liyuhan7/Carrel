@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useStore } from '../store'
-import type { FileKind, FileRec, Note } from '../types'
+import type { FileKind, Note } from '../types'
 import { formatBytes, formatTime } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
@@ -43,11 +43,8 @@ export function LibraryPage () {
   const revealFile = useStore((s) => s.revealFile)
   const setFileCourse = useStore((s) => s.setFileCourse)
 
-  const [query, setQuery] = useState('')
-  const [type, setType] = useState<'all' | FileKind>('all')
-  const [course, setCourse] = useState<string>(() => useStore.getState().initialLibraryFilter)
-  const [sort, setSort] = useState<'opened' | 'name'>('opened')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const { query, type, course, sort, selectedId } = useStore((s) => s.library)
+  const updateLibrary = useStore((s) => s.updateLibrary)
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
@@ -87,10 +84,6 @@ export function LibraryPage () {
       .slice(0, 4)
   }, [selected, notes, resources, anchors, links])
 
-  const openDetail = (file: FileRec) => {
-    setSelectedId(file.id)
-  }
-
   return (
     <div className="page library">
       <header className="page-head">
@@ -119,15 +112,15 @@ export function LibraryPage () {
           <div className="toolbar lib-toolbar">
             <label className="search">
               <IconSearch size={14} />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索文件名" aria-label="搜索文件名" />
+              <input value={query} onChange={(event) => updateLibrary({ query: event.target.value })} placeholder="搜索文件名" aria-label="搜索文件名" />
             </label>
             <label className="lib-select">
               <span className="lib-select-label">课程</span>
-              <CourseFilter kind="资料" value={course} onChange={setCourse} />
+              <CourseFilter kind="资料" value={course} onChange={(course) => updateLibrary({ course })} />
             </label>
             <label className="lib-select">
               <span className="lib-select-label">排序</span>
-              <Select value={sort} onChange={(event) => setSort(event.target.value as 'opened' | 'name')} aria-label="排序方式">
+              <Select value={sort} onChange={(event) => updateLibrary({ sort: event.target.value as typeof sort })} aria-label="排序方式">
                 <option value="opened">最近打开</option>
                 <option value="name">名称</option>
               </Select>
@@ -136,7 +129,7 @@ export function LibraryPage () {
 
           <div className="chips lib-types" role="group" aria-label="按类型筛选">
             {TYPES.map((item) => (
-              <button key={item.id} type="button" aria-pressed={type === item.id} onClick={() => setType(item.id)}>
+              <button key={item.id} type="button" aria-pressed={type === item.id} onClick={() => updateLibrary({ type: item.id })}>
                 {item.label}
               </button>
             ))}
@@ -147,9 +140,7 @@ export function LibraryPage () {
               <h2 role="status">没有匹配的资料</h2>
               <p>试试其他关键词，或清除筛选查看全部资料。</p>
               <button type="button" className="btn" onClick={() => {
-                setQuery('')
-                setCourse('all')
-                setType('all')
+                updateLibrary({ query: '', course: 'all', type: 'all' })
               }}>清除筛选</button>
             </div>
           ) : (
@@ -170,7 +161,7 @@ export function LibraryPage () {
                       <tr
                         key={file.id}
                         className={selected?.id === file.id ? 'is-selected' : undefined}
-                        onClick={() => openDetail(file)}
+                        onClick={() => updateLibrary({ selectedId: file.id })}
                       >
                         <td>
                           <button type="button" className="name-cell" onClick={() => void openFromLibrary(file.id)}>

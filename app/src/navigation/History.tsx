@@ -9,7 +9,7 @@ import { observeLinks } from './linkedFocus'
 import './history.css'
 
 type State = ReturnType<typeof useStore.getState>
-const panes = ['.pdf-stage','.md-stage','.chat','.note-reader','.note-text','.wysiwyg-host','.studio-main','.quiz-list','.search-results','.course-page','.notes-list']
+const panes = ['.pdf-stage','.md-stage','.chat','.note-reader','.note-text','.wysiwyg-host','.studio-main','.quiz-list','.search-results','.course-page','.notes-list','.page.library']
 export type Resume = {
   courseTab?: string
   noteMode?: string
@@ -48,6 +48,7 @@ const snapshot = (s:State) => {
     { notes:'笔记', library:'资料', home:'首页', course:'课程详情', courses:'课程' }[s.view]
   return { label, view:s.view, courseId:s.courseId, file, page, session:w.activeSessionId, note:w.activeNoteId,
     noteTabs:w.noteTabs, panel:w.readerPanel, ui, caret,
+    library:s.view === 'library' ? s.library : undefined,
     scroll: panes.flatMap(selector => {
       const node = document.querySelector(selector)
       return node ? [{selector, top:node.scrollTop, left:node.scrollLeft}] : []
@@ -65,9 +66,12 @@ function restore (target:Place) {
   const s = useStore.getState()
   const file = target.file && s.files.some(f=>f.id===target.file && !f.missing) ? target.file : null
   const notes = restoreNoteTabs({ noteTabs:target.noteTabs, activeNoteId:target.note }, s.notes)
+  const library = target.library ?? s.library
+  const validCourse = ['all', 'filed', 'unfiled'].includes(library.course) || s.courses.some(c=>c.id===library.course)
   const session = s.sessions.find(t=>t.id===target.session && !t.archivedAt && (!file || t.scopeFileIds.includes(file)))
   useIndexUi.getState().closeSearch()
   s.restoreNavigation({ view:target.view, courseId:target.courseId,
+    library:validCourse ? library : { ...library, course:'all' },
     workspace:{...s.workspace, ...notes, activeTab:file, activeSessionId:session?.id ?? null,
       readerPanel:target.panel,
       tabs:file && !s.workspace.tabs.includes(file) ? [...s.workspace.tabs,file] : s.workspace.tabs
@@ -110,7 +114,9 @@ function restore (target:Place) {
       }
       if (ready.size !== target.scroll.length || !caretRestored) requestAnimationFrame(place)
     }
-    requestAnimationFrame(()=>requestAnimationFrame(place))
+    // The filtered table is ready on mount. Restore it before the first visible jump.
+    if (target.view === 'library') place()
+    else requestAnimationFrame(()=>requestAnimationFrame(place))
   })
 }
 

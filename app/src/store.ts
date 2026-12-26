@@ -69,6 +69,18 @@ import { handleStudioEvent, type StudioRequest } from './studio/stream'
 
 export type View = 'home' | 'courses' | 'course' | 'workspace' | 'library' | 'notes'
 
+interface LibraryView {
+  query: string
+  type: 'all' | FileKind
+  course: string
+  sort: 'opened' | 'name'
+  selectedId: string | null
+}
+
+function initialLibrary (course = 'all'): LibraryView {
+  return { query: '', type: 'all', course, sort: 'opened', selectedId: null }
+}
+
 /** Extracted page text lives outside React state: it can be megabytes. */
 export const textCache = new Map<string, string[]>()
 
@@ -78,7 +90,8 @@ interface Toast { id: string; text: string; tone: 'info' | 'error'; action?: Toa
 interface Store extends PersistedState {
   hydrated: boolean
   view: View
-  initialLibraryFilter: 'all' | 'unfiled'
+  library: LibraryView
+  updateLibrary: (patch: Partial<LibraryView>) => void
   officeConverters: OfficeConverterStatus | null
   convertingFiles: Record<string, boolean>
   /** Course shown by the course detail view; null is 未归类. */
@@ -122,7 +135,7 @@ interface Store extends PersistedState {
   closeSettings: () => void
   importDialog: (courseId?: string | null) => Promise<void>
   setView: (view: View, initialLibraryFilter?: 'all' | 'unfiled') => void
-  restoreNavigation: (target: Pick<Store, 'view' | 'courseId' | 'workspace'>, page: number) => void
+  restoreNavigation: (target: Pick<Store, 'view' | 'courseId' | 'workspace' | 'library'>, page: number) => void
   notify: (text: string, tone?: 'info' | 'error', action?: ToastAction) => void
   dismissToast: (id: string) => void
 
@@ -576,7 +589,8 @@ export const useStore = create<Store>((set, get) => {
     // <<< integration:course-reading-annotation
     hydrated: false,
     view: 'home',
-    initialLibraryFilter: 'all',
+    library: initialLibrary(),
+    updateLibrary: (patch) => set((s) => ({ library: { ...s.library, ...patch } })),
     unfiledOrigin: 'home',
     officeConverters: null,
     convertingFiles: {},
@@ -775,11 +789,14 @@ export const useStore = create<Store>((set, get) => {
       void get().refreshStaleModels()
     },
 
-    setView: (view, initialLibraryFilter = 'all') => set({ view, initialLibraryFilter }),
-    restoreNavigation: ({ view, courseId, workspace }, page) => {
+    setView: (view, course) => set((s) => ({
+      view,
+      library: view === 'library' && (s.view !== 'library' || course) ? initialLibrary(course) : s.library
+    })),
+    restoreNavigation: ({ view, courseId, workspace, library }, page) => {
       const file = workspace.activeTab
       set((s) => ({
-        view, courseId, workspace, focusQuote: null, messageFocus: null,
+        view, courseId, workspace, library, focusQuote: null, messageFocus: null,
         selection: file === s.workspace.activeTab ? s.selection : null
       }))
       // setPage clears page offsets. Only a real page jump in the reader needs that.

@@ -324,7 +324,7 @@ export function StudyStudio ({
   }
 
   const handleSimilar = async (q: QuizQuestion) => {
-    if (generating) return
+    if (generating || isDemoModel) return
     setGenerating(true)
     try {
       // Only send the source excerpt and original exercise, never unrelated selected files or answers.
@@ -364,7 +364,7 @@ export function StudyStudio ({
   }
 
   const handleSubmitSubjective = async (q: QuizQuestion, local: boolean) => {
-    if (!activeQuiz || gradingId || activeQuiz.exam === 'active') return
+    if (!activeQuiz || gradingId || activeQuiz.exam === 'active' || (!local && isDemoModel)) return
     const submitted = q.userAnswer ? q : record(q, 'practice')
     const answer = submitted.userAnswer
     if (!answer) return

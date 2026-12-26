@@ -261,9 +261,12 @@ export function QuizRunner ({
                       {q.gradingError && <p role="alert" className="quiz-failure">批改未完成，已保留作答。{q.gradingError}</p>}
                       <div className="quiz-sub-actions">
                         <span className="hint">{q.userAnswer ? '已提交' : draft ? '草稿已保留' : ''}</span>
-                        <button type="button" className="link" disabled={!!gradingId || !draft.trim() || !q.keyPoints.length}
+                        <button type="button" className={canUseAI ? 'link' : 'btn btn-primary btn-small'}
+                          disabled={!!gradingId || !draft.trim() || !q.keyPoints.length}
                           onClick={() => { setLastSubmitted(q.id); onSubmitSubjective(q, true) }}>本地要点比对</button>
-                        <button type="button" className="btn btn-primary btn-small" disabled={!!gradingId || !draft.trim()}
+                        <button type="button" className={canUseAI ? 'btn btn-primary btn-small' : 'btn btn-small'}
+                          disabled={!canUseAI || !!gradingId || !draft.trim()}
+                          title={canUseAI ? undefined : '配置模型服务后可使用 AI 批改'}
                           onClick={() => { setLastSubmitted(q.id); onSubmitSubjective(q, false) }}>
                           {isGrading ? '批改中…' : q.gradingError ? '重试 AI 批改' : q.userAnswer ? 'AI 批改' : '提交并由 AI 批改'}
                         </button>
@@ -314,8 +317,8 @@ export function QuizRunner ({
                       ) : !quiz.isDemo ? <span className="hint">来源未核实</span> : null}
                       <span className="tool-spacer" />
                       <button type="button" className="link" disabled={isChatStreaming} onClick={() => redo(q)}>重做</button>
-                      <button type="button" className="link" disabled={generating}
-                        title="将原题、参考解析和关联原文摘录发送给当前模型，另存为专项练习"
+                      <button type="button" className="link" disabled={!canUseAI || generating}
+                        title={canUseAI ? '将原题、参考解析和关联原文摘录发送给当前模型，另存为专项练习' : '配置模型服务后可生成类似题'}
                         onClick={() => onSimilar(q)}>生成类似题</button>
                       <button
                         type="button"

@@ -198,13 +198,25 @@ ul { margin: 0; padding: 0; list-style: none; }
   flex: 0 0 56px;
   display: flex;
   align-items: center;
-  gap: 30px;
   padding: 0 22px;
   background: var(--bg-app);
   border-bottom: 1px solid var(--border-default);
 }
 
-.brand { display: flex; align-items: center; gap: 9px; min-width: 150px; }
+/* Start the navigation at the page edge when the logo and history controls fit. */
+.topbar-start {
+  display: flex;
+  align-items: center;
+  width: calc((100% - var(--page-width)) / 2);
+  min-width: max-content;
+}
+
+.topbar-start .trail {
+  margin-inline: auto;
+  padding-inline: 18px;
+}
+
+.brand { display: flex; align-items: center; gap: 9px; }
 
 .brand-mark {
   width: 26px;
@@ -2134,6 +2146,7 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
 /* ---------- responsive ---------- */
 
 @media (max-width: 1240px) {
+  .topbar-start .trail { padding-inline: 10px; }
   .home-grid { grid-template-columns: minmax(0, 1fr); }
   .page { padding: var(--space-6); }
   .ws-file { max-width: 26ch; }

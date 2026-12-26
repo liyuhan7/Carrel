@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react'
+import { IconArrowLeft, IconArrowRight } from '../components/Icons'
 import { useStore } from '../store'
 import { useNoteUi } from '../notes/ui'
 import { useIndexUi } from '../index/uiState'
@@ -167,7 +168,11 @@ export function History () {
   },[])
   const back = history.back.at(-1), next = history.forward.at(-1)
   return <div className="trail" role="group" aria-label="浏览历史">
-    <button type="button" aria-label="返回上一位置" title={'返回'+(back?.label ?? '')+' (Alt+←)'} disabled={!back} onClick={()=>move('back')}>←</button>
-    <button type="button" aria-label="前进到下一位置" title={'前进'+(next?.label ?? '')+' (Alt+→)'} disabled={!next} onClick={()=>move('forward')}>→</button>
+    <button type="button" className="icon-btn" aria-label="返回上一位置" title={'返回'+(back?.label ?? '')+' (Alt+←)'} disabled={!back} onClick={()=>move('back')}>
+      <IconArrowLeft size={18} />
+    </button>
+    <button type="button" className="icon-btn" aria-label="前进到下一位置" title={'前进'+(next?.label ?? '')+' (Alt+→)'} disabled={!next} onClick={()=>move('forward')}>
+      <IconArrowRight size={18} />
+    </button>
   </div>
 }

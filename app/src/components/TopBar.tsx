@@ -25,12 +25,14 @@ export function TopBar () {
 
   return (
     <header className="topbar">
-      <div className="brand">
-        <img src="icons/carrel-emblem.png" className="brand-emblem" alt="" />
-        <span className="brand-name">Carrel</span>
+      <div className="topbar-start">
+        <div className="brand">
+          <img src="icons/carrel-emblem.png" className="brand-emblem" alt="" />
+          <span className="brand-name">Carrel</span>
+        </div>
+        <History />
       </div>
 
-      <History />
       <nav className="nav" aria-label="主导航">
         {ITEMS.map((item) => (
           <button

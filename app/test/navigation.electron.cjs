@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
     'files:probe': (_, p) => files.find(f => f.path === p),
     'ai:start': (event, reqId, request) => {
       assert.ok(request.demoText)
-      setTimeout(() => event.sender.send('ai:done', { reqId, text: request.demoText }), 700)
+      setTimeout(() => event.sender.send('ai:done', { reqId, text: request.demoText }), 1800)
       return true
     },
     'office:converters': () => ({ available: false, engines: [] })
@@ -163,6 +163,7 @@ async function check () {
   await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'opened',
     'Entering from the main menu starts with the full library')
   await click('.topbar-resume')
+  await click('.reader-pane .tab[aria-label="B提纲.md"]')
   await until(() => el('.md-page p'), 'Markdown reader')
   await click('[aria-label="收起 AI 区"]')
   const rail = '[title="展开 AI 学习助手"]'
@@ -175,6 +176,14 @@ async function check () {
   explain().click()
   await until(() => el(back).disabled && el(forward).disabled && el('.msg-assistant'), 'Lock history while answering')
   navigate('ArrowLeft')
+  const stop = '[aria-label="停止生成"]'
+  await until(() => el(stop), 'The originating conversation can stop the answer')
+  await click('.reader-pane .tab[aria-label="A提纲.md"]')
+  await until(() => !el(stop) && !el('.msg-assistant') && el('[aria-label="发送"]')?.disabled &&
+    !el('.composer textarea').disabled && el('.composer [role="status"]')?.innerText.includes('其他会话'),
+    'Another conversation can draft but cannot cancel the pending answer')
+  await click('.reader-pane .tab[aria-label="B提纲.md"]')
+  await until(() => el(stop), 'Switching back restores the stop control')
   await until(() => !el(rail) && el('.msg-assistant')?.innerText.includes('演示模式'), 'Show the explanation in the expanded AI pane')
   await until(() => !el(back).disabled && el('.md-page p'), 'Unlock history after generation')
   await wait(500)

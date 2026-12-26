@@ -112,7 +112,7 @@ interface Store extends PersistedState {
   } | null
   focusQuote: { fileId: string; page: number; quote: string; nonce: number; rects?: Rect[] } | null
   toasts: Toast[]
-  streaming: { reqId: string; messageId: string } | null
+  streaming: { reqId: string; messageId: string; sessionId: string } | null
   composerFocus: number
   /** Unsent text lives for this app run only and is excluded from snapshot(). */
   questionDrafts: QuestionDrafts
@@ -273,7 +273,7 @@ interface Store extends PersistedState {
   cancelRewrite: () => void
 
   sendQuestion: (question: string, draft?: QuestionDraft) => Promise<void>
-  stopAnswer: () => void
+  stopAnswer: (reqId: string) => void
   handleAIEvent: (event: AIEvent) => void
   focusComposer: () => void
   // >>> integration:unified-content-index
@@ -2371,7 +2371,7 @@ export const useStore = create<Store>((set, get) => {
         workspace,
         questionDrafts,
         messages: [...s.messages, userMessage, assistant],
-        streaming: { reqId, messageId: assistant.id },
+        streaming: { reqId, messageId: assistant.id, sessionId: session.id },
         selection: selectedAnnotationId && !draft && selection ? { ...selection, sessionId: session.id } : null
       }))
       persist()
@@ -2423,10 +2423,10 @@ export const useStore = create<Store>((set, get) => {
       // <<< integration:course-reading-annotation
     },
 
-    stopAnswer: () => {
-      const streaming = get().streaming
-      if (!streaming) return
-      window.cs.cancelAI(streaming.reqId)
+    stopAnswer: (reqId) => {
+      const { streaming, workspace } = get()
+      if (streaming?.reqId !== reqId || streaming.sessionId !== workspace.activeSessionId) return
+      window.cs.cancelAI(reqId)
     },
 
     handleAIEvent: (event) => {

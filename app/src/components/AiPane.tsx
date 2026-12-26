@@ -148,6 +148,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const options = modelOptions(connections.filter((connection) => authReady(connection)))
   const scope = workspace.contextScope
   const activeSession = sessions.find((session) => session.id === workspace.activeSessionId)
+  const answeringHere = streaming && streaming.sessionId === workspace.activeSessionId
   const moveTarget = sessions.find(session => session.id === movingSession)
   const blocked = activeFile ? questionBlockReason(workspace.activeSessionId, activeSession, activeFile.id) : null
   const courseSessions = activeFile
@@ -347,7 +348,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
             </div>
             <div className="suggestions">
               {['解释这一页的核心概念', '这一页有哪些容易混淆的地方', '帮我总结本页要点'].map((question) => (
-                <button key={question} type="button" disabled={!activeFile || !!blocked} onClick={() => void sendQuestion(question)}>
+                <button key={question} type="button" disabled={!activeFile || !!blocked || !!streaming} onClick={() => void sendQuestion(question)}>
                   {question}
                 </button>
               ))}
@@ -376,6 +377,9 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
 
       <div className="composer">
         {blocked ? <p className="hint" role="status">{blocked}</p> : null}
+        {!blocked && streaming && !answeringHere && (
+          <p className="hint" role="status">其他会话正在生成回答，可先编辑问题，稍后发送。</p>
+        )}
         {((scope === 'file' && extraSources) || selection || (workspace.attachPageImage && isPdfMode(activeFile) && supportsImage(active?.model))) ? (
           <div className="ctx-row">
             {scope === 'file' && extraSources ? (
@@ -785,13 +789,13 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
                 </div>
               </Popover>
 
-              {streaming ? (
+              {answeringHere ? (
                 <button
                   type="button"
                   className="composer-send-btn is-stop"
                   title="停止生成"
                   aria-label="停止生成"
-                  onClick={stopAnswer}
+                  onClick={() => stopAnswer(streaming.reqId)}
                 >
                   <IconStop />
                 </button>
@@ -801,7 +805,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
                   className="composer-send-btn"
                   title="发送（Enter），换行（Shift+Enter）"
                   aria-label="发送"
-                  disabled={!input.trim() || !activeFile || !!blocked}
+                  disabled={!input.trim() || !activeFile || !!blocked || !!streaming}
                   onClick={send}
                 >
                   <IconArrowUp />

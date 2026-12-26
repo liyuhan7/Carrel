@@ -10,7 +10,7 @@ import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage, supportsReasoning, supportsTools } from '../lib/providers'
 import { isPdfMode } from '../lib/office'
 import { renderAnswer } from '../lib/markdown'
-import { allocateBudget, estimateSourceFootprint, questionTarget } from '../lib/contextEngine'
+import { allocateBudget, completedHistory, estimateSourceFootprint, questionTarget } from '../lib/contextEngine'
 import { Popover, PopoverSubmenu } from './Popover'
 import {
   IconArrowUp, IconCheck, IconChevronRight, IconClose, IconDisclosure, IconExternalLink,
@@ -22,7 +22,7 @@ import { notesLinkedToMessage } from '../shared/services/relations'
 // >>> integration:note-capture-editing
 import { formatTime, uid } from '../lib/format'
 import { capturePlacement, captureTargetNoteId, stripCiteMarkers } from '../notes/capture'
-import { stripCiteLines } from '../lib/verify'
+import { hasAnswerBody, stripCiteLines } from '../lib/verify'
 import { CaptureDraftPanel } from '../notes/CaptureDraftPanel'
 import { useNoteUi } from '../notes/ui'
 import { openNewNote, openNoteAt } from '../notes/openNote'
@@ -202,13 +202,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const liveRatio = Math.min(1, liveTokens / Math.max(1, liveWindow))
   const uncompactedCount = (() => {
     if (!activeSession) return 0
-    const valid = thread.filter((m) => m.content.trim() && m.status !== 'error')
-    let start = 0
-    if (activeSession.contextResetAfterId) {
-      const idx = valid.findIndex((m) => m.id === activeSession.contextResetAfterId)
-      if (idx >= 0) start = idx + 1
-    }
-    let slice = valid.slice(start)
+    let slice = completedHistory(thread, activeSession.contextResetAfterId)
     if (activeSession.summaryUpToId) {
       const idx = slice.findIndex((m) => m.id === activeSession.summaryUpToId)
       if (idx >= 0) slice = slice.slice(idx + 1)
@@ -844,6 +838,9 @@ function Message ({ message }: { message: ChatMessage }) {
   // <<< integration:unified-content-index
 
   const isUser = message.role === 'user'
+  const busy = useStore(s => Boolean(s.streaming))
+  const empty = !isUser && message.status === 'done' && !hasAnswerBody(message.content)
+  const retryable = message.status === 'error' || message.status === 'stopped' || empty
   const citations = message.citations ?? []
   const docRegistry = message.docRegistry ?? []
   const toolTrace = message.toolTrace ?? []
@@ -1006,9 +1003,17 @@ function Message ({ message }: { message: ChatMessage }) {
         </div>
       ) : null}
       {!isUser && message.status !== 'streaming' && <Evidence message={message} />}
-      {message.status === 'error' ? <p className="msg-error">{message.error}</p> : null}
+      {message.status === 'error' || empty ? <p className="msg-error">{message.error || '模型未返回回答正文，请重新尝试。'}</p> : null}
       {message.status === 'stopped' ? <p className="msg-note">已停止生成</p> : null}
-      {!isUser && message.status === 'done' ? (
+      {retryable && message.questionMessageId ? (
+        <div className="msg-foot">
+          <button type="button" className="link" disabled={busy} onClick={() => useStore.getState().retryQuestion(message.id)}>
+            重新尝试
+          </button>
+          <span className="msg-note">恢复到输入框，确认后发送</span>
+        </div>
+      ) : null}
+      {!isUser && message.status === 'done' && !empty ? (
         <div className="msg-foot">
           {/* >>> integration:note-capture-editing */}
           <button type="button" className="link" onClick={() => void startDraft(selectedText || message.content)}>
@@ -1053,7 +1058,7 @@ function Message ({ message }: { message: ChatMessage }) {
           {unverified > 0 ? <span className="msg-warn">{unverified} 处引用未能核实</span> : null}
         </div>
       ) : null}
-      {!isUser && message.status === 'done' ? <MessageBacklinks messageId={message.id} /> : null}
+      {!isUser && message.status === 'done' && !empty ? <MessageBacklinks messageId={message.id} /> : null}
     </div>
     // <<< integration:unified-content-index
   )

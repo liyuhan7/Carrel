@@ -125,3 +125,7 @@ export function locateQuote (quote: string, pages: string[], preferredPage?: num
 export function stripInlineMarkers (text: string): string {
   return text.replace(INLINE_MARKER, '')
 }
+
+export function hasAnswerBody (text: string): boolean {
+  return Boolean(stripInlineMarkers(stripCiteLines(text)).trim())
+}

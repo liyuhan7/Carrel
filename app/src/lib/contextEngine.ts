@@ -8,7 +8,7 @@ import type {
   ContextScope,
   DocManifestEntry
 } from '../types'
-import { stripCiteLines } from './verify.ts'
+import { hasAnswerBody, stripCiteLines } from './verify.ts'
 
 export interface SourceDocInput {
   id: string
@@ -46,6 +46,7 @@ export interface HistoryTurnInput {
   role: 'user' | 'assistant'
   content: string
   status?: string
+  questionMessageId?: string
 }
 
 export interface BudgetAllocation {
@@ -260,6 +261,22 @@ export interface HistoryWindowResult {
   shouldAutoCompact: boolean
 }
 
+// Filter pairs together. A failed answer must never leave an orphaned prompt
+// in the next request, retrieval query or rolling summary.
+export function completedHistory<T extends HistoryTurnInput> (history: T[], resetAfterId?: string): T[] {
+  const start = resetAfterId ? history.findIndex(m => m.id === resetAfterId) + 1 : 0
+  const pairs: T[] = []
+  for (let i = start; i + 1 < history.length; i++) {
+    const question = history[i]
+    const answer = history[i + 1]
+    if (question.role !== 'user' || answer.role !== 'assistant') continue
+    if (answer.questionMessageId && answer.questionMessageId !== question.id) continue
+    if ((question.status && question.status !== 'done') || (answer.status && answer.status !== 'done')) continue
+    if (question.content.trim() && hasAnswerBody(answer.content)) pairs.push(question, answer)
+  }
+  return pairs
+}
+
 export function selectHistoryWindow (input: {
   history: HistoryTurnInput[]
   historyBudget: number
@@ -267,14 +284,7 @@ export function selectHistoryWindow (input: {
   summaryUpToId?: string
   contextResetAfterId?: string
 }): HistoryWindowResult {
-  const valid = input.history.filter((m) => m.content.trim() && m.status !== 'error')
-  // Respect in-session "new context" divider first.
-  let startIdx = 0
-  if (input.contextResetAfterId) {
-    const resetIdx = valid.findIndex((m) => m.id === input.contextResetAfterId)
-    if (resetIdx >= 0) startIdx = resetIdx + 1
-  }
-  const activePool = valid.slice(startIdx)
+  const activePool = completedHistory(input.history, input.contextResetAfterId)
 
   // Apply rolling summary only if it covers messages after the reset divider.
   let summaryActive = false
@@ -326,7 +336,7 @@ export function selectHistoryWindow (input: {
   }
 
   // Ensure the history starts cleanly on a user turn when possible (Anthropic/Gemini friendly).
-  while (picked.length > 0 && picked[0].role === 'assistant' && out.length === 0) {
+  while (picked.length > 0 && picked[0].role === 'assistant') {
     picked.shift()
     droppedCount += 1
   }
@@ -585,7 +595,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
       toolsRecommended = true
 
       // Combine current question + previous user turn to resolve coreferences like "它" / "这个方法".
-      const prevUser = [...input.history].reverse().find((m) => m.role === 'user' && m.content.trim())
+      const prevUser = completedHistory(input.history, input.contextResetAfterId).at(-2)
       const retrievalQuery = [
         input.question,
         selection?.text?.slice(0, 160) ?? '',

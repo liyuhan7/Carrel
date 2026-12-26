@@ -32,9 +32,9 @@ import { readerCapture } from './notes/readerCapture'
 import { regionInput, saveRegionImage } from './region/region'
 import { cropBounds } from './region/bounds'
 import { isOfficeDocument, isPdfMode } from './lib/office'
-import { locateQuote, parseAnswerMulti, stripCiteLines } from './lib/verify'
+import { hasAnswerBody, locateQuote, parseAnswerMulti, stripCiteLines } from './lib/verify'
 import { demoAnswer } from './lib/demoAnswer'
-import { assembleContext, buildCompactionPrompt, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
+import { assembleContext, buildCompactionPrompt, completedHistory, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
 import { uid } from './lib/format'
 import type {
   AnchorService, LinkService, NavigationService, Resource, ResourceRef, ResourceRegistry,
@@ -279,6 +279,7 @@ interface Store extends PersistedState {
   cancelRewrite: () => void
 
   sendQuestion: (question: string, draft?: QuestionDraft) => Promise<void>
+  retryQuestion: (messageId: string) => void
   stopAnswer: (reqId: string) => void
   handleAIEvent: (event: AIEvent) => void
   focusComposer: () => void
@@ -546,6 +547,8 @@ export const useStore = create<Store>((set, get) => {
 
   const studioPending = new Map<string, StudioRequest>()
   const pendingAutoCompact = new Map<string, { sessionId: string; shouldAutoCompact: boolean }>()
+  // Keep original selectors only in memory. After reload use the persisted evidence.
+  const retrySelections = new WeakMap<ChatMessage, NonNullable<Store['selection']>>()
 
   return {
     files: [],
@@ -1814,6 +1817,7 @@ export const useStore = create<Store>((set, get) => {
       if (!get().notes.some(note => note.id === targetId)) return
       const session = get().sessions.find((item) => item.id === message.sessionId)
       const rawBody = stripCiteLines(message.content).trim()
+      if (!hasAnswerBody(rawBody)) return
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       void (async () => {
         try {
@@ -2247,9 +2251,7 @@ export const useStore = create<Store>((set, get) => {
         }
       }
 
-      const sessionHistory = state.messages
-        .filter((m) => m.sessionId === session.id)
-        .map((m) => ({ id: m.id, role: m.role, content: m.content, status: m.status }))
+      const sessionHistory = state.messages.filter((m) => m.sessionId === session.id)
 
       const webSearchCapable = connection.protocol !== 'demo'
 
@@ -2358,6 +2360,7 @@ export const useStore = create<Store>((set, get) => {
       const pending = currentDraft(latest.questionDrafts, latest.workspace)
       if (draft && (pending !== draft || draft.text !== question)) return
       const reqId = uid()
+      if (selection) retrySelections.set(userMessage, selection)
       pendingAutoCompact.set(reqId, { sessionId: session.id, shouldAutoCompact: assembled.shouldAutoCompact })
       // On the first question the provisional composer becomes a real session.
       // A suggested prompt may start it while the user has an unrelated draft.
@@ -2427,6 +2430,49 @@ export const useStore = create<Store>((set, get) => {
         }
       }
       // <<< integration:course-reading-annotation
+    },
+
+    retryQuestion: (messageId) => {
+      const state = get()
+      const { workspace, messages } = state
+      const answer = messages.find(m => m.id === messageId && m.sessionId === workspace.activeSessionId)
+      if (!answer || answer.role !== 'assistant' || state.streaming) return
+      const question = messages.find(m => m.id === answer.questionMessageId && m.role === 'user' && m.sessionId === answer.sessionId)
+      const file = state.files.find(f => f.id === answer.fileId)
+      const evidence = answer.evidence
+      const page = answer.page ?? 1
+      if (!question || !file || file.missing || (file.pageCount && page > file.pageCount) ||
+          (evidence?.hash && evidence.hash !== file.hash)) {
+        state.notify('原问题或资料已变化，请重新选择来源后提问。', 'error')
+        return
+      }
+      if (workspace.activeTab !== file.id) {
+        state.notify('请先切回《' + file.name + '》再重试。')
+        return
+      }
+      const pending = currentDraft(state.questionDrafts, workspace)
+      const original = retrySelections.get(question)
+      if ((pending && pending.text.trim() !== question.content) ||
+          (state.selection && (!original || state.selection.draft !== original.draft ||
+            state.selection.text !== original.text || state.selection.page !== page || state.selection.fileId !== file.id))) {
+        state.notify('已保留当前草稿和选区，请先发送或清空后再重试。')
+        return
+      }
+      const mode = answer.contextReceipt?.mode
+      const scope = mode === 'full' || mode === 'retrieved' ? 'file' : mode ?? 'selection'
+      const selection = original ?? (evidence?.regionDraft || evidence?.text
+        ? { fileId: file.id, page, text: evidence.text ?? '区域标注', draft: evidence.regionDraft }
+        : null)
+      if (workspace.pages[file.id] !== page) state.setPage(file.id, page)
+      set(s => ({
+        workspace: { ...s.workspace, contextScope: scope, attachPageImage: Boolean(answer.withImage && !evidence?.region) },
+        selection: selection ? { ...selection, sessionId: answer.sessionId } : null,
+        questionDrafts: editDraft(s.questionDrafts, s.workspace, pending?.text ?? question.content),
+        composerFocus: s.composerFocus + 1
+      }))
+      state.notify(!original && evidence?.truncated
+        ? '仅恢复了上次发送的选区片段，请核对后发送。'
+        : '已恢复原问题，请核对来源后发送。')
     },
 
     stopAnswer: (reqId) => {
@@ -2517,24 +2563,30 @@ export const useStore = create<Store>((set, get) => {
         }))
         const raw = event.text ?? message?.content ?? ''
         const parsed = parseAnswerMulti(raw, multiDocs, fallbackFileId)
+        const empty = !hasAnswerBody(parsed.content)
+        if (!event.stopped && !empty && message?.questionMessageId) {
+          const question = state.messages.find(m => m.id === message.questionMessageId)
+          if (question) retrySelections.delete(question)
+        }
         set((s) => ({
           streaming: null,
           messages: s.messages.map((m) =>
             m.id === streaming.messageId
               ? {
                   ...m,
-                  content: parsed.content || m.content,
+                  content: empty ? '' : parsed.content,
                   reasoning: event.reasoning || m.reasoning,
                   citations: parsed.citations,
                   usage: event.usage ?? m.usage,
                   webSources: event.webSources?.length ? event.webSources : m.webSources,
-                  status: event.stopped ? 'stopped' : 'done'
+                  status: event.stopped ? 'stopped' : empty ? 'error' : 'done',
+                  error: !event.stopped && empty ? '模型未返回回答正文，请重新尝试。' : undefined
                 }
               : m
           )
         }))
         persist()
-        if (!event.stopped && autoMeta?.shouldAutoCompact && get().workspace.autoCompact) {
+        if (!event.stopped && !empty && autoMeta?.shouldAutoCompact && get().workspace.autoCompact) {
           void get().compactSession(autoMeta.sessionId, { silent: true })
         }
         return
@@ -2727,13 +2779,7 @@ export const useStore = create<Store>((set, get) => {
       if (state.compactingSessionId) return false
       const session = state.sessions.find((item) => item.id === sessionId)
       if (!session) return false
-      const valid = state.messages.filter((m) => m.sessionId === sessionId && m.content.trim() && m.status !== 'error')
-      let startIdx = 0
-      if (session.contextResetAfterId) {
-        const resetIdx = valid.findIndex((m) => m.id === session.contextResetAfterId)
-        if (resetIdx >= 0) startIdx = resetIdx + 1
-      }
-      const afterReset = valid.slice(startIdx)
+      const afterReset = completedHistory(state.messages.filter(m => m.sessionId === sessionId), session.contextResetAfterId)
       let uncompacted = afterReset
       let previousSummary: string | undefined
       if (session.summary?.trim() && session.summaryUpToId) {

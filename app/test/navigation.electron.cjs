@@ -38,6 +38,8 @@ app.whenReady().then(async () => {
   const wc = win.webContents
   await win.loadURL('data:text/html,<p>Reading notes</p>')
   const pdf = await wc.printToPDF({})
+  const recovery = []
+  let testingRecovery = false
   for (const [key, handler] of Object.entries({
     'app:state': () => ({ state: saved, auth: {}, version: '1' }),
     'app:save': (_, state) => { saved = state; return true },
@@ -49,9 +51,19 @@ app.whenReady().then(async () => {
     'files:probe': (_, p) => files.find(f => f.path === p),
     'ai:start': (event, reqId, request) => {
       assert.ok(request.demoText)
+      if (testingRecovery) {
+        recovery.push(request.messages)
+        const send = (channel, data) => setTimeout(() => event.sender.send(channel, { reqId, ...data }), 80)
+        if (recovery.length === 1) send('ai:error', { message: '模拟连接中断' })
+        if (recovery.length === 2) send('ai:done', { reasoning: '只有思考', text: '' })
+        // The third request stays pending until Stop is clicked.
+        if (recovery.length === 4) send('ai:done', { text: '已恢复回答' })
+        return true
+      }
       setTimeout(() => event.sender.send('ai:done', { reqId, text: request.demoText }), 1800)
       return true
     },
+    'ai:cancel': (event, reqId) => event.sender.send('ai:done', { reqId, stopped: true, text: '' }),
     'office:converters': () => ({ available: false, engines: [] })
   })) ipcMain.handle(key, handler)
   await win.loadFile(path.join(root, 'dist/index.html'))
@@ -71,9 +83,62 @@ app.whenReady().then(async () => {
   assert.match(saved.notes.find(n => n.title === '课堂摘录').body, /演示模式/)
   assert.match(saved.notes.find(n => n.title === '课堂摘录').body, /可用性测试应当观察用户能否独立完成任务。/)
   assert.ok(saved.notes.filter(n => n.title !== '课堂摘录').every(n => !n.body.includes('演示模式')))
+  testingRecovery = true
+  await wc.executeJavaScript('(' + checkChatRecovery.toString() + ')()')
+  assert.equal(recovery.length, 4)
+  assert.deepEqual(recovery[3].map(m => m.role), ['user', 'assistant', 'user'])
+  assert.doesNotMatch(JSON.stringify(recovery[3]), /断网问题|空回复问题|主动停止问题/)
+  assert.match(recovery[3].at(-1).content, /恢复后的提问/)
+  assert.deepEqual(saved.messages.filter(m => m.role === 'assistant').map(m => m.status), ['done', 'error', 'error', 'stopped', 'done'])
+  assert.equal(new Set(saved.messages.map(m => m.sessionId)).size, 1)
+  assert.equal(saved.messages.at(-1).questionMessageId, saved.messages.at(-2).id)
   console.log('Navigation checks passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })
+
+async function checkChatRecovery () {
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const until = async (check, label) => {
+    for (let i = 0; i < 60; i++) {
+      if (check()) return
+      await wait(50)
+    }
+    throw Error('Missing ' + label + ': ' + last()?.innerText)
+  }
+  const composer = () => document.querySelector('.composer textarea')
+  const last = () => [...document.querySelectorAll('.msg-assistant')].at(-1)
+  const send = () => document.querySelector('.composer [aria-label="发送"]')
+  const stop = () => document.querySelector('.composer [aria-label="停止生成"]')
+  const type = async value => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(composer(), value)
+    composer().dispatchEvent(new Event('input', { bubbles: true }))
+    await wait(60)
+  }
+  for (const [question, expected] of [
+    ['断网问题', '模拟连接中断'], ['空回复问题', '未返回回答正文'],
+    ['主动停止问题', '已停止生成'], ['恢复后的提问', '已恢复回答']
+  ]) {
+    await type(question)
+    await until(() => send() && !send().disabled, 'enabled send')
+    send().click()
+    if (question === '主动停止问题') {
+      await until(stop, 'stop before first token')
+      stop().click()
+    }
+    await until(() => send() && last()?.innerText.includes(expected), expected)
+    if (question === '恢复后的提问') break
+    const retry = last().querySelector('.msg-foot button')
+    if (!retry || retry.textContent !== '重新尝试' || last().innerText.includes('整理到笔记')) throw Error('Invalid failure actions')
+    await type('新草稿')
+    retry.click()
+    await wait(60)
+    if (composer().value !== '新草稿') throw Error('Retry overwrote a newer draft')
+    await type('')
+    retry.click()
+    await until(() => composer().value === question && send() && !send().disabled, 'editable retry')
+  }
+  await wait(550)
+}
 
 async function checkCapture () {
   const el = selector => document.querySelector(selector)

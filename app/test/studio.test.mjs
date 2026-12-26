@@ -54,6 +54,15 @@ test('quiz follow-ups reject empty answers but respect stopping before or after 
   }
 })
 
+test('cancelling a follow-up settles once and ignores late model events', async () => {
+  const { promise, resolve, reject } = Promise.withResolvers()
+  const pending = new Map([['q', { text: '已收到', onDelta () {}, resolve, reject }]])
+  assert.equal(handleStudioEvent(pending, { reqId: 'q', type: 'done', stopped: true }), true)
+  assert.equal(await promise, '已收到')
+  assert.equal(handleStudioEvent(pending, { reqId: 'q', type: 'delta', delta: '过期' }), false)
+  assert.equal(pending.size, 0)
+})
+
 let seq = 0
 const nextId = () => `id_${++seq}`
 

@@ -2813,8 +2813,9 @@ export const useStore = create<Store>((set, get) => {
     },
 
     cancelStudioAI: (reqId) => {
-      if (!reqId) return
-      window.cs.cancelAI(reqId)
+      // Release the local turn even when the provider never acknowledges cancellation.
+      if (!reqId || !handleStudioEvent(studioPending, { type: 'done', stopped: true, reqId })) return
+      void window.cs.cancelAI(reqId).catch(() => get().notify('已停止接收回答，模型服务未确认取消。', 'error'))
     },
 
     setStudioCourse: (kind, id, courseId) => {

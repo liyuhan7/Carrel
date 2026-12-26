@@ -173,7 +173,7 @@ export function StudyStudio ({
     toast: string
   } | null>(null)
   // Reserve the turn while local sources load, before the AI request has an id.
-  const chatReqRef = useRef<{ reqId: string; key: string; prompt: string } | null>(null)
+  const chatReqRef = useRef<{ reqId: string; key: string; prompt: string; quizId: string; questionId: string } | null>(null)
 
   useEffect(() => {
     return () => {
@@ -489,12 +489,11 @@ export function StudyStudio ({
   const handleSendQuizChat = async (question: QuizQuestion, text: string) => {
     if (!activeQuiz || chatReqRef.current || isDemoModel) return
     const key = `${activeQuiz.id}:${question.id}`
-    const request = { reqId: '', key, prompt: text }
+    const request = { reqId: '', key, prompt: text, quizId: activeQuiz.id, questionId: question.id }
     chatReqRef.current = request
     setChatInputs(prev => ({ ...prev, [key]: '' }))
     const history = questionChats[key] ?? []
     const nextMessages: QuizChatMessage[] = [...history, { role: 'user', content: text }]
-    // Only completed pairs enter the history sent to the next request.
     setChatErrors((prev) => {
       if (!prev[key]) return prev
       const copy = { ...prev }
@@ -514,6 +513,7 @@ export function StudyStudio ({
       request.reqId = reqId
       const reply = (await promise).trim()
       if (chatReqRef.current !== request) return
+      // Only completed pairs enter the history sent to the next request.
       if (reply) {
         setQuestionChats((prev) => ({
           ...prev,
@@ -533,7 +533,7 @@ export function StudyStudio ({
     }
   }
 
-  const handleStopQuizChat = () => {
+  function handleStopQuizChat () {
     const request = chatReqRef.current
     if (request?.reqId) cancelStudioAI(request.reqId)
     else {
@@ -542,6 +542,13 @@ export function StudyStudio ({
       setChatStreaming(null)
     }
   }
+
+  // This also covers history navigation and moving/deleting the active quiz.
+  useEffect(() => {
+    const request = chatReqRef.current
+    if (request && (tab !== 'quiz' || activeQuiz?.id !== request.quizId ||
+      !activeQuiz.questions.some(q => q.id === request.questionId))) handleStopQuizChat()
+  }, [tab, activeQuiz])
 
   const handleClearQuizChat = (questionId: string) => {
     if (!activeQuiz) return
@@ -708,7 +715,7 @@ export function StudyStudio ({
             <label className="studio-sec-label studio-course">
               当前课程
               <Select className="select" aria-label="切换学习工坊课程" value={courseId ?? ''}
-                disabled={generating || gradingId !== null}
+                disabled={generating || gradingId !== null || chatStreaming !== null}
                 onChange={event => onCourseChange(event.target.value || null)}>
                 <option value="">未归类</option>
                 <CourseOptions />

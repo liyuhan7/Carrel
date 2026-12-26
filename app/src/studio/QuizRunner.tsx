@@ -76,6 +76,7 @@ export function QuizRunner ({
   const correct = quiz.questions.filter(q => q.type === 'choice' && q.userChoice === q.answerIndex).length
   const visible = quiz.questions.filter(q => filter === 'all' || q.id === lastSubmitted ||
     (filter === 'todo' ? !answered(q, exam) : review.includes(q)))
+  const chatVisible = visible.some(q => openChats[q.id] && chatStreaming?.key === `${quiz.id}:${q.id}`)
   const setFilter = (filter: QuizSet['filter']) => {
     setLastSubmitted(null)
     saveQuiz({ ...quiz, filter })
@@ -141,6 +142,9 @@ export function QuizRunner ({
             ? '选择题答对 ' + correct + ' / ' + quiz.questions.filter(q => q.type === 'choice').length + ' · 主观题请逐题选择批改方式'
             : '选择后立即反馈，重做保留历史。'}</span>
         <div className="quiz-mode-actions">
+          {chatStreaming && !chatVisible && (
+            <button type="button" className="btn btn-small" onClick={onStopChat}>停止追问</button>
+          )}
           {exam ? <>
             <button type="button" className="link" onClick={() => {
               if (confirm) setConfirm(false)

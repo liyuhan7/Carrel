@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
     'files:probe': (_, p) => files.find(f => f.path === p),
     'ai:start': (event, reqId, request) => {
       assert.ok(request.demoText)
-      setTimeout(() => event.sender.send('ai:done', { reqId, text: request.demoText }), 15)
+      setTimeout(() => event.sender.send('ai:done', { reqId, text: request.demoText }), 700)
       return true
     },
     'office:converters': () => ({ available: false, engines: [] })
@@ -186,6 +186,9 @@ async function check () {
   const explain = () => [...document.querySelectorAll('.selection-pop button')].find(btn => btn.textContent.includes('AI 解释'))
   await until(explain, 'Selection menu')
   explain().click()
+  await until(() => el(back).disabled && el(forward).disabled && el('.msg-assistant'), 'Lock history while answering')
+  navigate('ArrowLeft')
   await until(() => !el(rail) && el('.msg-assistant')?.innerText.includes('演示模式'), 'Show the explanation in the expanded AI pane')
+  await until(() => !el(back).disabled && el('.md-page p'), 'Unlock history after generation')
   await wait(500)
 }

@@ -158,6 +158,7 @@ interface Store extends PersistedState {
 
   importPaths: (paths: string[], courseId?: string | null) => Promise<void>
   refreshFileAvailability: (id: string) => Promise<void>
+  prepareFile: (id: string) => Promise<{ resourceId: string | null } | null>
   openFile: (id: string) => Promise<void>
   openFromLibrary: (id: string) => Promise<void>
   closeTab: (id: string) => void
@@ -1070,12 +1071,14 @@ export const useStore = create<Store>((set, get) => {
       persist()
     },
 
-    openFile: async (id) => {
+    // Both normal opens and history restores need text and Office previews.
+    // Preparing must not change the current view, session or recent-file order.
+    prepareFile: async (id) => {
       const file = get().files.find((f) => f.id === id)
-      if (!file) return
+      if (!file) return null
       if (file.missing) {
         get().notify('原始文件已不在原位置，无法打开', 'error')
-        return
+        return null
       }
       // >>> integration:course-reading-annotation
       // A file replaced outside Carrel keeps its Resource but must be re-parsed,
@@ -1138,6 +1141,15 @@ export const useStore = create<Store>((set, get) => {
       // >>> integration:course-reading-annotation
       const resourceId = await get().ensureFileResource(id)
       // <<< integration:course-reading-annotation
+      if (!get().files.some(f => f.id === id && !f.missing && f.hash === file.hash)) return null
+      if (needsPdfConvert) void get().convertFileToPdf(id)
+      return { resourceId }
+    },
+
+    openFile: async (id) => {
+      const prepared = await get().prepareFile(id)
+      if (!prepared) return
+      const { resourceId } = prepared
       set((s) => {
         const tabs = s.workspace.tabs.includes(id) ? s.workspace.tabs : [...s.workspace.tabs, id]
         const savedPage = resourceId ? s.readingStates?.[resourceId]?.location.page : undefined
@@ -1154,9 +1166,6 @@ export const useStore = create<Store>((set, get) => {
         }
       })
       persist()
-      if (needsPdfConvert) {
-        void get().convertFileToPdf(id)
-      }
     },
 
     refreshFileAvailability: async (id) => {

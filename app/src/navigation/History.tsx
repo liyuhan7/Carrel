@@ -62,7 +62,6 @@ let generation = 0
 
 function restore (target:Place) {
   const seq = ++generation
-  restoring = true
   const s = useStore.getState()
   const file = target.file && s.files.some(f=>f.id===target.file && !f.missing) ? target.file : null
   const notes = restoreNoteTabs({ noteTabs:target.noteTabs, activeNoteId:target.note }, s.notes)
@@ -78,7 +77,6 @@ function restore (target:Place) {
     }
   }, target.page)
   if (target.ui.searchRow !== undefined) useIndexUi.getState().openSearch()
-  restoring = false
   // Wait for React mounts, then restore positions when the lazy page stack has dimensions.
   requestAnimationFrame(() => {
     if (seq !== generation) return
@@ -122,21 +120,45 @@ function restore (target:Place) {
 
 export function History () {
   const [,refresh] = useReducer(x=>x+1,0)
-  const move = (dir:'back'|'forward') => {
+  const streaming = useStore(s => !!s.streaming)
+  const move = async (dir:'back'|'forward') => {
     const s = useStore.getState()
-    const target = history.step(dir,snapshot(s), p =>
+    if (s.streaming || restoring) return
+    const valid = (p:Place) =>
       !(p.view === 'workspace' && p.file && !s.files.some(f=>f.id===p.file && !f.missing)) &&
-      !(p.view === 'course' && p.courseId && !s.courses.some(c=>c.id===p.courseId)))
-    if (target) restore(target)
-    else s.notify('这处记录已不可用')
-    refresh()
+      !(p.view === 'course' && p.courseId && !s.courses.some(c=>c.id===p.courseId))
+    const target = history.peek(dir, valid)
+    if (!target) {
+      refresh()
+      return s.notify('这处记录已不可用')
+    }
+    const seq = ++generation
+    const from = snapshot(s)
+    if (target.file && target.view === 'workspace') {
+      try {
+        if (!await s.prepareFile(target.file)) return
+      } catch {
+        if (seq === generation) s.notify('无法加载历史记录中的资料，请重试。', 'error')
+        return
+      }
+    }
+    // An intervening click, scroll, or new turn supersedes the pending restore.
+    if (seq !== generation || useStore.getState().streaming || history[dir].at(-1) !== target) return
+    restoring = true
+    try {
+      history.step(dir, from, valid)
+      restore(target)
+    } finally {
+      restoring = false
+      refresh()
+    }
   }
   useEffect(()=>{
     let last: Place | undefined
     const record = (s:State) => {
       if (restoring || !s.hydrated) return
       const from = snapshot(s)
-      if (last && last.view === from.view && last.file === from.file && last.note === from.note &&
+      if (last && last.view === from.view && last.courseId === from.courseId && last.file === from.file && last.note === from.note &&
         last.session === from.session && last.page === from.page) return
       last = from
       history.visit(from)
@@ -160,7 +182,7 @@ export function History () {
       if (s.view!==p.view || s.workspace.activeTab!==p.workspace.activeTab ||
         s.workspace.activeNoteId!==p.workspace.activeNoteId || s.courseId!==p.courseId ||
         (s.workspace.activeSessionId!==p.workspace.activeSessionId && !s.streaming)) {
-        if (!last) record(p)
+        if (!last || last.courseId !== p.courseId) record(p)
       }
     })
     const focus = useNoteUi.subscribe((s,p)=>{ if (!last && s.focus && s.focus!==p.focus) record(useStore.getState()) })
@@ -173,10 +195,10 @@ export function History () {
   },[])
   const back = history.back.at(-1), next = history.forward.at(-1)
   return <div className="trail" role="group" aria-label="浏览历史">
-    <button type="button" className="icon-btn" aria-label="返回上一位置" title={'返回'+(back?.label ?? '')+' (Alt+←)'} disabled={!back} onClick={()=>move('back')}>
+    <button type="button" className="icon-btn" aria-label="返回上一位置" title={'返回'+(back?.label ?? '')+' (Alt+←)'} disabled={streaming || !back} onClick={()=>move('back')}>
       <IconArrowLeft size={18} />
     </button>
-    <button type="button" className="icon-btn" aria-label="前进到下一位置" title={'前进'+(next?.label ?? '')+' (Alt+→)'} disabled={!next} onClick={()=>move('forward')}>
+    <button type="button" className="icon-btn" aria-label="前进到下一位置" title={'前进'+(next?.label ?? '')+' (Alt+→)'} disabled={streaming || !next} onClick={()=>move('forward')}>
       <IconArrowRight size={18} />
     </button>
   </div>

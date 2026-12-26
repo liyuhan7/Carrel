@@ -14,6 +14,7 @@ test('page questions use a durable anchor and can be solved, reopened and undone
     transactions: { run: (_id, prepare) => prepare({}) }
   })
   const selection = pageDoubtSelection('r', 'f:pdf', 7)
+  assert.equal(selection.selector.point, true)
   const item = await service.create({ selection, kind: 'note', style: { color: '#966327' }, body: '这页的推导', doubt: 'open', wholePage: true })
   const files = [{ id: 'f' }]
   const resources = { r: { kind: 'document', sourceId: 'f' } }

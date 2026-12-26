@@ -31,7 +31,7 @@ export function listDoubts (
 export function pageDoubtSelection (resourceId: string, revision: string, page: number): SelectionDraft {
   return {
     kind: 'region', resourceId, revision,
-    selector: { type: 'document-region', page, geometry: { type: 'rect', rect: [0.92, 0.035, 0.04, 0.04] } }
+    selector: { type: 'document-region', page, point: true, geometry: { type: 'rect', rect: [0.92, 0.035, 0.04, 0.04] } }
   }
 }
 

@@ -1,11 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { questionTarget } from '../src/lib/contextEngine.ts'
-import { annotationQuestion } from '../src/reader/annotationQuestion.ts'
+import { annotationQuestion, pageMarker } from '../src/reader/annotationQuestion.ts'
 
 const annotation = { id: 'a1', resourceId: 'doc', kind: 'note' }
 const anchor = selector => ({ accepted: { selector, revision: 'v1' } })
 const region = { type: 'document-region', page: 2, geometry: { type: 'rect', rect: [.1, .2, .3, .4] } }
+
+test('page markers and legacy edge clicks skip cropping but an intentional small crop survives', () => {
+  const click = { ...region, geometry: { type: 'rect', rect: [.99, .1, .01, .024] } }
+  assert.equal(pageMarker(region, { ...annotation, wholePage: true }), 'whole')
+  assert.equal(pageMarker(click, annotation), 'point')
+  assert.equal(pageMarker({ ...click, point: false }, annotation), undefined)
+  assert.equal(pageMarker({ ...region, point: true }), 'point')
+  assert.equal(pageMarker(region, annotation), undefined)
+})
 
 test('a comment becomes editable text, retaining an explicit region or text origin', () => {
   for (const selector of [region, { type: 'document-text', page: 2, quote: { exact: '摘录' } }]) {

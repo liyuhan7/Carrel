@@ -1,7 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { renderNoteMarkdown, renderMarkdownDocument } from '../src/lib/markdownDoc.ts'
+import { markdownHeadingId, renderNoteMarkdown, renderMarkdownDocument } from '../src/lib/markdownDoc.ts'
 import { looksLikeMarkdown, markdownToEditorHtml } from '../src/notes/markdownCodec.ts'
+
+test('note fragments share the heading slug rules and preserve duplicate ids', () => {
+  const { headings } = renderNoteMarkdown('## 测试 A!\n\n## 测试 A!')
+  assert.equal(markdownHeadingId('#测试%20A!', headings), 'note-md-h-测试-a')
+  assert.equal(markdownHeadingId('#测试-a-1', headings), headings[1].id)
+  assert.equal(markdownHeadingId('#' + headings[1].id, headings), headings[1].id)
+  assert.equal(markdownHeadingId('#%ZZ', headings), undefined)
+})
 
 test('reading view preserves source links, notes, math, code, tables and task lists with stable Markdown offsets', () => {
   const raw = [

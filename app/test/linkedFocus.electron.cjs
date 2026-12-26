@@ -11,7 +11,12 @@ app.whenReady().then(async () => {
         "import { observeLinks } from './src/navigation/linkedFocus.ts'",
         "import { useStore, textCache } from './src/store.ts'",
         "import { jumpCitation, jumpEvidence } from './src/evidence/jump.ts'",
-        '(' + check.toString() + ')(observeLinks, useStore, textCache, jumpCitation, jumpEvidence)'
+        "import { createElement } from 'react'",
+        "import { createRoot } from 'react-dom/client'",
+        "import { NoteReader } from './src/notes/NoteReader.tsx'",
+        "import { AnnotationSources } from './src/notes/AnnotationSource.tsx'",
+        "import { SourceInsertButton } from './src/notes/SourceInsertButton.tsx'",
+        '(' + check.toString() + ')(observeLinks, useStore, textCache, jumpCitation, jumpEvidence, createElement, createRoot, NoteReader, AnnotationSources, SourceInsertButton)'
       ].join('\n'),
       resolveDir: process.cwd()
     },
@@ -24,6 +29,8 @@ app.whenReady().then(async () => {
       }
     }],
     write: false,
+    loader: { '.css': 'empty' },
+    jsx: 'automatic',
     bundle: true
   })
   await win.webContents.executeJavaScript(outputFiles[0].text)
@@ -34,7 +41,7 @@ app.whenReady().then(async () => {
   app.exit(1)
 })
 
-async function check (observeLinks, store, cache, jumpCitation, jumpEvidence) {
+async function check (observeLinks, store, cache, jumpCitation, jumpEvidence, h, createRoot, Reader, Sources, Insert) {
   const text = (resourceId, page) => ({ resourceId, accepted: { selector: {
     type: 'document-text', page, quote: { exact: '摘录' }
   } } })
@@ -92,4 +99,32 @@ async function check (observeLinks, store, cache, jumpCitation, jumpEvidence) {
   evidence.regionDraft.revision = 'v1:new'
   await jumpEvidence({ ...message, evidence }, 'a', 1, '', rects)
   if (!store.getState().focusQuote.rects || notices.length !== 1) throw Error('Valid region lost')
+
+  const root = createRoot(document.body.appendChild(document.createElement('div')))
+  const render = async element => {
+    root.render(element)
+    await new Promise(resolve => setTimeout(resolve, 80))
+  }
+  const statusInput = {
+    links: { ref1: { toAnchorId: 'match' }, ref2: { toAnchorId: 'match' } },
+    anchors, resources: {}, notes: [], files: [], refs: []
+  }
+  const annotations = new Map(['ref1', 'ref2'].map(id => [id, { id, kind: 'note' }]))
+  await render(h(Sources.Provider, { value: annotations }, h(Reader, {
+    noteId: 'n', statusInput, body: '[资料 · 第 1 页〔1〕](csref:ref1) [〔2〕](csref:ref2)'
+  })))
+  const toggle = document.querySelector('.source-fold')
+  const actions = document.querySelectorAll('.note-annotation-source')
+  if (!toggle || actions.length !== 2) throw Error('Annotations broke same-page folding')
+  toggle.click()
+  if (!actions[1].hidden || actions[0].hidden) throw Error('Fold did not hide its annotation action')
+  toggle.click()
+  if (actions[1].hidden) throw Error('Missing expanded annotation')
+  await render(h(Insert, { openSignal: 0 }))
+  await render(h(Insert, { openSignal: 1 }))
+  if (!document.querySelector('.popover-wrap [role=menu]')) throw Error('Source command did not open')
+  await render(null)
+  await render(h(Insert, { openSignal: 1 }))
+  if (document.querySelector('.popover-wrap [role=menu]')) throw Error('Old command reopened on remount')
+  root.unmount()
 }

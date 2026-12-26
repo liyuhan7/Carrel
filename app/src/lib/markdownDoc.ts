@@ -125,7 +125,8 @@ export function markdownHeadingId (href: string, headings: HeadingItem[]): strin
   try {
     const fragment = decodeURIComponent(href.slice(1))
     const normalized = slugifyHeading(fragment, new Map())
-    return headings.find(({ id }) => id === fragment || id === normalized)?.id
+    return headings.find(({ id }) => id === fragment)?.id ??
+      headings.find(({ id }) => id === normalized || id === 'note-' + normalized)?.id
   } catch {
     return undefined
   }

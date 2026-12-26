@@ -36,8 +36,10 @@ export function SourceInsertButton ({
   const createMessageLink = useStore((s) => s.createMessageLink)
   const notify = useStore((s) => s.notify)
 
+  const previousSignal = useRef(openSignal)
   useEffect(() => {
-    if (openSignal > 0) setOpen(true)
+    if (openSignal !== previousSignal.current && openSignal > 0) setOpen(true)
+    previousSignal.current = openSignal
   }, [openSignal])
 
   const activeFile = files.find((file) => file.id === workspace.activeTab)

@@ -3,7 +3,7 @@ import { AnnotationSources, annotationLabel, annotationTitle, revealAnnotation }
 import { useStore } from '../store'
 import { ReflectionForm } from './ReflectionForm'
 import { originsByOffset, readingCue } from './recall'
-import { renderNoteMarkdown } from '../lib/markdownDoc'
+import { markdownHeadingId, renderNoteMarkdown } from '../lib/markdownDoc'
 import { resolveNoteImageUrl } from './noteImageCache'
 import { sourceStatus, type SourceStatusInput } from './sourceStatus'
 import './noteReader.css'
@@ -70,7 +70,7 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
 
   // Hydrate a separate action beside each retained source without changing Markdown.
   useEffect(() => {
-    const buttons: HTMLButtonElement[] = []
+    const buttons = new Map<HTMLElement, HTMLButtonElement>()
     for (const link of root.current?.querySelectorAll<HTMLAnchorElement>('a[data-ref]') ?? []) {
       const item = annotationSources.get(link.dataset.ref!)
       if (!item || link.classList.contains('region-image-link')) continue
@@ -82,14 +82,10 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
       button.textContent = '↗ ' + annotationLabel(item)
       button.onclick = () => void revealAnnotation(item.id)
       link.after(button)
-      buttons.push(button)
+      buttons.set(link, button)
     }
-    return () => buttons.forEach(button => button.remove())
-  }, [blocks, annotationSources])
 
-  // Only fold consecutive numbered footer links whose stored anchors agree.
-  // Leave the Markdown untouched so copying, editing and undo keep every link.
-  useEffect(() => {
+    // Treat each link and its associated annotation action as one foldable item.
     const cleanups: Array<() => void> = []
     const pageKey = (el: HTMLElement) => {
       const anchor = sourceStatus(el.dataset.ref!, statusInput).anchor
@@ -103,6 +99,7 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
       const rest: HTMLElement[] = []
       for (let next = first.nextSibling; next; next = next.nextSibling) {
         if (next.nodeType === Node.TEXT_NODE && !next.textContent?.trim()) continue
+        if (next instanceof HTMLButtonElement && next.classList.contains('note-annotation-source')) continue
         if (!(next instanceof HTMLAnchorElement) || !next.dataset.ref ||
           !/^〔\d+〕$/.test(next.textContent ?? '') || pageKey(next) !== key) break
         rest.push(next)
@@ -115,15 +112,24 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
         toggle.setAttribute('aria-expanded', String(open))
         toggle.textContent = open ? '收起' : '另 ' + rest.length + ' 处 ▾'
         toggle.setAttribute('aria-label', (open ? '收起' : '展开') + '同页另外 ' + rest.length + ' 处来源')
-        rest.forEach(link => { link.hidden = !open })
+        for (const link of rest) {
+          link.hidden = !open
+          const action = buttons.get(link)
+          if (action) action.hidden = !open
+        }
       }
       toggle.onclick = () => expand(toggle.getAttribute('aria-expanded') !== 'true')
-      rest.at(-1)!.after(toggle)
+      const last = rest.at(-1)!
+      const end = buttons.get(last) ?? last
+      end.after(toggle)
       expand(true)
       cleanups.push(() => { toggle.remove(); rest.forEach(link => { link.hidden = false }) })
     }
-    return () => cleanups.forEach(cleanup => cleanup())
-  }, [blocks, statusInput])
+    return () => {
+      cleanups.forEach(cleanup => cleanup())
+      buttons.forEach(button => button.remove())
+    }
+  }, [blocks, statusInput, annotationSources])
 
   useImperativeHandle(ref, () => ({
     reveal (offset) {
@@ -170,7 +176,8 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
           event.preventDefault()
           if (link.dataset.ref) onOpenRef(link.dataset.ref)
           else if (href.startsWith('#')) {
-            try { jump('note-md-h-' + decodeURIComponent(href.slice(1))) } catch { /* invalid local fragment */ }
+            const id = markdownHeadingId(href, headings)
+            if (id) jump(id)
           }
         }}
       >

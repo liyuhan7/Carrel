@@ -6,6 +6,7 @@ import {
   buildQuestionNoteMarkdown,
   buildQuizFollowUpSystemPrompt,
   extractJsonBlock,
+  followUpSources,
   gradeDemoSubjectiveAnswer,
   mapForDisplay,
   mindMapBranchToMarkdown,
@@ -75,6 +76,16 @@ const sampleSources = {
     { id: 'n1', title: '第四讲笔记', body: '启发式评估和放声思考配合使用' }
   ]
 }
+
+test('follow-ups keep sources across courses and never substitute the new course defaults', () => {
+  const files = [{ id: 'new' }, { id: 'original' }, { id: 'cited' }]
+  const notes = [{ id: 'unrelated' }, { id: 'notebook' }]
+  const quiz = { sourceFileIds: ['original', 'missing', 'cited'], sourceNoteIds: ['notebook'] }
+  assert.deepEqual(followUpSources(quiz, { kind: 'file', id: 'cited' }, files, notes),
+    { files: [files[2], files[1]], notes: [notes[1]] })
+  assert.deepEqual(followUpSources({ sourceFileIds: [], sourceNoteIds: [] }, { kind: 'note', id: 'notebook' }, files, notes),
+    { files: [], notes: [notes[1]] })
+})
 
 test('extractJsonBlock parses fenced JSON and raw JSON cleanly', () => {
   const fenced = '```json\n{"title":"测试","ok":true}\n```'

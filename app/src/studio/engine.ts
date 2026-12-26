@@ -178,6 +178,19 @@ export function parseGradingResponse (rawText: string): QuizGrading {
 
 // ─── Prompts for real LLM providers ───────────────────────────────────────
 
+/** Resolve the original question and quiz across courses, independent of generator defaults. */
+export function followUpSources<F extends { id: string }, N extends { id: string }> (
+  quiz: Pick<QuizSet, 'sourceFileIds' | 'sourceNoteIds'>, source: StudySourceRef | undefined,
+  files: F[], notes: N[]
+) {
+  const pick = <T extends { id: string }>(items: T[], ids: string[], kind: 'file' | 'note') => {
+    const byId = new Map(items.map(item => [item.id, item]))
+    const ordered = new Set(source?.kind === kind ? [source.id, ...ids] : ids)
+    return Array.from(ordered, id => byId.get(id)).filter((item): item is T => !!item)
+  }
+  return { files: pick(files, quiz.sourceFileIds, 'file'), notes: pick(notes, quiz.sourceNoteIds, 'note') }
+}
+
 export function serializeStudioSources (sources: StudioSourceInput, maxChars = 14000): string {
   const blocks: string[] = []
   const totalCount = Math.max(1, sources.files.length + sources.notes.length)

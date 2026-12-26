@@ -25,6 +25,7 @@ import {
   buildMindMapPrompt,
   buildQuizFollowUpSystemPrompt,
   buildQuizPrompt,
+  followUpSources,
   gradeDemoSubjectiveAnswer,
   mapForDisplay,
   mindMapBranchToMarkdown,
@@ -437,38 +438,28 @@ export function StudyStudio ({
   }
 
   const gatherFollowUpSourcesText = async (question: QuizQuestion): Promise<string> => {
-    const fileIdSet = new Set<string>(selectedFileIds)
-    const noteIdSet = new Set<string>(selectedNoteIds)
-    if (fileIdSet.size === 0 && activeQuiz) {
-      for (const id of activeQuiz.sourceFileIds) fileIdSet.add(id)
-    }
-    if (noteIdSet.size === 0 && activeQuiz) {
-      for (const id of activeQuiz.sourceNoteIds) noteIdSet.add(id)
-    }
-    if (question.source?.kind === 'file') fileIdSet.add(question.source.id)
-    if (question.source?.kind === 'note') noteIdSet.add(question.source.id)
+    if (!activeQuiz) return ''
+    const { files: pickedFiles, notes: pickedNotes } = followUpSources(activeQuiz, question.source, files, notes)
 
     const blocks: string[] = []
     const budget = Math.min(allocateBudget(route?.model.contextWindow).studioMaxChars, 10000)
 
     const source = question.source
-    if (source?.kind === 'file' && source.page) {
-      const srcFile = courseFiles.find((f) => f.id === source.id)
-      if (srcFile) {
-        const pages = await readSourcePages(srcFile.id)
-        const excerpt = pages[source.page - 1]?.trim().slice(0, 2400)
-        if (excerpt) {
-          blocks.push(`=== 题目出处：${srcFile.name} · 第 ${source.page} 页 ===\n${excerpt}`)
-        }
-      }
-    }
-
-    const pickedFiles = courseFiles.filter((f) => fileIdSet.has(f.id))
-    const pickedNotes = courseNotes.filter((n) => noteIdSet.has(n.id))
     const resolvedFiles: StudioSourceInput['files'] = []
     for (const file of pickedFiles) {
       const pages = await readSourcePages(file.id)
+      if (source?.kind === 'file' && source.id === file.id && source.page) {
+        const excerpt = pages[source.page - 1]?.trim().slice(0, 2400)
+        if (excerpt) {
+          blocks.push(`=== 题目出处：${file.name} · 第 ${source.page} 页 ===\n${excerpt}`)
+        }
+      }
       if (pages.length) resolvedFiles.push({ id: file.id, name: file.name, pages })
+    }
+    if (source?.kind === 'note') {
+      const note = pickedNotes.find(n => n.id === source.id)
+      const excerpt = note?.body.trim().slice(0, 2400)
+      if (note && excerpt) blocks.push(`=== 题目出处：${note.title || '未命名笔记'} ===\n${excerpt}`)
     }
     const extra = serializeStudioSources(
       {

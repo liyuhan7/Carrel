@@ -957,7 +957,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
 
           {selected ? (
             <AnnotationPopover
-              key={selected.items[0].annotation.id}
+              key={selected.items[selected.index]?.annotation.id}
               x={selected.x}
               y={selected.y}
               items={selected.items.map(item => displayResolved.find(entry => entry.annotation.id === item.annotation.id) ?? item)}

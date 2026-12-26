@@ -144,8 +144,9 @@ export function History () {
     }
     const key = (e:KeyboardEvent) => {
       if (e.key==='Enter' && useIndexUi.getState().searchOpen) { last=undefined; record(useStore.getState()) }
-      if (!e.altKey || !['ArrowLeft','ArrowRight'].includes(e.key) || document.querySelector('[aria-modal=true]')) return
+      if (!e.altKey || !['ArrowLeft','ArrowRight'].includes(e.key) || e.defaultPrevented || e.isComposing) return
       e.preventDefault()
+      if (document.querySelector('dialog:modal, [aria-modal="true"]')) return
       move(e.key==='ArrowLeft'?'back':'forward')
     }
     const stop = useStore.subscribe((s,p)=>{

@@ -115,5 +115,29 @@ async function check () {
   await tabs(1, '笔记一')
   await click(forward)
   await tabs(0)
+
+  function navigate (key) {
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }))
+  }
+  function input (element, value) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, value)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  async function keepDraft (selector, key) {
+    await click(selector)
+    const field = el('dialog:modal [data-dialog-input]')
+    input(field, '尚未提交的标题')
+    navigate(key)
+    await wait(100)
+    if (!field.closest('dialog:modal') || field.value !== '尚未提交的标题') throw Error('Lost draft on Alt+' + key)
+    await click('dialog:modal .modal-head button')
+  }
+  await click('.nav button:nth-child(2)')
+  await keepDraft('.courses-page header .btn-primary', 'ArrowLeft')
+  navigate('ArrowLeft')
+  await tabs(0)
+  await keepDraft('.note-tab-add', 'ArrowRight')
+  navigate('ArrowRight')
+  await until(() => el('.courses-page'), 'Forward after dismissing dialog')
   await wait(500)
 }

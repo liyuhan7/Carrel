@@ -163,7 +163,29 @@ async function check () {
   await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'opened',
     'Entering from the main menu starts with the full library')
   await click('.topbar-resume')
-  await click('.reader-pane .tab[aria-label="B提纲.md"]')
+  const docTabs = (names, active) => until(() =>
+    Array.from(document.querySelectorAll('.reader-pane .tab'), tab => tab.ariaLabel).join() === names.join() &&
+    el('.reader-pane .tab.is-active')?.ariaLabel === active, 'Expected tabs ' + names + ', active ' + active)
+  const a = 'A提纲.md', b = 'B提纲.md', pdf = 'Reading.pdf'
+  await docTabs([pdf, a], a)
+  await click(library)
+  await click('.name-cell [title="B提纲.md"]')
+  await docTabs([pdf, a, b], b)
+  await click('.reader-pane .tab.is-active .tab-close')
+  await docTabs([pdf, a], a)
+  await click(back)
+  await docTabs([pdf, a, b], b)
+  await click(forward)
+  await docTabs([pdf, a], a)
+  await click(back)
+  await click('.reader-pane .tab[aria-label="A提纲.md"] .tab-close')
+  await docTabs([pdf, b], b)
+  await click(back)
+  await docTabs([pdf, a, b], b)
+  await click(forward)
+  await docTabs([pdf, b], b)
+  await click(back)
+  await docTabs([pdf, a, b], b)
   await until(() => el('.md-page p'), 'Markdown reader')
   await click('[aria-label="收起 AI 区"]')
   const rail = '[title="展开 AI 学习助手"]'
@@ -186,5 +208,11 @@ async function check () {
   await until(() => el(stop), 'Switching back restores the stop control')
   await until(() => !el(rail) && el('.msg-assistant')?.innerText.includes('演示模式'), 'Show the explanation in the expanded AI pane')
   await until(() => !el(back).disabled && el('.md-page p'), 'Unlock history after generation')
+  for (const name of [pdf, a, b]) await click('.reader-pane .tab[aria-label="' + name + '"] .tab-close')
+  await docTabs([], undefined)
+  await click(back)
+  await docTabs([b], b)
+  await click(forward)
+  await docTabs([], undefined)
   await wait(500)
 }

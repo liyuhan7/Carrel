@@ -47,7 +47,7 @@ const snapshot = (s:State) => {
     s.view === 'workspace' ? (s.files.find(f=>f.id === file)?.name ?? '学习空间') + ' · 第 ' + page + ' 页' :
     { notes:'笔记', library:'资料', home:'首页', course:'课程详情', courses:'课程' }[s.view]
   return { label, view:s.view, courseId:s.courseId, file, page, session:w.activeSessionId, note:w.activeNoteId,
-    noteTabs:w.noteTabs, panel:w.readerPanel, ui, caret,
+    tabs:w.tabs, noteTabs:w.noteTabs, panel:w.readerPanel, ui, caret,
     library:s.view === 'library' ? s.library : undefined,
     scroll: panes.flatMap(selector => {
       const node = document.querySelector(selector)
@@ -63,18 +63,19 @@ let generation = 0
 function restore (target:Place) {
   const seq = ++generation
   const s = useStore.getState()
-  const file = target.file && s.files.some(f=>f.id===target.file && !f.missing) ? target.file : null
+  const available = new Set(s.files.filter(f => !f.missing).map(f => f.id))
+  const tabs = target.tabs.filter(id => available.has(id))
+  const file = target.file && available.has(target.file) ? target.file : tabs.at(-1) ?? null
+  if (file && !tabs.includes(file)) tabs.push(file)
   const notes = restoreNoteTabs({ noteTabs:target.noteTabs, activeNoteId:target.note }, s.notes)
   const library = target.library ?? s.library
   const validCourse = ['all', 'filed', 'unfiled'].includes(library.course) || s.courses.some(c=>c.id===library.course)
-  const session = s.sessions.find(t=>t.id===target.session && !t.archivedAt && (!file || t.scopeFileIds.includes(file)))
+  const session = s.sessions.find(t=>t.id===target.session && !t.archivedAt && file && t.scopeFileIds.includes(file))
   useIndexUi.getState().closeSearch()
   s.restoreNavigation({ view:target.view, courseId:target.courseId,
     library:validCourse ? library : { ...library, course:'all' },
-    workspace:{...s.workspace, ...notes, activeTab:file, activeSessionId:session?.id ?? null,
-      readerPanel:target.panel,
-      tabs:file && !s.workspace.tabs.includes(file) ? [...s.workspace.tabs,file] : s.workspace.tabs
-    }
+    workspace:{...s.workspace, ...notes, tabs, activeTab:file, activeSessionId:session?.id ?? null,
+      readerPanel:target.panel }
   }, target.page)
   if (target.ui.searchRow !== undefined) useIndexUi.getState().openSearch()
   // Wait for React mounts, then restore positions when the lazy page stack has dimensions.
@@ -159,7 +160,7 @@ export function History () {
       if (restoring || !s.hydrated) return
       const from = snapshot(s)
       if (last && last.view === from.view && last.courseId === from.courseId && last.file === from.file && last.note === from.note &&
-        last.session === from.session && last.page === from.page) return
+        last.session === from.session && last.page === from.page && last.tabs === from.tabs) return
       last = from
       history.visit(from)
       refresh()
@@ -180,6 +181,7 @@ export function History () {
     const stop = useStore.subscribe((s,p)=>{
       if (restoring || !p.hydrated) return
       if (s.view!==p.view || s.workspace.activeTab!==p.workspace.activeTab ||
+        (p.view === 'workspace' && s.workspace.tabs.length !== p.workspace.tabs.length) ||
         s.workspace.activeNoteId!==p.workspace.activeNoteId || s.courseId!==p.courseId ||
         (s.workspace.activeSessionId!==p.workspace.activeSessionId && !s.streaming)) {
         if (!last || last.courseId !== p.courseId) record(p)

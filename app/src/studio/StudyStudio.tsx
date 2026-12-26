@@ -39,6 +39,7 @@ import {
 import type { MindMapArtifact, MindMapNode, QuizChatMessage, QuizQuestion, QuizSet, StudySourceRef } from './types'
 import { MindMapCanvas } from './MindMapCanvas'
 import { QuizRunner } from './QuizRunner'
+import { StudioAskDialog, type StudioPrompt } from './StudioAskDialog'
 import { answerText, record, historyOf, gradePatch } from './review'
 import { IconClose, IconFolderPin, IconMinus, IconPlus, IconTrash } from '../components/Icons'
 import { SaveToNoteDialog, type SaveToNotePayload } from './SaveToNoteDialog'
@@ -123,6 +124,7 @@ export function StudyStudio ({
   const setStudioCourse = useStore(s => s.setStudioCourse)
   const [pendingDelete, setPendingDelete] = useState<SavedItem | null>(null)
   const [moving, setMoving] = useState<SavedItem | null>(null)
+  const [prompt, setPrompt] = useState<StudioPrompt | null>(null)
   const openFile = useStore((s) => s.openFile)
   const setPage = useStore((s) => s.setPage)
   const focusOn = useStore((s) => s.focusOn)
@@ -413,25 +415,49 @@ export function StudyStudio ({
     onClose?.()
   }
 
-  const handleAskInWorkspace = async (questionText: string, source?: StudySourceRef) => {
-    const fileId = source?.kind === 'file' ? source.id : selectedFileIds[0]
-    if (!fileId || !files.some((f) => f.id === fileId && !f.missing)) {
-      notify('请先选择可打开的课件，再向 AI 提问。', 'error')
+  const handleAsk = async (questionText: string, source?: StudySourceRef) => {
+    // Workspace conversations require a file. Never borrow one from the generator.
+    if (source?.kind !== 'file') {
+      const item = tab === 'quiz' ? activeQuiz : activeMap
+      const onlyNote = item && !item.sourceFileIds.length && item.sourceNoteIds.length === 1
+      const noteId = source?.id ?? (onlyNote ? item.sourceNoteIds[0] : undefined)
+      const note = notes.find(n => n.id === noteId)
+      if (noteId && !note?.body.trim()) {
+        notify('来源笔记已移除或内容为空，请先检查原笔记。', 'error')
+        return
+      }
+      const compact = (s: string) => s.normalize('NFKC').replace(/\s+/g, '')
+      if (note && source?.quote && !compact(note.body).includes(compact(source.quote))) {
+        notify('原笔记中已找不到这段摘录，请先核对来源。', 'error')
+        return
+      }
+      setPrompt({ questionText, note, quote: source?.quote })
       return
     }
-    await openFile(fileId)
+    const fileId = source.id
+    const file = files.find(f => f.id === fileId && !f.missing)
+    if (!file || (source.page && file.pageCount && source.page > file.pageCount)) {
+      notify('原课件或引用页不可用，请先检查来源。', 'error')
+      return
+    }
+    try {
+      await openFile(fileId)
+    } catch {
+      notify('无法打开来源课件，请检查原文件。', 'error')
+      return
+    }
     const state = useStore.getState()
     if (state.workspace.activeTab !== fileId) return
-    if (source?.page) setPage(fileId, source.page)
     onClose?.()
     if (currentDraft(state.questionDrafts, state.workspace)) {
       notify('当前会话有未发送的草稿，请处理后再追问。')
       return
     }
-    if (source?.kind === 'file' && source.page && source.quote) {
+    if (source.page && state.workspace.pages[fileId] !== source.page) setPage(fileId, source.page)
+    if (source.page && source.quote) {
       state.setContextScope('selection')
       state.setSelection({ fileId, page: source.page, text: source.quote })
-    }
+    } else state.setContextScope('page')
     state.setQuestionDraft(questionText)
     state.focusComposer()
     notify('问题已填入，请确认提问范围后发送。')
@@ -634,6 +660,7 @@ export function StudyStudio ({
       aria-labelledby={modal ? 'studio-title' : undefined}
       onKeyDown={modal ? keepTabInStudio : undefined}
     >
+      {prompt && <StudioAskDialog prompt={prompt} canUseAI={!isDemoModel} onClose={() => setPrompt(null)} />}
       {moving && (
         <MoveToCourseDialog kind={moving.kind} title={moving.title} courseId={courseId}
           onMove={id => setStudioCourse(moving.kind === '题库' ? 'quiz' : 'mindmap', moving.id, id)}
@@ -825,8 +852,8 @@ export function StudyStudio ({
                 onSimilar={q => void handleSimilar(q)}
                 onSubmitSubjective={(q, local) => void handleSubmitSubjective(q, local)}
                 onOpenSource={(src) => void handleOpenSource(src)}
-                onAskQuestion={q => void handleAskInWorkspace(
-                  ['请结合资料讲解这道题，分析我的作答与易错点。', q.scenario, q.prompt, q.options?.join(' / '),
+                onAskQuestion={q => void handleAsk(
+                  ['请讲解这道题，分析我的作答与易错点。', q.scenario, q.prompt, q.options?.join(' / '),
                     '我的作答：' + answerText(q), '参考解析：' + q.referenceAnswer].filter(Boolean).join('\n'), q.source)}
                 questionChats={questionChats}
                 chatInputs={chatInputs}
@@ -859,7 +886,7 @@ export function StudyStudio ({
                 key={activeMap.id}
                 artifact={activeMap}
                 onOpenSource={(src) => void handleOpenSource(src)}
-                onAskNode={(node) => void handleAskInWorkspace(`请结合课程资料详细讲解「${node.label}」的核心概念、应用场景与常见误区。`, node.source)}
+                onAskNode={(node) => void handleAsk(`请详细讲解「${node.label}」的核心概念、应用场景与常见误区。`, node.source)}
                 onQuizNode={(node) => void handleGenerateQuiz(node.label, Boolean(activeMap.isDemo))}
                 onSaveBranchToNote={(node) => void handleSaveBranchToNote(node)}
               />

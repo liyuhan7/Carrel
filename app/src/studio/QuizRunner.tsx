@@ -338,7 +338,7 @@ export function QuizRunner ({
                         <div className="quiz-chat-head">
                           <span>题下追问</span>
                           <div className="quiz-chat-head-actions">
-                            <button type="button" className="link" data-nav-jump disabled={!!chatStreaming}
+                            <button type="button" className="link" data-nav-jump={q.source?.kind === 'file' || undefined} disabled={!!chatStreaming}
                               onClick={() => onAskQuestion(q)}>在学习助手中追问</button>
                             {chatHistory.length > 0 ? (
                               <button type="button" className="link" disabled={isChatStreaming} onClick={() => onClearChat(q.id)}>

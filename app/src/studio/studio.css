@@ -778,6 +778,11 @@
   border-color: var(--brand-primary);
 }
 
+.studio-ask { display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); }
+.studio-ask summary { cursor: pointer; color: var(--brand-primary); }
+.studio-ask details p { max-height: 120px; overflow: auto; }
+.studio-ask details p { white-space: pre-wrap; }
+
 .save-note-dialog {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

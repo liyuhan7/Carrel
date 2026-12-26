@@ -83,5 +83,56 @@ async function check (createRoot, h, Studio, store, cache) {
   store.getState().deleteQuiz(quiz.id)
   await wait(60)
   expect(cancelled === 2 && !el('[aria-label="切换学习工坊课程"]').disabled, 'Deleted quiz left a request running')
+  const note = { id: 'n', title: '旧课程笔记', body: '笔记原文。未引用的段落' }
+  const source = { kind: 'note', id: note.id, title: note.title, quote: '笔记原文' }
+  const question = { ...quiz.questions[0], source, userAnswer: '我的答案' }
+  const fromNote = { ...quiz, id: 'notes', sourceFileIds: [], sourceNoteIds: [note.id], questions: [question] }
+  const opened = []
+  const notices = []
+  store.setState({
+    notes: [note], quizzes: [fromNote], notify: text => notices.push(text),
+    openFile: async id => {
+      opened.push(id)
+      store.setState(s => ({ workspace: { ...s.workspace, activeTab: id } }))
+    }
+  })
+  await wait(80)
+  await click(button('向 AI 追问'))
+  const ask = () => click(button('在学习助手中追问'))
+  const count = requests.length
+  await ask()
+  expect(!opened.length && requests.length === count && el('dialog summary')?.textContent.includes(note.title),
+    'Asking about notes should show the original excerpt before sending')
+  await click(el('dialog .btn-primary'))
+  const pending = requests.at(-1)
+  expect(pending.system.includes('笔记原文') && !pending.system.includes('未引用的段落') &&
+    !pending.system.includes('其他课程默认') && pending.messages[0].content.includes('我的答案'),
+    'Only the cited note and the question should be sent')
+  store.getState().handleAIEvent({ reqId: pending.reqId, type: 'done', text: '模拟返回内容' })
+  await wait(50)
+  expect(el('dialog .is-assistant')?.textContent.trim() === '模拟返回内容', 'Missing follow-up reply')
+  await click(el('dialog .modal-head button'))
+  await ask()
+  await click(el('dialog .btn-primary'))
+  await click(el('dialog .modal-head button'))
+  expect(cancelled === 3, 'Closing the note conversation left its request running')
+  store.setState({ notes: [{ ...note, body: '改写后的内容' }] })
+  await wait(50)
+  await ask()
+  expect(!opened.length && !el('dialog') && notices.at(-1)?.includes('核对来源'), 'Changed excerpt was sent')
+  store.setState({ notes: [] })
+  await wait(50)
+  await ask()
+  expect(!opened.length && !el('dialog') && notices.at(-1)?.includes('来源笔记'), 'Missing note fell back to another file')
+  store.setState({ quizzes: [{ ...fromNote, sourceNoteIds: [], questions: [{ ...question, source: undefined }] }] })
+  await wait(50)
+  await ask()
+  expect(!opened.length && el('dialog')?.innerText.includes('不附带课件'), 'Unverified source borrowed a file')
+  await click(el('dialog .modal-head button'))
+  store.setState({ quizzes: [{ ...fromNote, questions: [{ ...question,
+    source: { ...quiz.questions[0].source, quote: '真正的原始资料' } }] }] })
+  await wait(50)
+  await ask()
+  expect(opened.join() === 'original' && store.getState().selection?.text === '真正的原始资料', 'Wrong document context')
   root.unmount()
 }

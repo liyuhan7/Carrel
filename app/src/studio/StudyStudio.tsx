@@ -161,7 +161,7 @@ export function StudyStudio ({
   const [activeMapId, setActiveMapId] = useState<string | null>(() => courseMaps[0]?.id ?? null)
   const [questionChats, setQuestionChats] = useState<Record<string, QuizChatMessage[]>>({})
   const [chatInputs, setChatInputs] = useState<Record<string, string>>({})
-  const [chatStreaming, setChatStreaming] = useState<{ key: string; text: string } | null>(null)
+  const [chatStreaming, setChatStreaming] = useState<{ key: string; prompt: string; text: string } | null>(null)
   const [chatErrors, setChatErrors] = useState<Record<string, string>>({})
   const [saveDialog, setSaveDialog] = useState<{
     mode: 'quiz' | 'mindmap'
@@ -173,7 +173,7 @@ export function StudyStudio ({
     toast: string
   } | null>(null)
   // Reserve the turn while local sources load, before the AI request has an id.
-  const chatReqRef = useRef<{ reqId: string } | null>(null)
+  const chatReqRef = useRef<{ reqId: string; key: string; prompt: string } | null>(null)
 
   useEffect(() => {
     return () => {
@@ -481,22 +481,27 @@ export function StudyStudio ({
     return blocks.join('\n\n').slice(0, budget)
   }
 
+  const restorePrompt = (key: string, prompt: string) => {
+    // The user may already be composing the next question.
+    setChatInputs(prev => prev[key] ? prev : { ...prev, [key]: prompt })
+  }
+
   const handleSendQuizChat = async (question: QuizQuestion, text: string) => {
     if (!activeQuiz || chatReqRef.current || isDemoModel) return
-    const request = { reqId: '' }
-    chatReqRef.current = request
     const key = `${activeQuiz.id}:${question.id}`
+    const request = { reqId: '', key, prompt: text }
+    chatReqRef.current = request
     setChatInputs(prev => ({ ...prev, [key]: '' }))
     const history = questionChats[key] ?? []
     const nextMessages: QuizChatMessage[] = [...history, { role: 'user', content: text }]
-    setQuestionChats((prev) => ({ ...prev, [key]: nextMessages }))
+    // Only completed pairs enter the history sent to the next request.
     setChatErrors((prev) => {
       if (!prev[key]) return prev
       const copy = { ...prev }
       delete copy[key]
       return copy
     })
-    setChatStreaming({ key, text: '' })
+    setChatStreaming({ key, prompt: text, text: '' })
 
     try {
       const sourcesText = await gatherFollowUpSourcesText(question)
@@ -508,14 +513,16 @@ export function StudyStudio ({
       })
       request.reqId = reqId
       const reply = (await promise).trim()
-      if (reply && chatReqRef.current === request) {
+      if (chatReqRef.current !== request) return
+      if (reply) {
         setQuestionChats((prev) => ({
           ...prev,
           [key]: [...nextMessages, { role: 'assistant', content: reply }]
         }))
-      }
+      } else restorePrompt(key, text)
     } catch (err) {
       if (chatReqRef.current !== request) return
+      restorePrompt(key, text)
       const message = (err as Error).message || '追问失败，请重试'
       setChatErrors((prev) => ({ ...prev, [key]: message }))
     } finally {
@@ -530,6 +537,7 @@ export function StudyStudio ({
     const request = chatReqRef.current
     if (request?.reqId) cancelStudioAI(request.reqId)
     else {
+      if (request) restorePrompt(request.key, request.prompt)
       chatReqRef.current = null
       setChatStreaming(null)
     }

@@ -42,6 +42,18 @@ test('studio rejects errors and cancellations even after partial JSON', async ()
   }
 })
 
+test('quiz follow-ups reject empty answers but respect stopping before or after the first word', async () => {
+  for (const [stopped, text] of [[false, '  '], [true, ''], [true, '部分回答']]) {
+    const { promise, resolve, reject } = Promise.withResolvers()
+    const pending = new Map([['turn', { text: '', onDelta () {}, resolve, reject }]])
+    handleStudioEvent(pending, { reqId: 'turn', type: 'reasoning', reasoning: 'draft' })
+    handleStudioEvent(pending, { reqId: 'turn', type: 'done', text, stopped })
+    if (stopped) assert.equal(await promise, text)
+    else await assert.rejects(promise, /正文/)
+    assert.equal(pending.size, 0)
+  }
+})
+
 let seq = 0
 const nextId = () => `id_${++seq}`
 

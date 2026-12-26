@@ -20,6 +20,9 @@ export function handleStudioEvent (pending: Map<string, StudioRequest>, event: A
     if (event.type === 'error') request.reject(new Error(event.message || '生成失败'))
     // Structured generators must never parse partial JSON. Inline chats retain a stopped reply.
     else if (event.stopped && !request.onDelta) request.reject(new Error('已停止生成'))
+    else if (request.onDelta && !event.stopped && !(event.text || request.text).trim()) {
+      request.reject(new Error('模型没有返回回答正文，请重试。'))
+    }
     else request.resolve(event.text || request.text)
   }
   return true

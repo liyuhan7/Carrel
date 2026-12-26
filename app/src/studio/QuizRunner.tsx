@@ -51,7 +51,7 @@ export function QuizRunner ({
   onSubmitSubjective: (q: QuizQuestion, local: boolean) => void
   onAskQuestion: (q: QuizQuestion) => void
   questionChats: Record<string, QuizChatMessage[]>
-  chatStreaming: { key: string; text: string } | null
+  chatStreaming: { key: string; prompt: string; text: string } | null
   chatErrors: Record<string, string>
   canUseAI: boolean
   onOpenSource: (source: StudySourceRef) => void
@@ -362,7 +362,10 @@ export function QuizRunner ({
                                 )}
                               </div>
                             ))}
-                            {isChatStreaming ? (
+                            {isChatStreaming ? <>
+                              <div className="quiz-chat-msg is-user">
+                                <div className="quiz-chat-body">{chatStreaming.prompt}</div>
+                              </div>
                               <div className="quiz-chat-msg is-assistant">
                                 <div
                                   className="quiz-chat-body"
@@ -371,7 +374,7 @@ export function QuizRunner ({
                                   }}
                                 />
                               </div>
-                            ) : null}
+                            </> : null}
                           </div>
                         ) : null}
 

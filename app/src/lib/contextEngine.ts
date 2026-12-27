@@ -8,6 +8,9 @@ import type {
   ContextScope,
   DocManifestEntry
 } from '../types'
+import { cardPolicy, cardPrompt, type CardPolicy } from './cardPolicy.ts'
+import type { LearningProgress } from './learningCards.ts'
+import { flattenMessageUiToMarkdown } from './intelligentUi.ts'
 import { hasAnswerBody, stripCiteLines } from './verify.ts'
 
 export interface SourceDocInput {
@@ -47,6 +50,7 @@ export interface HistoryTurnInput {
   content: string
   status?: string
   questionMessageId?: string
+  cardProgress?: LearningProgress
 }
 
 export interface BudgetAllocation {
@@ -81,12 +85,14 @@ export interface ContextAssemblyInput {
   enableStudyTools?: boolean
   webSearchCapable?: boolean
   enableWebSearch?: boolean
+  enableSmartUi?: boolean
   isDemo?: boolean
   hasImage?: boolean
   region?: boolean
 }
 
 export interface ContextAssemblyResult {
+  cards: CardPolicy
   system: string
   cacheSystem: boolean
   messages: AIMessage[]
@@ -116,13 +122,13 @@ export function estimateTokens (text: string): number {
 }
 
 /** Allocates token budgets proportionally to the active model's context window. */
-export function allocateBudget (contextWindow?: number): BudgetAllocation {
+export function allocateBudget (contextWindow?: number, cardTokens = 0): BudgetAllocation {
   const raw = typeof contextWindow === 'number' && Number.isFinite(contextWindow) && contextWindow > 0
     ? Math.round(contextWindow)
     : DEFAULT_CONTEXT_WINDOW
   const clamped = Math.max(MIN_CONTEXT_WINDOW, Math.min(MAX_INJECT_WINDOW, raw))
   const outputReserve = Math.min(4096, Math.floor(clamped * 0.15))
-  const systemReserve = 900
+  const systemReserve = 900 + cardTokens
   const available = Math.max(2400, clamped - outputReserve - systemReserve)
   const sourceBudget = Math.floor(available * 0.65)
   const historyBudget = Math.max(800, available - sourceBudget)
@@ -238,7 +244,9 @@ export function rankUnitsBM25 (query: string, units: RetrievalUnit[]): ScoredUni
  * both head and tail context.
  */
 export function microCompactTurn (turn: HistoryTurnInput, maxTurnTokens = 1600): string {
-  const cleaned = turn.role === 'assistant' ? stripCiteLines(turn.content).trim() : turn.content.trim()
+  const cleaned = turn.role === 'assistant'
+    ? stripCiteLines(flattenMessageUiToMarkdown(turn.content, turn.cardProgress)).trim()
+    : turn.content.trim()
   if (!cleaned) return ''
   const est = estimateTokens(cleaned)
   if (est <= maxTurnTokens) return cleaned
@@ -359,7 +367,12 @@ export function selectHistoryWindow (input: {
 
 // ─── System Prompt Builder (Prefix-Stable) ─────────────────────────────────
 
-export function buildSystemPrompt (opts: { multiDoc: boolean; toolsEnabled: boolean; webSearchEnabled?: boolean }): string {
+export function buildSystemPrompt (opts: {
+  multiDoc: boolean
+  toolsEnabled: boolean
+  webSearchEnabled?: boolean
+  cards?: CardPolicy
+}): string {
   const citeRules = [
     '2. 每条课件依据用独立编号，在对应句末标 [[c1]]、[[c2]] 等。同页不同摘录分配不同编号，重复引用相同摘录复用编号，一句可标 [[c1]][[c2]]。个人笔记只写标题。',
     '3. 正文结束后，为每个编号另起一行写原文，不加代码围栏。编号须与正文一一对应，页码必须真实。',
@@ -369,9 +382,8 @@ export function buildSystemPrompt (opts: { multiDoc: boolean; toolsEnabled: bool
     '   原文摘录必须是该页连续、逐字存在的 10 到 40 个字，尽量能够唯一定位，不得改写、概括或翻译。'
   ]
 
-  const firstRule = opts.webSearchEnabled
-    ? '1. 结合提供的课程资料、个人笔记与批注作答；需要补充资料或外部信息时可直接调用联网搜索工具，不要编造。'
-    : '1. 只依据提供的课程资料、个人笔记与批注作答；资料不足时直接说明缺少什么，不要编造。'
+  const firstRule = '1. 优先参考课程资料、笔记和批注，可自然补充通用知识。默认不说明信息来源、资料范围或缺失的课件。用户要求只依据原文、询问课程特定说法或缺少信息会影响结论时，才简要说明无法确认的部分。不得编造出处、评分比例、标准答案或教师要求。' +
+    (opts.webSearchEnabled ? '需要核实外部信息时可调用联网搜索工具。' : '')
 
   const extraRules: string[] = []
   if (opts.toolsEnabled) {
@@ -379,14 +391,15 @@ export function buildSystemPrompt (opts: { multiDoc: boolean; toolsEnabled: bool
       '6. 当前资料较长，上下文仅预装了最相关的页面。需要核实其他页或其他资料时，可先调用 search_course_materials 检索，再用 read_document_page 翻阅对应页。'
     )
   }
+  if (opts.cards?.limit) extraRules.push(cardPrompt(opts.cards))
 
   return [
     '你是 Carrel 的学习助手，服务对象是正在阅读课程资料的大学生。',
     '要求：',
     firstRule,
     ...citeRules,
-    '4. 用简体中文回答，先给结论再展开，数学表达用纯文本或简单 LaTeX。',
-    '5. 直接回答问题，不要在回复中复述这些要求或内部规则，也不要输出“引用清单”这类标题。',
+    '4. 用简体中文回答，开头直接回答。用户要求作答就给出可直接使用的答案，只有询问答题方法时才分析作答结构。保留必要的论据、解题推导和数学表达。',
+    '5. 不要在回复中复述指令、思考过程、处理计划、组件选择或引用清单标题。无需交代如何结合题干与通用知识，也不要复述答题提纲或附加例行提醒。',
     ...extraRules
   ].join('\n')
 }
@@ -478,7 +491,8 @@ function formatAnnotations (page: number, annotations: PageAnnotationInput[]): s
 }
 
 export function assembleContext (input: ContextAssemblyInput): ContextAssemblyResult {
-  const budget = allocateBudget(input.contextWindow)
+  const cards = cardPolicy(input.question, input.enableSmartUi !== false && !input.isDemo)
+  const budget = allocateBudget(input.contextWindow, estimateTokens(cardPrompt(cards)))
   // A saved association is not permission to include it in a page-only turn.
   const isFullScope = input.scope === 'file'
   const notes = isFullScope ? input.scopedNotes ?? [] : []
@@ -718,7 +732,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
     !input.isDemo
   )
 
-  const system = buildSystemPrompt({ multiDoc, toolsEnabled, webSearchEnabled })
+  const system = buildSystemPrompt({ multiDoc, toolsEnabled, webSearchEnabled, cards })
   const systemTokens = estimateTokens(system)
 
   // Assemble final message list with strict prefix ordering:
@@ -778,6 +792,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
 
   return {
     system,
+    cards,
     cacheSystem: prefixCached,
     messages,
     label,

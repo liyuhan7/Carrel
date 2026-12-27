@@ -244,8 +244,7 @@ export interface ChatMessage {
   toolTrace?: ToolTraceItem[]
   /** Web pages consulted while answering. */
   webSources?: WebSource[]
-  /** Streamed model reasoning text when the model emits thoughts. */
-  reasoning?: string
+  cardProgress?: import('./lib/learningCards').LearningProgress
 }
 
 // ─── provider configuration ────────────────────────────────────────────────
@@ -541,6 +540,8 @@ export interface WorkspaceState {
   enableStudyTools?: boolean
   /** Allow AI to search the web when needed. */
   enableWebSearch?: boolean
+  /** Allow AI answers to render structured interactive learning cards inline. */
+  enableSmartUi?: boolean
   /** Reasoning effort preference for reasoning-capable models. */
   reasoningEffort?: ReasoningEffort
   /** null while composing a new session; set once the first message is sent. */

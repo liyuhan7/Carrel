@@ -313,7 +313,6 @@ export async function streamChat ({
   messages,
   signal,
   onDelta,
-  onReasoning,
   onTool,
   cacheSystem,
   enableTools,
@@ -381,9 +380,6 @@ export async function streamChat ({
       if (part.type === 'text-delta') {
         const chunk = part.text ?? part.delta
         if (chunk) onDelta(chunk)
-      } else if (part.type === 'reasoning-delta') {
-        const chunk = part.text ?? part.delta
-        if (chunk) onReasoning?.(chunk)
       } else if (part.type === 'error') {
         throw part.error
       }

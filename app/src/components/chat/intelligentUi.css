@@ -1,0 +1,614 @@
+/* Carrel — Intelligent UI widgets & rich Markdown enhancements for AiPane */
+
+.msg-md-segment + .msg-md-segment,
+.msg-md-segment + .iui-card,
+.iui-card + .msg-md-segment,
+.iui-card + .iui-card,
+.msg-md-segment + .ai-code-block,
+.ai-code-block + .msg-md-segment,
+.ai-code-block + .iui-card,
+.iui-card + .ai-code-block {
+  margin-top: var(--space-3);
+}
+
+/* ---------- Rich Markdown tables inside chat ---------- */
+
+.msg-body .md-table-wrap {
+  margin: var(--space-2) 0;
+  overflow-x: auto;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-button);
+  background: var(--bg-paper);
+}
+
+.msg-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-body);
+  line-height: 1.55;
+}
+
+.msg-body th,
+.msg-body td {
+  padding: 8px 11px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--divider);
+}
+
+.msg-body thead th {
+  background: var(--bg-inset);
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: var(--type-control);
+  border-bottom-color: var(--border-default);
+  white-space: nowrap;
+}
+
+.msg-body tbody tr:last-child th,
+.msg-body tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ---------- Syntax-highlighted code blocks with copy header ---------- */
+
+.ai-code-block {
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-button);
+  background: var(--bg-paper);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.ai-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 5px 10px 5px 12px;
+  background: var(--bg-inset);
+  border-bottom: 1px solid var(--divider);
+  user-select: none;
+}
+
+.ai-code-head::before {
+  content: attr(data-lang);
+  font-family: var(--font-code);
+  font-size: var(--type-meta);
+  color: var(--text-tertiary);
+  text-transform: lowercase;
+}
+
+.ai-code-copy {
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+  cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.ai-code-copy:hover {
+  background: var(--bg-paper);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.ai-code-block pre.hljs {
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg-paper);
+  font-family: var(--font-code);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+
+/* ---------- Shared Intelligent UI card shell ---------- */
+
+.iui-card {
+  position: relative;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  color: var(--text-primary);
+}
+
+.iui-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--bg-surface);
+}
+
+.iui-title {
+  font-size: var(--type-body);
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: var(--leading-heading);
+}
+
+.iui-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.iui-count {
+  font-size: var(--type-meta);
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.iui-chip-btn,
+.iui-card-action {
+  padding: 3px 9px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--bg-paper);
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+
+.iui-chip-btn:hover,
+.iui-card-action:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.iui-chip-btn.is-active {
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand-strong);
+}
+
+.iui-card-action {
+  min-height: var(--compact-height);
+  border-color: transparent;
+  color: var(--brand-strong);
+  background: transparent;
+}
+
+.iui-seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--bg-inset);
+}
+
+.iui-seg-btn {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.iui-seg-btn.is-active {
+  background: var(--bg-paper);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(38, 42, 36, 0.08);
+}
+
+.iui-rich {
+  font-size: var(--type-body);
+  line-height: 1.7;
+  color: var(--text-primary);
+}
+
+.iui-rich p {
+  margin: 0 0 0.55em;
+}
+
+.iui-rich p:last-child {
+  margin-bottom: 0;
+}
+
+/* ---------- 1. Callout widget ---------- */
+
+.iui-callout {
+  padding: 12px 14px 13px 16px;
+  border-left: 3.5px solid var(--brand-primary);
+}
+
+.iui-callout.is-definition {
+  border-left-color: var(--accent-gold);
+}
+
+.iui-callout.is-pitfall {
+  border-left-color: var(--danger);
+}
+
+.iui-callout.is-tip {
+  border-left-color: var(--info-text);
+}
+
+.iui-callout-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.iui-callout-head .iui-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.iui-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--type-meta);
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+.iui-callout.is-definition .iui-badge {
+  background: var(--evidence-soft);
+  color: var(--evidence-text);
+}
+
+.iui-callout.is-pitfall .iui-badge {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.iui-callout.is-tip .iui-badge {
+  background: var(--info-soft);
+  color: var(--info-text);
+}
+
+.iui-bullets {
+  margin: 6px 0 0;
+  padding-left: 1.25em;
+  font-size: var(--type-body);
+  line-height: 1.65;
+  color: var(--text-primary);
+}
+
+.iui-bullets li {
+  margin: 3px 0;
+}
+
+/* ---------- 2. Comparison widget ---------- */
+
+.iui-table-wrap {
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+.iui-table tbody th {
+  font-weight: 600;
+  color: var(--text-primary);
+  background: rgba(250, 248, 243, 0.55);
+  width: 24%;
+}
+
+.iui-table tr.is-highlight th,
+.iui-table tr.is-highlight td {
+  background: rgba(244, 238, 225, 0.38);
+}
+
+.iui-table td.is-focused,
+.iui-table th.is-focused {
+  background: rgba(233, 238, 232, 0.65);
+}
+
+.iui-table td.is-dimmed {
+  opacity: 0.58;
+}
+
+.iui-col-focus {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.iui-col-focus:hover {
+  color: var(--brand-primary);
+}
+
+.iui-compare-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.iui-compare-row-card {
+  padding: 10px 12px;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-button);
+  background: var(--bg-surface);
+}
+
+.iui-compare-row-card.is-highlight {
+  border-color: var(--evidence-border);
+  background: rgba(244, 238, 225, 0.32);
+}
+
+.iui-compare-dim {
+  font-size: var(--type-control);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.iui-compare-dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.iui-compare-pair {
+  display: grid;
+  grid-template-columns: minmax(72px, 32%) 1fr;
+  gap: 8px;
+  font-size: var(--type-body);
+  line-height: 1.55;
+}
+
+.iui-compare-pair dt {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.iui-compare-pair dd {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.iui-takeaway {
+  padding: 9px 14px;
+  border-top: 1px solid var(--divider);
+  background: rgba(233, 238, 232, 0.45);
+  font-size: var(--type-control);
+  color: var(--brand-strong);
+  line-height: 1.55;
+}
+
+/* ---------- 3. Steps widget ---------- */
+
+.iui-step-list {
+  list-style: none;
+  margin: 0 !important;
+  padding: 6px 10px 10px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.iui-step-item {
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+
+.iui-step-item.is-open {
+  border-color: var(--border-surface);
+  background: var(--bg-surface);
+}
+
+.iui-step-trigger {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: background var(--motion-fast);
+}
+
+.iui-step-trigger:hover {
+  background: var(--bg-hover);
+}
+
+.iui-step-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.iui-step-item.is-open .iui-step-num {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: var(--text-inverse);
+}
+
+.iui-step-heading {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.iui-step-title {
+  font-size: var(--type-body);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.iui-step-summary {
+  font-size: var(--type-control);
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.iui-step-caret {
+  flex: none;
+  margin-top: 5px;
+  color: var(--text-tertiary);
+}
+
+.iui-step-body {
+  padding: 2px 12px 12px 42px;
+}
+
+.iui-step-lead {
+  margin: 0 0 6px !important;
+  font-size: var(--type-control);
+  color: var(--text-secondary);
+}
+
+.iui-next-step {
+  margin-top: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-size: var(--type-meta);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+
+.iui-next-step:hover {
+  background: #dde6dc;
+}
+
+/* ---------- 4. Tabs widget ---------- */
+
+.iui-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--divider);
+  background: var(--bg-surface);
+  overflow-x: auto;
+}
+
+.iui-tab-btn {
+  flex: none;
+  padding: 6px 11px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-control);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.iui-tab-btn:hover {
+  color: var(--text-primary);
+}
+
+.iui-tab-btn.is-active {
+  color: var(--brand-strong);
+  border-bottom-color: var(--brand-primary);
+  font-weight: 600;
+}
+
+.iui-tab-panel {
+  padding: 12px 14px 14px;
+}
+
+/* ---------- Streaming pending skeleton ---------- */
+
+.iui-pending {
+  padding: 12px 14px;
+  background: var(--bg-surface);
+}
+
+.iui-pending-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--type-control);
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+
+.iui-pending-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--brand-primary);
+  animation: iui-pulse 1.2s ease-in-out infinite;
+}
+
+.iui-pending-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.iui-pending-bar {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--border-default);
+  opacity: 0.55;
+  animation: iui-pulse 1.4s ease-in-out infinite;
+}
+
+.iui-pending-bar.is-wide {
+  width: 82%;
+}
+
+.iui-pending-bar.is-mid {
+  width: 56%;
+}
+
+@keyframes iui-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0.9; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .iui-pending-dot,
+  .iui-pending-bar {
+    animation: none;
+  }
+}

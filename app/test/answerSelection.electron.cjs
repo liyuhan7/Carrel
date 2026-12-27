@@ -45,7 +45,8 @@ function check (render, selected) {
   range.setEnd(first('strong'), 3)
   expect('**粗文**')
   range.setStart(first('h2'), 2)
-  range.setEnd(first('pre code'), 6)
+  // Syntax highlighting splits the first line across multiple nodes.
+  range.setEnd(root.querySelector('pre code'), 2)
   expect('## 标题\n\n**加粗文本** *斜体* \x60a != b\x60 $x^2$ [[c2]]\n\n' + code + 'c\nint a;\n' + code)
   range.setStart(first('li:nth-child(2)'), 1)
   range.setEnd(first('li:nth-child(3)'), 1)
@@ -58,4 +59,7 @@ function check (render, selected) {
   expect('> 引用文字')
   range.selectNodeContents(root.querySelector('eqn'))
   expect('$$\ny^2\n$$')
+  root.innerHTML = '<span class="learn-math" data-latex="y=x">highlighted formula</span>'
+  range.selectNodeContents(root.firstChild)
+  expect('$$\ny=x\n$$')
 }

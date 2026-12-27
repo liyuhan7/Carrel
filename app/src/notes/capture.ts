@@ -3,6 +3,7 @@
 
 import type { CapturePlacement, NoteBlock, NoteSourceCandidate, WritingPosition } from './contracts'
 import { placementFromPosition } from './placement.ts'
+import { flattenMessageUiToMarkdown } from '../lib/intelligentUi.ts'
 import { stripCiteLines } from '../lib/verify.ts'
 
 export interface CaptureSource {
@@ -33,7 +34,7 @@ function normalize (marker: string) {
 
 export function citationMarkers (content: string) {
   const markers: string[] = []
-  outsideCode(content, part => {
+  outsideCode(flattenMessageUiToMarkdown(content), part => {
     for (const match of part.matchAll(MARKER)) markers.push(normalize(match[1]))
     return ''
   })
@@ -41,7 +42,7 @@ export function citationMarkers (content: string) {
 }
 
 export function stripCiteMarkers (text: string): string {
-  return outsideCode(stripCiteLines(text), part => part.replace(MARKER, '')).trim()
+  return outsideCode(stripCiteLines(flattenMessageUiToMarkdown(text)), part => part.replace(MARKER, '')).trim()
 }
 
 export function sourceGroups (candidates: NoteSourceCandidate[]) {
@@ -85,7 +86,7 @@ export function buildAnswerCaptureMarkdown (input: {
   docKeyToResourceId?: Record<string, string | undefined>
 }): string {
   // Draft text (including model output) cannot supply its own internal links.
-  const cleaned = outsideCode(stripCiteLines(input.content), part => part
+  const cleaned = outsideCode(stripCiteLines(flattenMessageUiToMarkdown(input.content)), part => part
     .replace(/\[([^\]\n]*)\]\(csref:[^)]+\)/gi, '$1')
     .replace(/\\\((.+?)\\\)/g, (_, latex: string) => '$' + latex.trim() + '$')
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, latex: string) => '$$\n' + latex.trim() + '\n$$')

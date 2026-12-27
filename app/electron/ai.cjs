@@ -25,6 +25,40 @@ function streamDemo ({ text, signal, onDelta }) {
   })
 }
 
+// Some compatible endpoints put a leading <think> block in the text channel.
+function answerStream (emit) {
+  let pending = ''
+  let closing = ''
+  let started = false
+  const tags = ['think', 'thinking', 'reasoning']
+  return delta => {
+    if (started) return emit(delta)
+    pending += delta
+    while (pending) {
+      if (closing) {
+        const end = pending.toLowerCase().indexOf(closing)
+        if (end < 0) {
+          pending = pending.slice(1 - closing.length)
+          return
+        }
+        pending = pending.slice(end + closing.length)
+        closing = ''
+      }
+      const head = pending.trimStart().toLowerCase()
+      if (tags.some(tag => ('<' + tag + '>').startsWith(head) && head.length < tag.length + 2)) return
+      const tag = tags.find(name => head.startsWith('<' + name + '>'))
+      if (!tag) {
+        started = true
+        emit(pending)
+        pending = ''
+        return
+      }
+      pending = pending.trimStart().slice(tag.length + 2)
+      closing = '</' + tag + '>'
+    }
+  }
+}
+
 async function start (reqId, payload, authFor, emit, loadText) {
   const controller = new AbortController()
   running.set(reqId, controller)
@@ -33,17 +67,12 @@ async function start (reqId, payload, authFor, emit, loadText) {
     enableTools, toolScope, enableWebSearch, reasoningEffort
   } = payload
   let text = ''
-  let reasoning = ''
   let usage
   let webSources
-  const onDelta = (delta) => {
+  const onDelta = answerStream(delta => {
     text += delta
     emit('ai:delta', { reqId, delta })
-  }
-  const onReasoning = (delta) => {
-    reasoning += delta
-    emit('ai:reasoning', { reqId, delta })
-  }
+  })
   const onTool = (toolEvent) => {
     emit('ai:tool', { reqId, toolEvent })
   }
@@ -63,7 +92,6 @@ async function start (reqId, payload, authFor, emit, loadText) {
         messages,
         signal: controller.signal,
         onDelta,
-        onReasoning,
         onTool,
         cacheSystem,
         enableTools,
@@ -75,10 +103,10 @@ async function start (reqId, payload, authFor, emit, loadText) {
       usage = outcome?.usage
       webSources = outcome?.webSources
     }
-    emit('ai:done', { reqId, text, reasoning: reasoning || undefined, stopped: controller.signal.aborted, usage, webSources })
+    emit('ai:done', { reqId, text, stopped: controller.signal.aborted, usage, webSources })
   } catch (err) {
     if (controller.signal.aborted) {
-      emit('ai:done', { reqId, text, reasoning: reasoning || undefined, stopped: true, usage, webSources })
+      emit('ai:done', { reqId, text, stopped: true, usage, webSources })
     } else {
       emit('ai:error', { reqId, message: err?.message || '请求失败' })
     }
@@ -120,4 +148,4 @@ async function testConnection (route, auth) {
   }
 }
 
-module.exports = { start, cancel, listModels, testConnection }
+module.exports = { answerStream, start, cancel, listModels, testConnection }

@@ -1,4 +1,5 @@
 import { INLINE_MARKER } from './citations.ts'
+import { flattenMessageUiToMarkdown } from './intelligentUi.ts'
 import type { Citation } from '../types'
 
 // Search is more tolerant than evidence matching.
@@ -127,5 +128,5 @@ export function stripInlineMarkers (text: string): string {
 }
 
 export function hasAnswerBody (text: string): boolean {
-  return Boolean(stripInlineMarkers(stripCiteLines(text)).trim())
+  return Boolean(stripInlineMarkers(stripCiteLines(flattenMessageUiToMarkdown(text))).trim())
 }

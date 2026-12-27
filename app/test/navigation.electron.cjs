@@ -103,7 +103,12 @@ app.whenReady().then(async () => {
   assert.equal(saved.messages.at(-1).questionMessageId, saved.messages.at(-2).id)
 
   // Reload with a mixed history longer than the home preview and the popover.
-  saved.messages = []
+  saved.workspace.pages[lecture.id] = 1
+  saved.readingStates = {}
+  saved.messages = [{
+    id: 'page-reference', role: 'assistant', sessionId: 'session-1', fileId: lecture.id, page: 1,
+    content: '缺少来源 [[c77]]，页码越界 [[p99]]，可查看下一页 [[p2]]。', citations: [], status: 'done', createdAt: stamp
+  }]
   saved.workspace.activeSessionId = null
   saved.sessions = Array.from({ length: 13 }, (_, i) => ({
     id: 'session-' + i, title: '会话' + i, courseId: i % 2 ? course.id : null,
@@ -191,6 +196,23 @@ async function checkHomeSessions () {
   older.click()
   await until(() => el('.session-chip-title')?.textContent === '会话1' && el('.reader-pane .tab.is-active')?.ariaLabel === '课件.pdf',
     'Open selected conversation with its document')
+  // A citation without a verified excerpt can still navigate to a valid page.
+  const atPage = n => el('[aria-label="页码"]')?.value === String(n)
+  const forward = '.trail button:last-child'
+  const cite = '.msg-assistant .cite.is-unverified'
+  await until(() => atPage(1) && el('.pdf-stage [data-pdf-page]') && el(cite + '[data-page="2"]'), 'Page references')
+  el(cite + '[data-page="2"]').click()
+  await until(() => atPage(2), 'Page-only citation should open page 2')
+  el(back).click()
+  await until(() => atPage(1) && !el(forward).disabled, 'Back from a page-only citation should restore page 1')
+  el(cite + ':not([data-page])').click()
+  el(cite + '[data-page="99"]').click()
+  await new Promise(resolve => setTimeout(resolve, 80))
+  if (el(forward).disabled || !atPage(1)) throw Error('An invalid citation changed navigation')
+  el(forward).click()
+  await until(() => atPage(2), 'Forward should reopen the cited page')
+  el(back).click()
+  await until(() => atPage(1), 'Back should restore the original page again')
   el(back).click()
   await until(() => el(trigger) && !el('.home-session-menu') && el(back).disabled, 'One Back should return to Home')
   await openMenu()

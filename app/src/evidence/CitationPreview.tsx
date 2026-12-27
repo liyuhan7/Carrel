@@ -116,7 +116,7 @@ export function CitationPreview () {
       {citation && <p>{citation.quote}</p>}
       {ambiguous ? <p>无法唯一定位，请展开引用详情核对。</p> : !citation && <p>未能核实原文。</p>}
       {fileId && validPage && (
-        <button type="button" className="link" data-nav-jump onClick={() => void jumpCitation(message, target)}>
+        <button type="button" className="link" onClick={() => void jumpCitation(message, target)}>
           {citation && !ambiguous ? '查看原文' : '查看页面'} ↗
         </button>
       )}

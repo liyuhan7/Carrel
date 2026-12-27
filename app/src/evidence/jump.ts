@@ -19,12 +19,19 @@ let jumpSeq = 0
 export async function jumpEvidence (
   m: ChatMessage, fileId: string | undefined, page: number, quote = '', rects?: Rect[], citation?: CitationTarget
 ) {
-  const seq = ++jumpSeq
   const s = useStore.getState()
-  if (!fileId || !s.files.some(f => f.id === fileId && !f.missing)) {
+  const target = s.files.find(f => f.id === fileId)
+  if (!fileId || !target || target.missing) {
     return s.notify('原资料不可用，已保留提问时的摘录。', 'error')
   }
-  if (!Number.isSafeInteger(page) || page < 1) return s.notify('原页已不存在。', 'error')
+  // Changed files and Office conversions can still update their page count on open.
+  const knownPages = !target.changed && !isOfficeDocument(target) && target.pageCount
+  if (!Number.isSafeInteger(page) || page < 1 || (knownPages && page > knownPages)) {
+    return s.notify('原页已不存在。', 'error')
+  }
+  const seq = ++jumpSeq
+  // A page can be reachable even if the answer's excerpt could not be verified.
+  window.dispatchEvent(new Event('carrel:follow-document'))
   try {
     await s.openFile(fileId)
   } catch {

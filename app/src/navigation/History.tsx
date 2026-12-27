@@ -10,7 +10,7 @@ type State = ReturnType<typeof useStore.getState>
 const panes = ['.pdf-stage','.md-stage','.chat','.note-reader','.note-text','.wysiwyg-host','.studio-main','.quiz-list','.search-results','.course-page','.notes-list ul','.page.library']
 // These controls navigate to a source, even when the outer view stays the same.
 const jumps = [
-  '.cite', '.evidence-jump', '[data-ref]', '.ref-chip', '.msg-note-chip', '.reader-backlinks button',
+  '[data-ref]', '.ref-chip', '.msg-note-chip', '.reader-backlinks button',
   '.rel-quote-row', '.rel-card-head', '.rel-item:not(.is-active)', '.ann-link', '.ann-main',
   '.studio-source-chip', '.doubt-jump', '.search-row', '[data-nav-jump]', '.session-menu-item:not(.is-active)'
 ].join(',')

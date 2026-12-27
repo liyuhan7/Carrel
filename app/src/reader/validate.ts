@@ -69,14 +69,11 @@ export function validateStyle (style: unknown): ValidationResult {
   return ok
 }
 
-/** Plain-text body; note annotations require a non-empty one. */
-export function validateBody (kind: AnnotationKind, body: string | undefined): ValidationResult {
-  if (body === undefined) {
-    return kind === 'note' ? fail('批注正文不能为空') : ok
-  }
+/** The anchor identifies a note even when the user leaves the comment empty. */
+export function validateBody (_kind: AnnotationKind, body: string | undefined): ValidationResult {
+  if (body === undefined) return ok
   if (typeof body !== 'string') return fail('批注正文必须是纯文本')
   if (body.length > 20000) return fail('批注正文过长')
-  if (kind === 'note' && !body.trim()) return fail('批注正文不能为空')
   return ok
 }
 

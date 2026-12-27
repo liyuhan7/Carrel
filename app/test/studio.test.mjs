@@ -6,14 +6,64 @@ import {
   buildQuestionNoteMarkdown,
   buildQuizFollowUpSystemPrompt,
   extractJsonBlock,
+  followUpSources,
   gradeDemoSubjectiveAnswer,
   mapForDisplay,
   mindMapBranchToMarkdown,
   parseMindMapResponse,
   parseQuizResponse,
   pickDefaultTargetNoteId,
-  quizForDisplay
+  quizForDisplay,
+  serializeStudioSources
 } from '../src/studio/engine.ts'
+
+import { handleStudioEvent } from '../src/studio/stream.ts'
+
+test('reasoning, tool progress and concurrent chat do not terminate structured generation', async () => {
+  const { promise, resolve, reject } = Promise.withResolvers()
+  const pending = new Map([['quiz', { text: '', resolve, reject }]])
+  const receive = event => handleStudioEvent(pending, { reqId: 'quiz', ...event })
+  assert.equal(receive({ type: 'reasoning', reasoning: 'draft' }), true)
+  assert.equal(receive({ type: 'done', reqId: 'chat', text: 'unrelated' }), false)
+  receive({ type: 'delta', delta: '{"questions":' })
+  receive({ type: 'tool' })
+  receive({ type: 'delta', delta: '[]}' })
+  assert.equal(pending.size, 1)
+  receive({ type: 'done' })
+  assert.equal(await promise, '{"questions":[]}')
+  assert.equal(pending.size, 0)
+})
+
+test('studio rejects errors and cancellations even after partial JSON', async () => {
+  for (const event of [{ type: 'error', message: 'unavailable' }, { type: 'done', stopped: true }]) {
+    const { promise, resolve, reject } = Promise.withResolvers()
+    const pending = new Map([['grade', { text: '{', resolve, reject }]])
+    handleStudioEvent(pending, { reqId: 'grade', ...event })
+    await assert.rejects(promise, /unavailable|已停止生成/)
+    assert.equal(pending.size, 0)
+  }
+})
+
+test('quiz follow-ups reject empty answers but respect stopping before or after the first word', async () => {
+  for (const [stopped, text] of [[false, '  '], [true, ''], [true, '部分回答']]) {
+    const { promise, resolve, reject } = Promise.withResolvers()
+    const pending = new Map([['turn', { text: '', onDelta () {}, resolve, reject }]])
+    handleStudioEvent(pending, { reqId: 'turn', type: 'reasoning', reasoning: 'draft' })
+    handleStudioEvent(pending, { reqId: 'turn', type: 'done', text, stopped })
+    if (stopped) assert.equal(await promise, text)
+    else await assert.rejects(promise, /正文/)
+    assert.equal(pending.size, 0)
+  }
+})
+
+test('cancelling a follow-up settles once and ignores late model events', async () => {
+  const { promise, resolve, reject } = Promise.withResolvers()
+  const pending = new Map([['q', { text: '已收到', onDelta () {}, resolve, reject }]])
+  assert.equal(handleStudioEvent(pending, { reqId: 'q', type: 'done', stopped: true }), true)
+  assert.equal(await promise, '已收到')
+  assert.equal(handleStudioEvent(pending, { reqId: 'q', type: 'delta', delta: '过期' }), false)
+  assert.equal(pending.size, 0)
+})
 
 let seq = 0
 const nextId = () => `id_${++seq}`
@@ -28,11 +78,31 @@ const sampleSources = {
   ]
 }
 
+test('follow-ups keep sources across courses and never substitute the new course defaults', () => {
+  const files = [{ id: 'new' }, { id: 'original' }, { id: 'cited' }]
+  const notes = [{ id: 'unrelated' }, { id: 'notebook' }]
+  const quiz = { sourceFileIds: ['original', 'missing', 'cited'], sourceNoteIds: ['notebook'] }
+  assert.deepEqual(followUpSources(quiz, { kind: 'file', id: 'cited' }, files, notes),
+    { files: [files[2], files[1]], notes: [notes[1]] })
+  assert.deepEqual(followUpSources({ sourceFileIds: [], sourceNoteIds: [] }, { kind: 'note', id: 'notebook' }, files, notes),
+    { files: [], notes: [notes[1]] })
+})
+
 test('extractJsonBlock parses fenced JSON and raw JSON cleanly', () => {
   const fenced = '```json\n{"title":"测试","ok":true}\n```'
   assert.deepEqual(extractJsonBlock(fenced), { title: '测试', ok: true })
   const wrapped = '说明文字 {"score": 88} 结束'
   assert.deepEqual(extractJsonBlock(wrapped), { score: 88 })
+})
+
+test('source checks ignore blank pages regardless of page number and keep short content on its original page', () => {
+  const pages = Array(120).fill(' ')
+  const sources = { files: [{ id: 'f', name: '课件', pages }], notes: [] }
+  assert.equal(serializeStudioSources(sources), '')
+  pages[2] = '熵'
+  const prompt = serializeStudioSources(sources)
+  assert.match(prompt, /第 3 页.*熵/)
+  assert.doesNotMatch(prompt, /第 120 页/)
 })
 
 test('HCI local demo supports grading without claiming user materials as sources', () => {

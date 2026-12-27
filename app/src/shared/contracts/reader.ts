@@ -82,7 +82,10 @@ export interface Annotation {
   /** Unified Anchor.id; the authoritative position is not duplicated here. */
   anchorId: string
   kind: AnnotationKind
-  /** Plain-text comment. Required (non-empty) for kind === 'note'. */
+  /** A study question remains tied to its original annotation when resolved. */
+  doubt?: 'open' | 'resolved'
+  wholePage?: boolean
+  /** Optional plain-text comment; the location remains valid without one. */
   body?: string
   style: AnnotationStyle
   createdAt: number
@@ -103,12 +106,14 @@ export interface AnnotationService {
   create(input: {
     selection: SelectionDraft
     kind: AnnotationKind
+    doubt?: 'open'
+    wholePage?: boolean
     style: AnnotationStyle
     body?: string
   }): Promise<Annotation>
   update(
     annotationId: string,
-    changes: { style?: AnnotationStyle; body?: string }
+    changes: { style?: AnnotationStyle; body?: string; doubt?: 'open' | 'resolved' | null }
   ): Promise<void>
   remove(annotationId: string): Promise<void>
   list(resourceId: string): Annotation[]

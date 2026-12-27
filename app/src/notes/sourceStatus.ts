@@ -77,11 +77,13 @@ export function sourceStatus (linkId: string, input: SourceStatusInput): SourceV
   }
   const relocated = anchor.accepted.revision !== anchor.origin.revision
   const label = sourceName(resource, anchor)
+  const target = anchor.accepted.selector
+  const detail = target.type === 'document-text' ? label + '\n' + target.quote.exact : label
   return {
     linkId,
     status: relocated ? 'relocated' : 'ok',
     label,
-    title: relocated ? `${label}（来源已重定位，点击按新位置打开）` : label,
+    title: relocated ? detail + '（来源已重定位，点击按新位置打开）' : detail,
     link,
     anchor,
     resource

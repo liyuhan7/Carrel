@@ -182,6 +182,34 @@ test('microCompactTurn strips @cite ledger lines and trims huge turns safely', (
   assert.ok(estimateTokens(trimmed) < estimateTokens(huge))
 })
 
+test('new prompts retain completed pairs only, even when a context divider is a failed answer', () => {
+  const pair = (id, content, status = 'done') => [
+    { id, role: 'user', content: id },
+    { id: id + '-answer', role: 'assistant', questionMessageId: id, content, status }
+  ]
+  const history = [
+    ...pair('保留问题', '上次回答'),
+    ...pair('断网', '部分文字', 'error'),
+    ...pair('取消', '', 'stopped'),
+    ...pair('半途停止', '未完成', 'stopped'),
+    ...pair('仍在输出', '部分', 'streaming'),
+    ...pair('思考', ' '),
+    ...pair('仅有引用', '[[c1]]\n@cite c1 D1:p1 | 「这是引用内容」'),
+    ...pair('错配', '回答').map((m) => ({ ...m, questionMessageId: '另一轮' })),
+    { id: 'orphan', role: 'user', content: '无回答' },
+    ...pair('第二问', '新的回答')
+  ]
+  const request = assembleContext({
+    activeFile: { id: 'doc', name: '讲义', pages: ['正文'] },
+    page: 1, scope: 'page', scopedFiles: [], history, question: '第三问'
+  })
+  assert.deepEqual(request.messages.map(m => m.role), ['user', 'assistant', 'user', 'assistant', 'user'])
+  assert.deepEqual(request.messages.slice(0, -1).map(m => m.content), ['保留问题', '上次回答', '第二问', '新的回答'])
+  assert.match(request.messages.at(-1).content, /第三问/)
+  const reset = selectHistoryWindow({ history, historyBudget: 2000, contextResetAfterId: '断网-answer' })
+  assert.deepEqual(reset.messages.map(m => m.content), ['第二问', '新的回答'])
+})
+
 test('selectHistoryWindow respects contextResetAfterId, rolling summary, and auto-compact threshold', () => {
   const history = Array.from({ length: 12 }, (_, idx) => ({
     id: `m${idx + 1}`,

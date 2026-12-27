@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useResume } from '../navigation/useResume'
 import { displayTerm } from '../courses/terms'
 import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
@@ -14,14 +15,16 @@ import { DocIcon, TypeBadge } from './TypeBadge'
 import { IconArchive, IconArrowLeft, IconDisclosure, IconMore, IconPenTool, IconPin, IconRotateCcw, IconTrash } from './Icons'
 import { fileRelationSummary } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
+import { useDoubts, DoubtList } from '../reader/components/Doubts'
 import '../pages-polish.css'
 
-type Tab = 'files' | 'sessions' | 'notes' | 'studio'
+type Tab = 'files' | 'sessions' | 'notes' | 'doubts' | 'studio'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'files', label: '资料' },
   { id: 'sessions', label: '会话' },
   { id: 'notes', label: '笔记' },
+  { id: 'doubts', label: '疑问' },
   { id: 'studio', label: '学习工坊' }
 ]
 
@@ -60,6 +63,10 @@ export function CoursePage () {
   const deleteCourse = useStore((s) => s.deleteCourse)
 
   const [tab, setTab] = useState<Tab>(courseId ? 'files' : 'sessions')
+  useResume(location => {
+    const found = TABS.find(t=>t.id===location.courseTab)
+    if (found && (courseId || found.id === 'sessions' || found.id === 'studio')) setTab(found.id)
+  })
   const [renamingCourse, setRenamingCourse] = useState(false)
   const [draftName, setDraftName] = useState('')
   const [draftTerm, setDraftTerm] = useState<string | null>(null)
@@ -73,6 +80,7 @@ export function CoursePage () {
     .filter((file) => (file.courseId ?? null) === courseId)
     .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
   const courseSessions = sessions.filter((session) => (session.courseId ?? null) === courseId)
+  const doubts = useDoubts(courseFiles)
   const studioCount = quizzes.filter(q => q.courseId === courseId).length + mindMaps.filter(m => m.courseId === courseId).length
   const activeSessions = courseSessions
     .filter((session) => !session.archivedAt)
@@ -129,7 +137,7 @@ export function CoursePage () {
   }
 
   return (
-    <div className={`page course-page${tab === 'studio' ? ' course-studio' : ''}`}>
+    <div className={`page course-page${tab === 'studio' ? ' course-studio' : ''}`} data-course-tab={tab}>
       {course && draftTerm !== null && (
         <ActionDialog
           title="修改学期" action="保存" disabled={draftTerm === term}
@@ -272,11 +280,19 @@ export function CoursePage () {
                   ? courseSessions.length
                   : item.id === 'notes'
                     ? courseNotes.length
-                    : studioCount}
+                    : item.id === 'doubts'
+                      ? doubts.filter(row => row.annotation.doubt === 'open').length
+                      : studioCount}
             </span>
           </button>
         ))}
       </div>
+
+      {tab === 'doubts' ? (
+        <section className="section">
+          <DoubtList rows={doubts} />
+        </section>
+      ) : null}
 
       {tab === 'studio' ? (
         <section className="section">

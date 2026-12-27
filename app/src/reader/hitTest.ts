@@ -28,6 +28,8 @@ export function hitTestAnnotations (
   const hits: Array<{ item: ResolvedAnnotation; area: number }> = []
   for (const item of resolved) {
     if (!isRenderableStatus(item.status)) continue
+    // A multiline selection does not cover the whitespace between its lines.
+    if (item.rects?.length && !item.rects.some(rect => rectContainsPoint(rect, point, padding))) continue
     const bounds = boundsOf(item)
     if (!bounds) continue
     if (!rectContainsPoint(bounds, point, padding)) continue

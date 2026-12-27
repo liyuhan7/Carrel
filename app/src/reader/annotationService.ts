@@ -150,6 +150,7 @@ export function createAnnotationService (deps: AnnotationServiceDeps): ReaderAnn
             resourceId: selection.resourceId,
             anchorId: anchor.id,
             kind,
+            ...(input.doubt ? { doubt: input.doubt, wholePage: input.wholePage } : {}),
             ...(body ? { body } : {}),
             style,
             createdAt: now,
@@ -188,6 +189,7 @@ export function createAnnotationService (deps: AnnotationServiceDeps): ReaderAnn
       const body = changes.body === undefined ? current.body : cleanBody(changes.body)
       const next: Annotation = {
         ...current,
+        ...(changes.doubt !== undefined ? { doubt: changes.doubt ?? undefined } : {}),
         ...(body ? { body } : {}),
         ...(body ? {} : { body: undefined }),
         style: changes.style ? { ...current.style, ...changes.style } : current.style,

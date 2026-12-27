@@ -149,6 +149,21 @@
 .home .continue-thumb { width: 148px; }
 .home > .section, .home .home-grid { margin-top: var(--space-4); }
 
+.home-session-menu { overscroll-behavior: contain; }
+.home-session-menu .menu-group { padding-block: var(--space-2); }
+.home-session-menu .menu-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+.home-session-menu .menu-meta {
+  display: flex;
+  gap: var(--space-1);
+  max-width: none;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- settings modal ---------- */
 
 .modal.settings-modal .settings-body { grid-template-columns: 208px minmax(0, 1fr); }

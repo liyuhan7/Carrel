@@ -260,11 +260,16 @@ export function hasEndpointKey (connection: ProviderConnection): boolean {
   return Boolean(connection.hasKey)
 }
 
+function hasEnvironmentKey (connection: ProviderConnection): boolean {
+  return Boolean(connection.environmentKeyUrl) && connection.baseUrl === connection.environmentKeyUrl &&
+    connection.protocol === 'openai-chat' && (connection.endpointId || 'standard') === 'standard'
+}
+
 export function authReady (connection: ProviderConnection): boolean {
   if (connection.authMethod === 'none') return true
   if (connection.authMethod === 'oauth') return Boolean(connection.hasOAuth)
   if (connection.authMethod === 'external-cli') return Boolean(connection.hasSubscription)
-  return hasEndpointKey(connection)
+  return hasEndpointKey(connection) || hasEnvironmentKey(connection)
 }
 
 export function authLabel (connection: ProviderConnection): string {
@@ -273,7 +278,8 @@ export function authLabel (connection: ProviderConnection): string {
     if (connection.hasOAuth) return '账号已授权'
     return '未登录'
   }
-  return hasEndpointKey(connection) ? '已保存密钥' : '未配置密钥'
+  if (hasEndpointKey(connection)) return '已保存密钥'
+  return hasEnvironmentKey(connection) ? '使用环境变量 DEEPSEEK_API_KEY' : '未配置密钥'
 }
 
 export function supportsImage (model: ModelDescriptor | null | undefined): boolean {

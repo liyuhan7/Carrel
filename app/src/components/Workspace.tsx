@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type SyntheticEvent } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle, type ImperativePanelHandle } from 'react-resizable-panels'
+import { useResume } from '../navigation/useResume'
 import { useStore } from '../store'
 import {
   PANE_COLLAPSED_SIZE,
@@ -79,6 +80,12 @@ export function Workspace () {
   const rememberedSizesRef = useRef<Record<PaneKey, number>>({ ...PANE_DEFAULT_SIZES })
   const [collapsed, setCollapsed] = useState({ reader: false, ai: false, notes: false })
 
+  useResume(location => {
+    const id = location.studioCourse ?? course?.id
+    setStudioCourse(location.studio ? courses.find(item => item.id === id)?.id ?? null : undefined)
+    setRelationsOpen(false)
+  })
+
   const currentLayout = (): PaneTuple => {
     const raw = groupRef.current?.getLayout()
     if (raw && raw.length === 3) return [raw[0], raw[1], raw[2]]
@@ -111,10 +118,18 @@ export function Workspace () {
   const expandedCount = Number(!collapsed.reader) + Number(!collapsed.ai) + Number(!collapsed.notes)
   const canCollapse = expandedCount > 1
 
-  // Keyboard shortcuts, relation links and studio saves should only reveal the notes pane.
-  const revealNotes = useEffectEvent(() => expandPane('notes'))
+  // Navigation and shortcuts reveal only their target, preserving the other rails.
+  const revealPane = useEffectEvent((key: PaneKey) => expandPane(key))
+  useEffect(() => useStore.subscribe((next, prev) => {
+    if (next.composerFocus !== prev.composerFocus || (next.messageFocus && next.messageFocus !== prev.messageFocus)) {
+      revealPane('ai')
+    }
+    if ((next.focusQuote && next.focusQuote !== prev.focusQuote) || next.workspace.activeTab !== prev.workspace.activeTab) {
+      revealPane('reader')
+    }
+  }), [])
   useEffect(() => useNoteUi.subscribe((next, prev) => {
-    if (next.focus && next.focus !== prev.focus) revealNotes()
+    if (next.focus && next.focus !== prev.focus) revealPane('notes')
   }), [])
 
   const resetLayout = () => {

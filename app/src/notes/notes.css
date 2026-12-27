@@ -349,3 +349,11 @@
   .note-switcher,
   .note-draft { transition: none; }
 }
+
+.region-image-link {
+  display: block; max-width: 100%; padding: 0; cursor: pointer;
+  border: 1px solid var(--border-default); border-radius: 6px;
+  background: white; overflow: hidden;
+}
+.region-image-link img { display: block; max-width: 100%; height: auto; }
+.region-image-link:is(:hover, :focus-visible) { outline: 2px solid var(--accent, #497961); }

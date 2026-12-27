@@ -11,6 +11,7 @@ import { RESOURCE_KIND_LABEL } from './relations.ts'
 import { IconSearch } from '../components/Icons'
 import './index.css'
 import { useModalA11y } from '../lib/useModalA11y'
+import { useResume } from '../navigation/useResume'
 
 type Filter = 'all' | ResourceKind
 
@@ -107,6 +108,11 @@ export function SearchPanel() {
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
+  const restoreRow = useRef<number | undefined>(undefined)
+  useResume(({searchRow}) => {
+    restoreRow.current = searchRow
+    if (searchRow !== undefined) setActive(searchRow)
+  })
   useModalA11y(open, closeSearch)
 
   useEffect(() => {
@@ -151,7 +157,8 @@ export function SearchPanel() {
       setResults(detail.results)
       setIncomplete(detail.incompleteResourceIds.length)
       setFailed(detail.failedResourceIds.length)
-      setActive(0)
+      setActive(restoreRow.current ?? 0)
+      restoreRow.current = undefined
       setSearching(false)
     }
     const timer = setTimeout(() => void run(), 120)

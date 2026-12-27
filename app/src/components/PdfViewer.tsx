@@ -10,6 +10,8 @@ import {
   type ReactNode
 } from 'react'
 import { TextLayer } from 'pdfjs-dist'
+import { useStore } from '../store'
+import { cropBounds, usableBox } from '../region/bounds'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { cachedPdf, loadPdf } from '../lib/pdf'
 import {
@@ -46,6 +48,7 @@ export interface PdfViewState {
 }
 
 export interface PdfSelectPayload {
+  page: number
   text: string
   rects: Rect[]
   x: number
@@ -70,7 +73,7 @@ interface Props {
   pdfPath?: string
   page: number
   zoom: number
-  focusQuote: { page: number; quote: string; nonce: number } | null
+  focusQuote: { page: number; quote: string; nonce: number; rects?: Rect[] } | null
   searchTerm?: string
   tool: ReaderTool
   /** Hand tool: a left drag pans the page instead of selecting text. */
@@ -86,7 +89,7 @@ interface Props {
   onVisiblePage: (page: number) => void
 }
 
-const REGION_TOOLS: ReaderTool[] = ['rect', 'ellipse', 'arrow', 'ink']
+const REGION_TOOLS: ReaderTool[] = ['box', 'rect', 'ellipse', 'arrow', 'ink']
 /** Distance kept above a page when jumping to it. */
 const PAGE_TOP_MARGIN = 8
 /** Pages kept rendered around the visible one: visible page plus neighbours. */
@@ -214,6 +217,7 @@ export function PdfViewer ({
   callbacks.current = { onSelect, onAnnotationClick, onRegion, onViewState, onScrollRatio, onVisiblePage }
 
   const regionTool = REGION_TOOLS.includes(tool)
+  useEffect(() => { setDrag(null) }, [tool])
   // <<< integration:course-reading-annotation
 
   /** Hand the rendered page box to the reading module; called on every interaction. */
@@ -487,7 +491,7 @@ export function PdfViewer ({
     if (!Number.isFinite(targetPage)) return
     const picked = pageTextSelection(pageElement)
     if (picked) {
-      callbacks.current.onSelect({ ...picked, x: clientX, y: clientY })
+      callbacks.current.onSelect({ ...picked, page: targetPage, x: clientX, y: clientY })
       return
     }
     const info = infoByPage.current.get(targetPage)
@@ -576,7 +580,7 @@ export function PdfViewer ({
     }
 
     if (regionTool) {
-      if (!pageElement) return
+      if (!pageElement || event.button !== 0) return
       const targetPage = Number(pageElement.dataset.pdfPage)
       if (!Number.isFinite(targetPage)) return
       event.preventDefault()
@@ -716,7 +720,7 @@ export function PdfViewer ({
       applyDragSelection()
       // A drag reports text only; its end point is not a click on an annotation.
       const picked = pageTextSelection(selectDrag.page)
-      if (picked) callbacks.current.onSelect({ ...picked, x: point.x, y: point.y })
+      if (picked) callbacks.current.onSelect({ ...picked, page: Number(selectDrag.page.dataset.pdfPage), x: point.x, y: point.y })
       return
     }
     if (selectDrag) {
@@ -751,6 +755,13 @@ export function PdfViewer ({
       }
     }
     setDrag(null)
+    if (tool === 'box') {
+      const size = element?.getBoundingClientRect()
+      if (!size || geometry?.type !== 'rect' || !usableBox(geometry.rect, size.width, size.height)) {
+        useStore.getState().notify('框选区域太小，请拖出更大的范围')
+        return
+      }
+    }
     if (geometry && info) {
       callbacks.current.onRegion({
         geometry,
@@ -823,7 +834,7 @@ interface PageProps {
   regionTool: boolean
   tool: ReaderTool
   searchTerm: string
-  flashQuote: { page: number; quote: string; nonce: number } | null
+  flashQuote: { page: number; quote: string; nonce: number; rects?: Rect[] } | null
   drag: DragState | null
   overlay?: (view: { page: number; rotation: Rotation; width: number; height: number }) => ReactNode
   register: (page: number, element: HTMLDivElement | null) => void
@@ -857,6 +868,10 @@ const PdfPage = memo(function PdfPage ({
   const [failed, setFailed] = useState(false)
   const [searchRects, setSearchRects] = useState<Rect[]>([])
   const [flash, setFlash] = useState<Rect[]>([])
+  const pending = useStore(s => s.selection?.fileId === s.workspace.activeTab && s.selection?.page === info.page ? s.selection : null)
+  const selector = pending?.draft?.selector
+  const selected = selector?.type === 'document-region' ? [cropBounds(selector.geometry)]
+    : selector?.type === 'document-text' ? selector.rects ?? [] : []
 
   const width = info.width * scale
   const height = info.height * scale
@@ -937,17 +952,34 @@ const PdfPage = memo(function PdfPage ({
       setSearchRects([])
       return
     }
-    setSearchRects(locateQuoteRects(element, searchTerm))
+    setSearchRects(locateQuoteRects(element, searchTerm, true))
   }, [searchTerm, tick])
 
   useEffect(() => {
     const element = pageRef.current
     if (!element || !tick || !flashQuote || flashQuote.page !== info.page) return
-    const rects = locateQuoteRects(element, flashQuote.quote)
+    const rects = flashQuote.rects?.length ? flashQuote.rects : locateQuoteRects(element, flashQuote.quote)
     if (!rects.length) return
     setFlash(rects)
-    const timer = setTimeout(() => setFlash([]), 2400)
-    return () => clearTimeout(timer)
+    const host = element.closest<HTMLElement>('.pdf-stage')
+    if (host) {
+      const box = element.getBoundingClientRect()
+      const top = box.top + rects[0][1] * box.height - host.getBoundingClientRect().top
+      const left = box.left + rects[0][0] * box.width - host.getBoundingClientRect().left
+      const width = rects[0][2] * box.width
+      const height = rects[0][3] * box.height
+      if (top < 0 || top + height > host.clientHeight) {
+        host.scrollTop += top - Math.max(12, (host.clientHeight - height) / 2)
+      }
+      if (left < 0 || left + width > host.clientWidth) {
+        host.scrollLeft += left - Math.max(12, (host.clientWidth - width) / 2)
+      }
+    }
+    const timer = setTimeout(() => {
+      setFlash([])
+      if (useStore.getState().focusQuote === flashQuote) useStore.setState({ focusQuote: null })
+    }, 2800)
+    return () => { clearTimeout(timer); setFlash([]) }
   }, [flashQuote, info.page, tick])
 
   return (
@@ -979,6 +1011,8 @@ const PdfPage = memo(function PdfPage ({
           {overlay ? overlay({ page: info.page, rotation: info.rotation, width, height }) : null}
           {drag ? <DragPreview drag={drag} tool={tool} width={width} height={height} /> : null}
           <div className="flash-layer" aria-hidden="true">
+            {selected.map((r,i) => r && <span key={'pick'+i} className={'selection-wash' + (selector?.type === 'document-region' ? ' region' : '')}
+              style={{ left:r[0]*100+'%', top:r[1]*100+'%', width:r[2]*100+'%', height:r[3]*100+'%' }} />)}
             {flash.map((rect, index) => (
               <span
                 key={index}

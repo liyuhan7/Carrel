@@ -1,4 +1,4 @@
-import { normalize } from './verify'
+import { evidenceText, normalize } from './verify'
 import type { Rect } from '../types'
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
@@ -43,34 +43,39 @@ export function rangeWithinPage (range: Range, pageEl: HTMLElement): Range | nul
  * Map a quote back to rectangles in the rendered text layer, so a note
  * reference or a verified citation can actually flash the passage it cites.
  */
-export function locateQuoteRects (pageEl: HTMLElement, quote: string): Rect[] {
-  const needle = normalize(quote)
+export function locateQuoteRects (pageEl: HTMLElement, quote: string, search = false): Rect[] {
+  const compare = search ? normalize : evidenceText
+  const needle = compare(quote)
   if (!needle) return []
   let flat = ''
-  const chars: { node: Node; offset: number }[] = []
+  const chars: { node: Node; start: number; end: number }[] = []
 
   for (const span of pageEl.querySelectorAll<HTMLElement>('.textLayer span')) {
     const node = span.firstChild
     if (!node || node.nodeType !== Node.TEXT_NODE) continue
     const text = node.textContent || ''
-    for (let i = 0; i < text.length; i++) {
-      const ch = normalize(text[i])
-      if (!ch) continue
-      flat += ch
-      chars.push({ node, offset: i })
+    let offset = 0
+    for (const glyph of text) {
+      const normalized = compare(glyph)
+      const range = { node, start: offset, end: offset + glyph.length }
+      offset = range.end
+      flat += normalized
+      // String.indexOf and DOM ranges both use UTF-16 offsets. A single
+      // ligature can expand to several code units in the search string.
+      for (let i = 0; i < normalized.length; i++) chars.push(range)
     }
   }
 
   const at = flat.indexOf(needle)
-  if (at < 0) return []
+  if (at < 0 || (!search && flat.indexOf(needle, at + 1) >= 0)) return []
   const start = chars[at]
   const end = chars[at + needle.length - 1]
   if (!start || !end) return []
 
   const range = document.createRange()
   try {
-    range.setStart(start.node, start.offset)
-    range.setEnd(end.node, end.offset + 1)
+    range.setStart(start.node, start.start)
+    range.setEnd(end.node, end.end)
   } catch {
     return []
   }

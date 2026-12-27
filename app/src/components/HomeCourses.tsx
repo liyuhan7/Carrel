@@ -116,7 +116,7 @@ export function HomeCourses () {
     <section className="section home-courses" aria-labelledby="home-courses-heading">
       <div className="section-head">
         <h3 id="home-courses-heading">我的课程</h3>
-        <div className="home-course-actions">
+        <div className="home-section-actions">
           <button type="button" className="link icon-label" aria-haspopup="dialog" onClick={() => setCreating(true)}>
             <IconPlus size={14} />新建课程
           </button>

@@ -11,7 +11,7 @@ import type { AnnotationKind } from '../../shared/contracts/reader'
 import type { AnnotationFilters } from './AnnotationOverlay'
 import { KIND_LABEL } from './AnnotationSidebar'
 
-export type ReaderTool = 'select' | AnnotationKind
+export type ReaderTool = 'select' | 'box' | AnnotationKind
 
 interface ToolItem {
   tool: ReaderTool
@@ -21,6 +21,7 @@ interface ToolItem {
 
 const PRIMARY: ToolItem[] = [
   { tool: 'select', label: '选择', title: '选择文字或点击标注' },
+  { tool: 'box', label: '框选', title: '拖选区域后提问、标疑问、加入笔记或添加批注（Esc 取消）' },
   { tool: 'highlight', label: '高亮', title: '选中文字后直接高亮' },
   { tool: 'note', label: '批注', title: '选中文字或点击页面位置添加批注' }
 ]
@@ -198,7 +199,7 @@ export function ReaderToolbar ({
                 className={`tool reader-tool${tool === item.tool && !pan ? ' is-active' : ''}`}
                 aria-pressed={tool === item.tool && !pan}
                 title={item.title}
-                onClick={() => choose(item.tool)}
+                onClick={() => choose(item.tool === 'box' && tool === 'box' ? 'select' : item.tool)}
               >
                 {item.label}
               </button>
@@ -269,7 +270,7 @@ export function ReaderToolbar ({
             </div>
           </div>
 
-          {tool !== 'select' ? (
+          {tool !== 'select' && tool !== 'box' ? (
             <div className="tool-menu">
               <button
                 type="button"

@@ -10,6 +10,7 @@ import { MoveToCourseDialog } from '../components/MoveToCourseDialog'
 import { Select } from '../components/Select'
 import { useModalA11y } from '../lib/useModalA11y'
 import { textCache, useStore } from '../store'
+import { useResume } from '../navigation/useResume'
 import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
 import { currentDraft } from '../courses/questionDrafts'
@@ -24,6 +25,7 @@ import {
   buildMindMapPrompt,
   buildQuizFollowUpSystemPrompt,
   buildQuizPrompt,
+  followUpSources,
   gradeDemoSubjectiveAnswer,
   mapForDisplay,
   mindMapBranchToMarkdown,
@@ -37,6 +39,8 @@ import {
 import type { MindMapArtifact, MindMapNode, QuizChatMessage, QuizQuestion, QuizSet, StudySourceRef } from './types'
 import { MindMapCanvas } from './MindMapCanvas'
 import { QuizRunner } from './QuizRunner'
+import { StudioAskDialog, type StudioPrompt } from './StudioAskDialog'
+import { answerText, record, historyOf, gradePatch } from './review'
 import { IconClose, IconFolderPin, IconMinus, IconPlus, IconTrash } from '../components/Icons'
 import { SaveToNoteDialog, type SaveToNotePayload } from './SaveToNoteDialog'
 import './studio.css'
@@ -81,7 +85,7 @@ function QuestionCount ({ label, value, max, onChange }: {
           <IconMinus size={12} />
         </button>
         <input type="number" aria-label={name} min={0} max={max} value={value}
-          onChange={(e) => onChange(Math.max(0, Math.min(max, Number(e.target.value) || 0)))} />
+          onChange={(e) => onChange(Math.max(0, Math.min(max, Math.trunc(Number(e.target.value) || 0))))} />
         <button type="button" aria-label={'增加' + name} disabled={value >= max} onClick={() => onChange(value + 1)}>
           <IconPlus size={12} />
         </button>
@@ -109,7 +113,6 @@ export function StudyStudio ({
   const mindMaps = useStore((s) => s.mindMaps)
   const connections = useStore((s) => s.connections)
   const activeModel = useStore((s) => s.activeModel)
-  const runStudioAI = useStore((s) => s.runStudioAI)
   const runStudioChat = useStore((s) => s.runStudioChat)
   const cancelStudioAI = useStore((s) => s.cancelStudioAI)
   const saveQuiz = useStore((s) => s.saveQuiz)
@@ -120,11 +123,10 @@ export function StudyStudio ({
   const setStudioCourse = useStore(s => s.setStudioCourse)
   const [pendingDelete, setPendingDelete] = useState<SavedItem | null>(null)
   const [moving, setMoving] = useState<SavedItem | null>(null)
-  const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({})
+  const [prompt, setPrompt] = useState<StudioPrompt | null>(null)
   const openFile = useStore((s) => s.openFile)
   const setPage = useStore((s) => s.setPage)
   const focusOn = useStore((s) => s.focusOn)
-  const sendQuestion = useStore((s) => s.sendQuestion)
   const ensureResource = useStore((s) => s.ensureResource)
   const insertCapture = useStore((s) => s.insertCapture)
   const notify = useStore((s) => s.notify)
@@ -161,7 +163,7 @@ export function StudyStudio ({
   const [activeMapId, setActiveMapId] = useState<string | null>(() => courseMaps[0]?.id ?? null)
   const [questionChats, setQuestionChats] = useState<Record<string, QuizChatMessage[]>>({})
   const [chatInputs, setChatInputs] = useState<Record<string, string>>({})
-  const [chatStreaming, setChatStreaming] = useState<{ key: string; text: string } | null>(null)
+  const [chatStreaming, setChatStreaming] = useState<{ key: string; prompt: string; text: string } | null>(null)
   const [chatErrors, setChatErrors] = useState<Record<string, string>>({})
   const [saveDialog, setSaveDialog] = useState<{
     mode: 'quiz' | 'mindmap'
@@ -173,13 +175,29 @@ export function StudyStudio ({
     toast: string
   } | null>(null)
   // Reserve the turn while local sources load, before the AI request has an id.
-  const chatReqRef = useRef<{ reqId: string } | null>(null)
+  const chatReqRef = useRef<{ reqId: string; key: string; prompt: string; quizId: string; questionId: string } | null>(null)
+  const activeReqsRef = useRef(new Set<string>())
+  const mountedRef = useRef(true)
+
+  const runTrackedAI = async (system: string, prompt: string): Promise<string> => {
+    const { reqId, promise } = runStudioChat(system, [{ role: 'user', content: prompt }])
+    if (reqId) activeReqsRef.current.add(reqId)
+    try {
+      return await promise
+    } finally {
+      if (reqId) activeReqsRef.current.delete(reqId)
+    }
+  }
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       const request = chatReqRef.current
       chatReqRef.current = null
       if (request?.reqId) cancelStudioAI(request.reqId)
+      for (const reqId of activeReqsRef.current) cancelStudioAI(reqId)
+      activeReqsRef.current.clear()
     }
   }, [cancelStudioAI])
 
@@ -189,6 +207,12 @@ export function StudyStudio ({
   useEffect(() => {
     if (modal) initialTab.current?.focus({ preventScroll: true })
   }, [modal])
+
+  useResume(location => {
+    if (location.studioTab === 'quiz' || location.studioTab === 'mindmap') setTab(location.studioTab)
+    if (location.quizId) setActiveQuizId(location.quizId)
+    if (location.mapId) setActiveMapId(location.mapId)
+  })
 
   // Keep selections synced if course changes
   useEffect(() => {
@@ -216,20 +240,41 @@ export function StudyStudio ({
   const route = activeRoute(connections, activeModel)
   const isDemoModel = !route || route.connection.protocol === 'demo' || !authReady(route.connection)
 
-  const gatherSources = async (): Promise<StudioSourceInput> => {
-    if (isDemoModel) throw new Error('请先配置可用模型，或点击「HCI 演示样例」体验内置内容。')
-    const pickedFiles = courseFiles.filter((f) => selectedFileIds.includes(f.id))
-    const pickedNotes = courseNotes.filter((n) => selectedNoteIds.includes(n.id))
-    const resolvedFiles: StudioSourceInput['files'] = []
-    for (const file of pickedFiles) {
-      resolvedFiles.push({ id: file.id, name: file.name, pages: await readSourcePages(file.id) })
+  // Inspect only the selected course files locally. Ignore results from an
+  // earlier course/selection so the button and the eventual prompt agree.
+  const pickedFiles = useMemo(() => courseFiles.filter(f => !f.missing && selectedFileIds.includes(f.id)),
+    [courseFiles, selectedFileIds])
+  const pickedNotes = courseNotes.filter(n => selectedNoteIds.includes(n.id) && n.body.trim())
+  const [checked, setChecked] = useState<{
+    selection: typeof pickedFiles
+    files: StudioSourceInput['files']
+  } | null>(null)
+  useEffect(() => {
+    if (isDemoModel || !pickedFiles.length) return
+    let current = true
+    void Promise.all(pickedFiles.map(async f => ({
+      id: f.id, name: f.name, pages: await readSourcePages(f.id)
+    }))).then(files => {
+      if (current) setChecked({ selection: pickedFiles, files })
+    })
+    return () => { current = false }
+  }, [pickedFiles, isDemoModel])
+
+  const checkedFiles = checked?.selection === pickedFiles ? checked.files : []
+  const unreadable = checkedFiles.find(f => !f.pages.some(page => page.trim()))
+  const sourceHint = isDemoModel ? '在「模型服务」中启用并授权可用模型，即可用所选资料生成。'
+    : pickedFiles.length !== checkedFiles.length ? '正在检查所选课件的正文…'
+    : unreadable ? '《' + unreadable.name + '》没有可读正文，请取消勾选或更换课件。'
+    : !checkedFiles.length && !pickedNotes.length ? '请勾选至少一份有正文的课件或笔记。' : ''
+  const generationHint = sourceHint || (tab === 'quiz' && choiceCount + conceptCount + scenarioCount === 0
+    ? '请至少设置一道题。' : '')
+
+  const gatherSources = (): StudioSourceInput => {
+    if (sourceHint) throw new Error(sourceHint)
+    return {
+      files: checkedFiles,
+      notes: pickedNotes.map(n => ({ id: n.id, title: n.title || '未命名笔记', body: n.body }))
     }
-    const sources = {
-      files: resolvedFiles,
-      notes: pickedNotes.map((n) => ({ id: n.id, title: n.title || '未命名笔记', body: n.body }))
-    }
-    if (!serializeStudioSources(sources).trim()) throw new Error('请先选择有可读正文的课件或笔记。')
-    return sources
   }
 
   const handleGenerateQuiz = async (overrideTopic?: string, forceDemo = false) => {
@@ -243,7 +288,7 @@ export function StudyStudio ({
         notify('已加载 HCI 演示题库，未使用个人资料。')
         return
       }
-      const sources = await gatherSources()
+      const sources = gatherSources()
       const topic = overrideTopic ?? focusTopic
       const maxChars = allocateBudget(route?.model.contextWindow).studioMaxChars
       const prompt = buildQuizPrompt(sources, {
@@ -254,7 +299,8 @@ export function StudyStudio ({
         },
         focusTopic: topic
       }, maxChars)
-      const raw = await runStudioAI('你是一位严谨的大学课程助教，严格输出合法 JSON。', prompt)
+      const raw = await runTrackedAI('你是一位严谨的大学课程助教，严格输出合法 JSON。', prompt)
+      if (!mountedRef.current) return
       const parsed = parseQuizResponse(raw, sources, uid)
       const now = Date.now()
       const quiz: QuizSet = {
@@ -272,9 +318,10 @@ export function StudyStudio ({
       setTab('quiz')
       notify(`已生成 ${quiz.questions.length} 道自测题`)
     } catch (err) {
+      if (!mountedRef.current) return
       notify((err as Error).message || '生成自测题库失败', 'error')
     } finally {
-      setGenerating(false)
+      if (mountedRef.current) setGenerating(false)
     }
   }
 
@@ -289,10 +336,11 @@ export function StudyStudio ({
         notify('已加载 HCI 演示导图，未使用个人资料。')
         return
       }
-      const sources = await gatherSources()
+      const sources = gatherSources()
       const maxChars = allocateBudget(route?.model.contextWindow).studioMaxChars
       const prompt = buildMindMapPrompt(sources, focusTopic, maxChars)
-      const raw = await runStudioAI('你是一位擅长梳理课程知识体系的大学助教，严格输出合法 JSON。', prompt)
+      const raw = await runTrackedAI('你是一位擅长梳理课程知识体系的大学助教，严格输出合法 JSON。', prompt)
+      if (!mountedRef.current) return
       const parsed = parseMindMapResponse(raw, sources, uid)
       const now = Date.now()
       const map: MindMapArtifact = {
@@ -310,34 +358,83 @@ export function StudyStudio ({
       setTab('mindmap')
       notify('已生成交互式知识脉络导图')
     } catch (err) {
+      if (!mountedRef.current) return
       notify((err as Error).message || '生成知识导图失败', 'error')
     } finally {
-      setGenerating(false)
+      if (mountedRef.current) setGenerating(false)
     }
   }
 
-  const handleSubmitSubjective = async (questionId: string, answer: string) => {
-    if (!activeQuiz) return
-    const q = activeQuiz.questions.find((item) => item.id === questionId)
-    if (!q) return
-    setGradingId(questionId)
+  const handleSimilar = async (q: QuizQuestion) => {
+    if (generating || isDemoModel) return
+    setGenerating(true)
     try {
-      let grading
-      if (activeQuiz.isDemo || isDemoModel) {
-        grading = gradeDemoSubjectiveAnswer(q, answer)
-      } else {
-        const raw = await runStudioAI('你是一位严谨友善的大学助教，严格输出合法 JSON 评分。', buildGradingPrompt(q, answer))
-        grading = parseGradingResponse(raw)
+      // Only send the source excerpt and original exercise, never unrelated selected files or answers.
+      const src = q.source
+      const sources: StudioSourceInput = { files: [], notes: [] }
+      if (src?.kind === 'file' && src.page && src.quote) {
+        const pages: string[] = []
+        pages[src.page - 1] = src.quote
+        sources.files.push({ id: src.id, name: src.title, pages })
+      } else if (src?.kind === 'note' && src.quote) {
+        sources.notes.push({ id: src.id, title: src.title, body: src.quote })
       }
-      updateQuizQuestion(activeQuiz.id, questionId, { userAnswer: answer, grading })
-    } catch (err) {
-      notify((err as Error).message || 'AI 批改失败，已改用本地要点比对', 'error')
-      updateQuizQuestion(activeQuiz.id, questionId, {
-        userAnswer: answer,
-        grading: gradeDemoSubjectiveAnswer(q, answer)
+      const prompt = buildQuizPrompt(sources, {
+        counts: { choice: Number(q.type === 'choice'), concept: Number(q.type === 'concept'), scenario: Number(q.type === 'scenario') },
+        focusTopic: '基于原题更换情境或数据，考查同一个知识点。原题：' + q.prompt +
+          '\n参考知识：' + q.referenceAnswer + '\n没有可核实的来源时省略 source。'
       })
+      const raw = await runTrackedAI('请只生成一道同类型变式题，避免复述原题和泄露答案，输出合法 JSON。', prompt)
+      if (!mountedRef.current) return
+      const parsed = parseQuizResponse(raw, sources, uid)
+      const question = parsed.questions.find(item => item.type === q.type && item.prompt.trim() !== q.prompt.trim())
+      if (!question) throw new Error('模型未生成新的同类题，请重试。')
+      const now = Date.now()
+      const quiz: QuizSet = {
+        id: uid(), courseId, title: '专项练习 · ' + parsed.title, questions: [question],
+        sourceFileIds: sources.files.map(f => f.id), sourceNoteIds: sources.notes.map(n => n.id),
+        createdAt: now, updatedAt: now
+      }
+      saveQuiz(quiz)
+      setActiveQuizId(quiz.id)
+      setTab('quiz')
+      notify('已生成类似题，原题记录保留在之前的题库中。')
+    } catch (error) {
+      if (!mountedRef.current) return
+      notify((error as Error).message || '生成类似题失败，请重试', 'error')
     } finally {
-      setGradingId(null)
+      if (mountedRef.current) setGenerating(false)
+    }
+  }
+
+  const handleSubmitSubjective = async (q: QuizQuestion, local: boolean) => {
+    if (!activeQuiz || gradingId || activeQuiz.exam === 'active' || (!local && isDemoModel)) return
+    const submitted = q.userAnswer ? q : record(q, 'practice')
+    const answer = submitted.userAnswer
+    if (!answer) return
+    const id = activeQuiz.id
+    const count = historyOf(submitted).length
+    if (!q.userAnswer) updateQuizQuestion(id, q.id, submitted)
+    const finish = (grading?: QuizQuestion['grading'], error?: string) => {
+      const current = useStore.getState().quizzes.find(quiz => quiz.id === id)?.questions.find(item => item.id === q.id)
+      if (!current) return
+      const patch = gradePatch(current, count, grading, error)
+      if (patch) updateQuizQuestion(id, q.id, patch)
+    }
+    setGradingId(q.id)
+    try {
+      if (local) {
+        finish({ ...gradeDemoSubjectiveAnswer(q, answer), method: 'local' })
+      } else {
+        const raw = await runTrackedAI('你是一位严谨友善的大学助教，严格输出合法 JSON 评分。', buildGradingPrompt(q, answer))
+        if (!mountedRef.current) return
+        finish({ ...parseGradingResponse(raw), method: 'online' })
+      }
+    } catch (err) {
+      if (!mountedRef.current) return
+      finish(undefined, (err as Error).message || '请重试或选择本地要点比对。')
+    } finally {
+      if (mountedRef.current) setGradingId(null)
     }
   }
 
@@ -362,63 +459,77 @@ export function StudyStudio ({
     onClose?.()
   }
 
-  const handleAskInWorkspace = async (questionText: string, source?: StudySourceRef) => {
-    const fileId = source?.kind === 'file' ? source.id : selectedFileIds[0]
-    if (!fileId || !files.some((f) => f.id === fileId && !f.missing)) {
-      notify('请先选择可打开的课件，再向 AI 提问。', 'error')
-      return
-    }
-    await openFile(fileId)
-    const state = useStore.getState()
-    if (state.workspace.activeTab !== fileId) return
-    if (source?.page) setPage(fileId, source.page)
-    onClose?.()
-    if (source?.kind !== 'file' || state.selection || state.workspace.contextScope === 'file') {
-      if (currentDraft(state.questionDrafts, state.workspace)) {
-        notify('当前会话有未发送的草稿，请处理后再追问。')
+  const handleAsk = async (questionText: string, source?: StudySourceRef) => {
+    // Workspace conversations require a file. Never borrow one from the generator.
+    if (source?.kind !== 'file') {
+      const item = tab === 'quiz' ? activeQuiz : activeMap
+      const onlyNote = item && !item.sourceFileIds.length && item.sourceNoteIds.length === 1
+      const noteId = source?.id ?? (onlyNote ? item.sourceNoteIds[0] : undefined)
+      const note = notes.find(n => n.id === noteId)
+      if (noteId && !note?.body.trim()) {
+        notify('来源笔记已移除或内容为空，请先检查原笔记。', 'error')
         return
       }
-      state.setQuestionDraft(questionText)
-      state.focusComposer()
-      notify('问题已填入，请确认提问范围后发送。')
+      const compact = (s: string) => s.normalize('NFKC').replace(/\s+/g, '')
+      if (note && source?.quote && !compact(note.body).includes(compact(source.quote))) {
+        notify('原笔记中已找不到这段摘录，请先核对来源。', 'error')
+        return
+      }
+      setPrompt({ questionText, note, quote: source?.quote })
       return
     }
-    void sendQuestion(questionText)
+    const fileId = source.id
+    const file = files.find(f => f.id === fileId && !f.missing)
+    if (!file || (source.page && file.pageCount && source.page > file.pageCount)) {
+      notify('原课件或引用页不可用，请先检查来源。', 'error')
+      return
+    }
+    try {
+      await openFile(fileId)
+    } catch {
+      notify('无法打开来源课件，请检查原文件。', 'error')
+      return
+    }
+    const state = useStore.getState()
+    if (state.workspace.activeTab !== fileId) return
+    onClose?.()
+    if (currentDraft(state.questionDrafts, state.workspace)) {
+      notify('当前会话有未发送的草稿，请处理后再追问。')
+      return
+    }
+    if (source.page && state.workspace.pages[fileId] !== source.page) setPage(fileId, source.page)
+    if (source.page && source.quote) {
+      state.setContextScope('selection')
+      state.setSelection({ fileId, page: source.page, text: source.quote })
+    } else state.setContextScope('page')
+    state.setQuestionDraft(questionText)
+    state.focusComposer()
+    notify('问题已填入，请确认提问范围后发送。')
   }
 
   const gatherFollowUpSourcesText = async (question: QuizQuestion): Promise<string> => {
-    const fileIdSet = new Set<string>(selectedFileIds)
-    const noteIdSet = new Set<string>(selectedNoteIds)
-    if (fileIdSet.size === 0 && activeQuiz) {
-      for (const id of activeQuiz.sourceFileIds) fileIdSet.add(id)
-    }
-    if (noteIdSet.size === 0 && activeQuiz) {
-      for (const id of activeQuiz.sourceNoteIds) noteIdSet.add(id)
-    }
-    if (question.source?.kind === 'file') fileIdSet.add(question.source.id)
-    if (question.source?.kind === 'note') noteIdSet.add(question.source.id)
+    if (!activeQuiz) return ''
+    const { files: pickedFiles, notes: pickedNotes } = followUpSources(activeQuiz, question.source, files, notes)
 
     const blocks: string[] = []
     const budget = Math.min(allocateBudget(route?.model.contextWindow).studioMaxChars, 10000)
 
     const source = question.source
-    if (source?.kind === 'file' && source.page) {
-      const srcFile = courseFiles.find((f) => f.id === source.id)
-      if (srcFile) {
-        const pages = await readSourcePages(srcFile.id)
-        const excerpt = pages[source.page - 1]?.trim().slice(0, 2400)
-        if (excerpt) {
-          blocks.push(`=== 题目出处：${srcFile.name} · 第 ${source.page} 页 ===\n${excerpt}`)
-        }
-      }
-    }
-
-    const pickedFiles = courseFiles.filter((f) => fileIdSet.has(f.id))
-    const pickedNotes = courseNotes.filter((n) => noteIdSet.has(n.id))
     const resolvedFiles: StudioSourceInput['files'] = []
     for (const file of pickedFiles) {
       const pages = await readSourcePages(file.id)
+      if (source?.kind === 'file' && source.id === file.id && source.page) {
+        const excerpt = pages[source.page - 1]?.trim().slice(0, 2400)
+        if (excerpt) {
+          blocks.push(`=== 题目出处：${file.name} · 第 ${source.page} 页 ===\n${excerpt}`)
+        }
+      }
       if (pages.length) resolvedFiles.push({ id: file.id, name: file.name, pages })
+    }
+    if (source?.kind === 'note') {
+      const note = pickedNotes.find(n => n.id === source.id)
+      const excerpt = note?.body.trim().slice(0, 2400)
+      if (note && excerpt) blocks.push(`=== 题目出处：${note.title || '未命名笔记'} ===\n${excerpt}`)
     }
     const extra = serializeStudioSources(
       {
@@ -431,22 +542,26 @@ export function StudyStudio ({
     return blocks.join('\n\n').slice(0, budget)
   }
 
+  const restorePrompt = (key: string, prompt: string) => {
+    // The user may already be composing the next question.
+    setChatInputs(prev => prev[key] ? prev : { ...prev, [key]: prompt })
+  }
+
   const handleSendQuizChat = async (question: QuizQuestion, text: string) => {
     if (!activeQuiz || chatReqRef.current || isDemoModel) return
-    const request = { reqId: '' }
-    chatReqRef.current = request
     const key = `${activeQuiz.id}:${question.id}`
+    const request = { reqId: '', key, prompt: text, quizId: activeQuiz.id, questionId: question.id }
+    chatReqRef.current = request
     setChatInputs(prev => ({ ...prev, [key]: '' }))
     const history = questionChats[key] ?? []
     const nextMessages: QuizChatMessage[] = [...history, { role: 'user', content: text }]
-    setQuestionChats((prev) => ({ ...prev, [key]: nextMessages }))
     setChatErrors((prev) => {
       if (!prev[key]) return prev
       const copy = { ...prev }
       delete copy[key]
       return copy
     })
-    setChatStreaming({ key, text: '' })
+    setChatStreaming({ key, prompt: text, text: '' })
 
     try {
       const sourcesText = await gatherFollowUpSourcesText(question)
@@ -458,14 +573,17 @@ export function StudyStudio ({
       })
       request.reqId = reqId
       const reply = (await promise).trim()
-      if (reply && chatReqRef.current === request) {
+      if (chatReqRef.current !== request) return
+      // Only completed pairs enter the history sent to the next request.
+      if (reply) {
         setQuestionChats((prev) => ({
           ...prev,
           [key]: [...nextMessages, { role: 'assistant', content: reply }]
         }))
-      }
+      } else restorePrompt(key, text)
     } catch (err) {
       if (chatReqRef.current !== request) return
+      restorePrompt(key, text)
       const message = (err as Error).message || '追问失败，请重试'
       setChatErrors((prev) => ({ ...prev, [key]: message }))
     } finally {
@@ -476,14 +594,22 @@ export function StudyStudio ({
     }
   }
 
-  const handleStopQuizChat = () => {
+  function handleStopQuizChat () {
     const request = chatReqRef.current
     if (request?.reqId) cancelStudioAI(request.reqId)
     else {
+      if (request) restorePrompt(request.key, request.prompt)
       chatReqRef.current = null
       setChatStreaming(null)
     }
   }
+
+  // This also covers history navigation and moving/deleting the active quiz.
+  useEffect(() => {
+    const request = chatReqRef.current
+    if (request && (tab !== 'quiz' || activeQuiz?.id !== request.quizId ||
+      !activeQuiz.questions.some(q => q.id === request.questionId))) handleStopQuizChat()
+  }, [tab, activeQuiz])
 
   const handleClearQuizChat = (questionId: string) => {
     if (!activeQuiz) return
@@ -569,14 +695,41 @@ export function StudyStudio ({
     setter(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
   }
 
+  const generationActions = (sidebar = false) => {
+    const size = sidebar ? ' btn-small' : ''
+    const demo = (
+      <button type="button" className={'btn' + (isDemoModel ? ' btn-primary' : '') + size}
+        disabled={generating}
+        onClick={() => tab === 'quiz' ? void handleGenerateQuiz(undefined, true) : void handleGenerateMindMap(true)}>
+        体验 HCI 演示{savedKind}
+      </button>
+    )
+    const generate = (
+      <button type="button" className={'btn' + (isDemoModel ? '' : ' btn-primary') + size}
+        aria-busy={generating} disabled={generating || !!generationHint}
+        onClick={() => tab === 'quiz' ? void handleGenerateQuiz() : void handleGenerateMindMap()}>
+        {generating ? '生成中…' : tab === 'quiz' ? '生成自测题库' : '生成知识导图'}
+      </button>
+    )
+    return <>
+      <div className={sidebar ? 'studio-gen-actions' : 'studio-blank-actions'}>
+        {isDemoModel ? demo : generate}
+        {isDemoModel ? generate : demo}
+      </div>
+      {generationHint && <p className="hint studio-gen-hint">{generationHint}</p>}
+    </>
+  }
+
   return (
     <div
       className={`studio-shell studio-${variant}`}
+      data-tab={tab} data-quiz={activeQuizId} data-map={activeMapId} data-studio-course={courseId ?? ''}
       role={modal ? 'dialog' : undefined}
       aria-modal={modal || undefined}
       aria-labelledby={modal ? 'studio-title' : undefined}
       onKeyDown={modal ? keepTabInStudio : undefined}
     >
+      {prompt && <StudioAskDialog prompt={prompt} canUseAI={!isDemoModel} onClose={() => setPrompt(null)} />}
       {moving && (
         <MoveToCourseDialog kind={moving.kind} title={moving.title} courseId={courseId}
           onMove={id => setStudioCourse(moving.kind === '题库' ? 'quiz' : 'mindmap', moving.id, id)}
@@ -649,7 +802,7 @@ export function StudyStudio ({
             <label className="studio-sec-label studio-course">
               当前课程
               <Select className="select" aria-label="切换学习工坊课程" value={courseId ?? ''}
-                disabled={generating || gradingId !== null}
+                disabled={generating || gradingId !== null || chatStreaming !== null}
                 onChange={event => onCourseChange(event.target.value || null)}>
                 <option value="">未归类</option>
                 <CourseOptions />
@@ -660,22 +813,24 @@ export function StudyStudio ({
                 <label key={f.id} className="studio-check-row">
                   <input
                     type="checkbox"
-                    checked={selectedFileIds.includes(f.id)}
+                    disabled={f.missing}
+                    checked={!f.missing && selectedFileIds.includes(f.id)}
                     onChange={() => toggleId(selectedFileIds, f.id, setSelectedFileIds)}
                   />
                   <span className="studio-src-tag">课件</span>
-                  <span className="studio-src-name">{f.name}</span>
+                  <span className="studio-src-name">{f.missing ? '文件缺失 · ' : ''}{f.name}</span>
                 </label>
               ))}
               {courseNotes.map((n) => (
                 <label key={n.id} className="studio-check-row">
                   <input
                     type="checkbox"
-                    checked={selectedNoteIds.includes(n.id)}
+                    disabled={!n.body.trim()}
+                    checked={!!n.body.trim() && selectedNoteIds.includes(n.id)}
                     onChange={() => toggleId(selectedNoteIds, n.id, setSelectedNoteIds)}
                   />
                   <span className="studio-src-tag is-note">笔记</span>
-                  <span className="studio-src-name">{n.title || '未命名笔记'}</span>
+                  <span className="studio-src-name">{!n.body.trim() ? '无正文 · ' : ''}{n.title || '未命名笔记'}</span>
                 </label>
               ))}
               {courseFiles.length === 0 && courseNotes.length === 0 ? (
@@ -699,27 +854,7 @@ export function StudyStudio ({
               </div>
             ) : null}
 
-            <div className="studio-gen-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-small"
-                aria-busy={generating}
-                disabled={generating}
-                onClick={() => (tab === 'quiz' ? void handleGenerateQuiz() : void handleGenerateMindMap())}
-              >
-                {generating ? '生成中…' : tab === 'quiz' ? '生成自测题库' : '生成知识导图'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-small"
-                disabled={generating}
-                title="无需模型密钥，直接载入人机交互（HCI）演示样例"
-                onClick={() => (tab === 'quiz' ? void handleGenerateQuiz(undefined, true) : void handleGenerateMindMap(true))}
-              >
-                HCI 演示样例
-              </button>
-            </div>
-            {isDemoModel ? <p className="hint">当前可体验内置 HCI 样例。使用所选资料生成内容需配置模型。</p> : null}
+            {generationActions(true)}
           </section>
 
           <section className="studio-side-sec studio-saved-sec">
@@ -728,7 +863,7 @@ export function StudyStudio ({
             </div>
             <div className="studio-saved-list">
               {savedItems.length === 0 ? (
-                <p className="studio-side-empty">点击上方生成，或载入 HCI 演示样例。</p>
+                <p className="studio-side-empty">生成或载入演示后，{savedKind}会保存在这里。</p>
               ) : savedItems.map(item => {
                 const { id, title } = item
                 const active = tab === 'quiz' ? activeQuiz : activeMap
@@ -737,7 +872,7 @@ export function StudyStudio ({
                     <button type="button" className="studio-saved-btn"
                       onClick={() => tab === 'quiz' ? setActiveQuizId(id) : setActiveMapId(id)}>
                       <span className="studio-saved-name">{title}</span>
-                      {'questions' in item && <span className="studio-saved-meta">{item.questions.length} 题</span>}
+                      {'questions' in item && <span className="studio-saved-meta">{item.exam === 'active' ? '考试中' : item.questions.length + ' 题'}</span>}
                     </button>
                     <button type="button" className="icon-btn" aria-label={`修改${savedKind}归属`}
                       title={`修改${savedKind}「${title}」归属`} aria-haspopup="dialog"
@@ -763,20 +898,20 @@ export function StudyStudio ({
               <QuizRunner
                 key={activeQuiz.id}
                 quiz={activeQuiz}
-                drafts={drafts[activeQuiz.id] ?? {}}
-                onDraft={(id, value) => setDrafts(prev => ({
-                  ...prev, [activeQuiz.id]: { ...prev[activeQuiz.id], [id]: value }
-                }))}
                 gradingId={gradingId}
+                generating={generating}
+                onSimilar={q => void handleSimilar(q)}
+                onSubmitSubjective={(q, local) => void handleSubmitSubjective(q, local)}
+                onOpenSource={(src) => void handleOpenSource(src)}
+                onAskQuestion={q => void handleAsk(
+                  ['请讲解这道题，分析我的作答与易错点。', q.scenario, q.prompt, q.options?.join(' / '),
+                    '我的作答：' + answerText(q), '参考解析：' + q.referenceAnswer].filter(Boolean).join('\n'), q.source)}
                 questionChats={questionChats}
                 chatInputs={chatInputs}
                 onChatInput={(key, value) => setChatInputs(prev => ({ ...prev, [key]: value }))}
                 chatStreaming={chatStreaming}
                 chatErrors={chatErrors}
                 canUseAI={!isDemoModel}
-                onSelectChoice={(qId, optIdx) => updateQuizQuestion(activeQuiz.id, qId, { userChoice: optIdx })}
-                onSubmitSubjective={(qId, ans) => void handleSubmitSubjective(qId, ans)}
-                onOpenSource={(src) => void handleOpenSource(src)}
                 onSendChat={(q, text) => void handleSendQuizChat(q, text)}
                 onStopChat={handleStopQuizChat}
                 onClearChat={handleClearQuizChat}
@@ -785,15 +920,10 @@ export function StudyStudio ({
             ) : (
               <div className="studio-blank">
                 <h4>课程自测题库</h4>
-                <p>勾选左侧课件与笔记，一键生成选择题、概念阐释题与具体情景主观题；每道题支持 AI 批改、原文溯源回跳与错题沉淀。</p>
-                <div className="studio-blank-actions">
-                  <button type="button" className="btn btn-primary" disabled={generating} onClick={() => void handleGenerateQuiz()}>
-                    立即生成自测题库
-                  </button>
-                  <button type="button" className="btn" disabled={generating} onClick={() => void handleGenerateQuiz(undefined, true)}>
-                    体验 HCI 演示题库
-                  </button>
-                </div>
+                <p>{isDemoModel
+                  ? '内置题库不使用你的资料。可以直接作答、查看解析，或用本地要点比对检查主观题。'
+                  : '勾选左侧课件或笔记，生成选择题、概念题与情景题。也可以先体验内置样例。'}</p>
+                {generationActions()}
               </div>
             )
           ) : (
@@ -802,22 +932,19 @@ export function StudyStudio ({
                 key={activeMap.id}
                 artifact={activeMap}
                 onOpenSource={(src) => void handleOpenSource(src)}
-                onAskNode={(node) => void handleAskInWorkspace(`请结合课程资料详细讲解「${node.label}」的核心概念、应用场景与常见误区。`, node.source)}
+                onAskNode={(node) => void handleAsk(`请详细讲解「${node.label}」的核心概念、应用场景与常见误区。`, node.source)}
+                canUseAI={!isDemoModel}
+                canQuiz={!generating && (Boolean(activeMap.isDemo) || !sourceHint)}
                 onQuizNode={(node) => void handleGenerateQuiz(node.label, Boolean(activeMap.isDemo))}
                 onSaveBranchToNote={(node) => void handleSaveBranchToNote(node)}
               />
             ) : (
               <div className="studio-blank">
                 <h4>交互式知识脉络导图</h4>
-                <p>自动梳理多份课件与笔记的层级概念结构，支持缩放展开、点击节点查看出处回跳原文、针对节点出专项题或摘录进笔记。</p>
-                <div className="studio-blank-actions">
-                  <button type="button" className="btn btn-primary" disabled={generating} onClick={() => void handleGenerateMindMap()}>
-                    立即生成知识导图
-                  </button>
-                  <button type="button" className="btn" disabled={generating} onClick={() => void handleGenerateMindMap(true)}>
-                    体验 HCI 演示导图
-                  </button>
-                </div>
+                <p>{isDemoModel
+                  ? '内置导图不使用你的资料。展开分支、查看节点摘要，或把一个分支摘录到笔记。'
+                  : '勾选左侧课件或笔记，生成知识导图。带有已核实来源的节点可以跳回原文。'}</p>
+                {generationActions()}
               </div>
             )
           )}

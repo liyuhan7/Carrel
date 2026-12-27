@@ -8,7 +8,7 @@ import type {
   ContextScope,
   DocManifestEntry
 } from '../types'
-import { stripCiteLines } from './verify.ts'
+import { hasAnswerBody, stripCiteLines } from './verify.ts'
 
 export interface SourceDocInput {
   id: string
@@ -17,12 +17,14 @@ export interface SourceDocInput {
 }
 
 /** The composer, screenshot, annotations and outgoing message share one page. */
-export function questionTarget<T extends { fileId: string; page: number }> (
-  workspace: { activeTab: string | null; pages: Record<string, number>; contextScope: ContextScope },
+export function questionTarget<T extends { fileId: string; page: number; pageContext?: string; sessionId?: string | null }> (
+  workspace: { activeTab: string | null; activeSessionId?: string | null; pages: Record<string, number>; contextScope: ContextScope },
   selected: T | null
 ) {
   const fileId = workspace.activeTab
-  const selection = workspace.contextScope !== 'page' && selected?.fileId === fileId ? selected : null
+  const sameSession = selected?.sessionId === undefined || selected.sessionId === workspace.activeSessionId
+  const selection = sameSession && selected?.fileId === fileId &&
+    (workspace.contextScope !== 'page' || selected.pageContext) ? selected : null
   const page = selection?.page ?? (fileId ? workspace.pages[fileId] ?? 1 : 1)
   return { selection, page }
 }
@@ -44,6 +46,7 @@ export interface HistoryTurnInput {
   role: 'user' | 'assistant'
   content: string
   status?: string
+  questionMessageId?: string
 }
 
 export interface BudgetAllocation {
@@ -80,6 +83,7 @@ export interface ContextAssemblyInput {
   enableWebSearch?: boolean
   isDemo?: boolean
   hasImage?: boolean
+  region?: boolean
 }
 
 export interface ContextAssemblyResult {
@@ -88,6 +92,7 @@ export interface ContextAssemblyResult {
   messages: AIMessage[]
   label: string
   receipt: ContextReceipt
+  evidence: Omit<NonNullable<import('../types').ChatMessage['evidence']>, 'hash'>
   docRegistry: DocManifestEntry[]
   toolsEnabled: boolean
   toolsRecommended: boolean
@@ -256,6 +261,22 @@ export interface HistoryWindowResult {
   shouldAutoCompact: boolean
 }
 
+// Filter pairs together. A failed answer must never leave an orphaned prompt
+// in the next request, retrieval query or rolling summary.
+export function completedHistory<T extends HistoryTurnInput> (history: T[], resetAfterId?: string): T[] {
+  const start = resetAfterId ? history.findIndex(m => m.id === resetAfterId) + 1 : 0
+  const pairs: T[] = []
+  for (let i = start; i + 1 < history.length; i++) {
+    const question = history[i]
+    const answer = history[i + 1]
+    if (question.role !== 'user' || answer.role !== 'assistant') continue
+    if (answer.questionMessageId && answer.questionMessageId !== question.id) continue
+    if ((question.status && question.status !== 'done') || (answer.status && answer.status !== 'done')) continue
+    if (question.content.trim() && hasAnswerBody(answer.content)) pairs.push(question, answer)
+  }
+  return pairs
+}
+
 export function selectHistoryWindow (input: {
   history: HistoryTurnInput[]
   historyBudget: number
@@ -263,14 +284,7 @@ export function selectHistoryWindow (input: {
   summaryUpToId?: string
   contextResetAfterId?: string
 }): HistoryWindowResult {
-  const valid = input.history.filter((m) => m.content.trim() && m.status !== 'error')
-  // Respect in-session "new context" divider first.
-  let startIdx = 0
-  if (input.contextResetAfterId) {
-    const resetIdx = valid.findIndex((m) => m.id === input.contextResetAfterId)
-    if (resetIdx >= 0) startIdx = resetIdx + 1
-  }
-  const activePool = valid.slice(startIdx)
+  const activePool = completedHistory(input.history, input.contextResetAfterId)
 
   // Apply rolling summary only if it covers messages after the reset divider.
   let summaryActive = false
@@ -322,7 +336,7 @@ export function selectHistoryWindow (input: {
   }
 
   // Ensure the history starts cleanly on a user turn when possible (Anthropic/Gemini friendly).
-  while (picked.length > 0 && picked[0].role === 'assistant' && out.length === 0) {
+  while (picked.length > 0 && picked[0].role === 'assistant') {
     picked.shift()
     droppedCount += 1
   }
@@ -346,17 +360,14 @@ export function selectHistoryWindow (input: {
 // ─── System Prompt Builder (Prefix-Stable) ─────────────────────────────────
 
 export function buildSystemPrompt (opts: { multiDoc: boolean; toolsEnabled: boolean; webSearchEnabled?: boolean }): string {
-  const citeRules = opts.multiDoc
-    ? [
-        '2. 资料清单为每份课件分配了编号（D1、D2…）。引用某份资料时，在对应句子末尾写 [[D编号:p页码]]（如 [[D1:p8]]、[[D2:p12]]）；若引用个人笔记可说明笔记标题，不需要 @cite。',
-        '3. 回答结束后另起一行，为每处课件引用输出一行：@cite D编号:页码 | 原文摘录（例如：@cite D2:12 | 连续原文）',
-        '   原文摘录必须是该文档对应页中连续、逐字存在的 10 到 40 个字，不得改写、概括或翻译。'
-      ]
-    : [
-        '2. 引用资料时，在对应句子末尾写 [[p页码]]，页码必须是资料中真实存在的页。',
-        '3. 回答结束后另起一行，为每处引用输出一行：@cite 页码 | 原文摘录',
-        '   原文摘录必须是资料原文中连续、逐字存在的 10 到 40 个字，不得改写、概括或翻译。'
-      ]
+  const citeRules = [
+    '2. 每条课件依据用独立编号，在对应句末标 [[c1]]、[[c2]] 等。同页不同摘录分配不同编号，重复引用相同摘录复用编号，一句可标 [[c1]][[c2]]。个人笔记只写标题。',
+    '3. 正文结束后，为每个编号另起一行写原文，不加代码围栏。编号须与正文一一对应，页码必须真实。',
+    opts.multiDoc
+      ? '   格式为 @cite c1 D2:p12 | 原文摘录（D2 是资料清单中的课件编号，p12 是该课件第 12 页）。'
+      : '   格式为 @cite c1 p8 | 原文摘录（p8 是第 8 页）。',
+    '   原文摘录必须是该页连续、逐字存在的 10 到 40 个字，尽量能够唯一定位，不得改写、概括或翻译。'
+  ]
 
   const firstRule = opts.webSearchEnabled
     ? '1. 结合提供的课程资料、个人笔记与批注作答；需要补充资料或外部信息时可直接调用联网搜索工具，不要编造。'
@@ -500,14 +511,23 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
 
   // Format volatile focus block (NEVER placed in the cached prefix).
   const focusParts: string[] = []
+  const evidence: ContextAssemblyResult['evidence'] = {}
   const today = new Date().toISOString().slice(0, 10)
   const activeDocLabel = multiDoc ? `${activeKey}《${input.activeFile.name}》` : `《${input.activeFile.name}》`
   focusParts.push(`当前日期：${today}\n当前阅读位置：${activeDocLabel} · 第 ${input.page} 页`)
   if (selection?.text?.trim()) {
-    focusParts.push(`【当前划选内容】\n${trimToTokenBudget(selection.text.trim(), Math.min(2000, Math.floor(budget.sourceBudget * 0.25)))}`)
+    const text = trimToTokenBudget(selection.text.trim(), Math.min(2000, Math.floor(budget.sourceBudget * 0.25)))
+    focusParts.push(`【当前划选内容】\n${text}`)
+    if (!(input.region && input.hasImage)) {
+      evidence.text = text
+      evidence.truncated = text !== selection.text.trim()
+    }
   }
   const annBlock = formatAnnotations(input.page, annotations)
-  if (annBlock) focusParts.push(trimToTokenBudget(annBlock, 1200))
+  if (annBlock) {
+    evidence.annotations = trimToTokenBudget(annBlock, 1200)
+    focusParts.push(evidence.annotations)
+  }
 
   let mode: ContextReceipt['mode'] = input.scope === 'selection' ? 'selection' : 'page'
   let prefixMessage: AIMessage | null = null
@@ -560,6 +580,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
     if (fullTokens + focusTokens <= budget.sourceBudget) {
       // Full-context mode with a prefix-stable message for prompt caching.
       mode = 'full'
+      evidence.notes = notes.filter(n => n.body.trim()).map(n => n.title || '未命名笔记')
       prefixCached = true
       pagesIncluded = pagesTotal
       sourceTokens = fullTokens + focusTokens
@@ -574,7 +595,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
       toolsRecommended = true
 
       // Combine current question + previous user turn to resolve coreferences like "它" / "这个方法".
-      const prevUser = [...input.history].reverse().find((m) => m.role === 'user' && m.content.trim())
+      const prevUser = completedHistory(input.history, input.contextResetAfterId).at(-2)
       const retrievalQuery = [
         input.question,
         selection?.text?.slice(0, 160) ?? '',
@@ -662,6 +683,11 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
         }
       }
 
+      evidence.pages = orderedDocs.map(doc => ({
+        fileId: doc.id, name: doc.name,
+        pages: orderedPicked.filter(u => u.fileId === doc.id && u.page).map(u => u.page!)
+      })).filter(entry => entry.pages.length)
+      evidence.notes = orderedPicked.filter(u => u.kind === 'note').map(u => u.fileName)
       inlineSourceBlock = pickedBlocks.join('\n\n')
       pagesIncluded = orderedPicked.filter((u) => u.kind === 'page').length
       sourceTokens = estimateTokens(inlineSourceBlock) + focusTokens
@@ -720,12 +746,12 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
   // Compact human-readable label for the message bubble header.
   const baseLabel = `${input.activeFile.name} · 第 ${input.page} 页`
   const extras: string[] = []
-  if (selection?.text?.trim()) extras.push('选中内容')
+  if (selection?.text?.trim()) extras.push(input.region ? (input.hasImage ? '区域截图' : '区域文字') : '选中内容')
   else if (mode === 'full') extras.push(multiDoc ? `共 ${orderedDocs.length} 份资料` : '整份资料')
   else if (mode === 'retrieved') extras.push(`智能召回 ${pagesIncluded}/${pagesTotal} 页`)
   if (notes.length > 0) extras.push(`${notes.length} 篇笔记`)
   if (annotations.length > 0) extras.push(`${annotations.length} 条批注`)
-  if (input.hasImage) extras.push('含本页截图')
+  if (input.hasImage && !input.region) extras.push('含本页截图')
   const label = extras.length > 0 ? `${baseLabel} · ${extras.join(' · ')}` : baseLabel
 
   const receipt: ContextReceipt = {
@@ -756,6 +782,7 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
     messages,
     label,
     receipt,
+    evidence,
     docRegistry,
     toolsEnabled,
     toolsRecommended,

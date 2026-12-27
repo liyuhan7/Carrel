@@ -162,7 +162,8 @@ export function parseMindMapResponse (
 
 export function parseGradingResponse (rawText: string): QuizGrading {
   const parsed = extractJsonBlock(rawText) as Record<string, unknown>
-  const score = Math.max(0, Math.min(100, Math.round(Number(parsed?.score ?? 60))))
+  if (typeof parsed?.score !== 'number' || !Number.isFinite(parsed.score)) throw new Error('评分结果缺少有效分数，请重试。')
+  const score = Math.max(0, Math.min(100, Math.round(parsed.score)))
   const verdict: QuizGrading['verdict'] =
     score >= 80 ? 'mastered' : score >= 55 ? 'partial' : 'review'
   return {
@@ -177,6 +178,19 @@ export function parseGradingResponse (rawText: string): QuizGrading {
 
 // ─── Prompts for real LLM providers ───────────────────────────────────────
 
+/** Resolve the original question and quiz across courses, independent of generator defaults. */
+export function followUpSources<F extends { id: string }, N extends { id: string }> (
+  quiz: Pick<QuizSet, 'sourceFileIds' | 'sourceNoteIds'>, source: StudySourceRef | undefined,
+  files: F[], notes: N[]
+) {
+  const pick = <T extends { id: string }>(items: T[], ids: string[], kind: 'file' | 'note') => {
+    const byId = new Map(items.map(item => [item.id, item]))
+    const ordered = new Set(source?.kind === kind ? [source.id, ...ids] : ids)
+    return Array.from(ordered, id => byId.get(id)).filter((item): item is T => !!item)
+  }
+  return { files: pick(files, quiz.sourceFileIds, 'file'), notes: pick(notes, quiz.sourceNoteIds, 'note') }
+}
+
 export function serializeStudioSources (sources: StudioSourceInput, maxChars = 14000): string {
   const blocks: string[] = []
   const totalCount = Math.max(1, sources.files.length + sources.notes.length)
@@ -184,8 +198,8 @@ export function serializeStudioSources (sources: StudioSourceInput, maxChars = 1
 
   for (const file of sources.files) {
     const content = file.pages
-      .map((text, idx) => `[第 ${idx + 1} 页] ${text.trim()}`)
-      .filter((line) => line.length > 8)
+      .map((text, idx) => text.trim() ? `[第 ${idx + 1} 页] ${text.trim()}` : '')
+      .filter(Boolean)
       .join('\n')
       .slice(0, budgetEach)
     if (content) blocks.push(`=== 课件（kind: file, title: ${file.name}）===\n${content}`)

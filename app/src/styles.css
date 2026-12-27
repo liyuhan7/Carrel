@@ -123,11 +123,11 @@
 
 * { box-sizing: border-box; }
 
-html, body, #root { height: 100%; }
+/* Panel-local scrollIntoView must never scroll the desktop shell itself. */
+html, body, #root { height: 100%; overflow: clip; }
 
 body {
   margin: 0;
-  overflow: hidden;
   background: var(--bg-app);
   color: var(--text-primary);
   font: var(--type-body)/var(--leading-body) var(--font-ui);
@@ -179,7 +179,8 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .drop-hint {
   position: fixed;
-  inset: auto 0 40px 0;
+  inset: 12px 0 auto;
+  pointer-events: none;
   margin: 0 auto;
   width: max-content;
   padding: 8px 16px;
@@ -197,13 +198,25 @@ ul { margin: 0; padding: 0; list-style: none; }
   flex: 0 0 56px;
   display: flex;
   align-items: center;
-  gap: 30px;
   padding: 0 22px;
   background: var(--bg-app);
   border-bottom: 1px solid var(--border-default);
 }
 
-.brand { display: flex; align-items: center; gap: 9px; min-width: 150px; }
+/* Start the navigation at the page edge when the logo and history controls fit. */
+.topbar-start {
+  display: flex;
+  align-items: center;
+  width: calc((100% - var(--page-width)) / 2);
+  min-width: max-content;
+}
+
+.topbar-start .trail {
+  margin-inline: auto;
+  padding-inline: 18px;
+}
+
+.brand { display: flex; align-items: center; gap: 9px; }
 
 .brand-mark {
   width: 26px;
@@ -302,7 +315,6 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
 .page-head .course-actions .btn,
 .continue-actions .btn { height: var(--control-height); }
 .btn-block { width: 100%; margin-top: 10px; }
-.add-note { display: inline-flex; align-items: center; margin-top: 12px; font-size: var(--type-control); }
 
 .link {
   border: 0;
@@ -414,6 +426,7 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
 .section { margin-top: var(--space-6); }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-top: 2px; margin-bottom: var(--space-3); }
 .section h3 { font-family: var(--font-ui); font-size: var(--type-section); line-height: var(--leading-heading); font-weight: 600; }
+.home .section-head > h3 { font-family: var(--font-editorial); }
 
 .home-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.85fr); gap: var(--space-6); align-items: start; }
 .home-col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
@@ -1143,7 +1156,16 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   background: var(--surface-2);
   font-size: var(--type-support);
 }
-.context-label { color: var(--faint); }
+.context-label { color: var(--faint); white-space: nowrap; }
+.session-strip > .popover-wrap, .composer-right > .popover-wrap:first-child {
+  min-width: 0;
+}
+.session-strip .popover-trigger, .composer-right .popover-trigger {
+  max-width: 100%;
+  min-width: 0;
+}
+.session-strip .session-chip { min-width: 0; }
+.composer-left, .composer-right > :not(:first-child) { flex-shrink: 0; }
 .context-value { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .context-change { border: 0; background: none; color: var(--accent); font-size: var(--type-meta); padding: 0 2px; }
 .context-change:hover { text-decoration: underline; }
@@ -1385,7 +1407,8 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   border-radius: 999px;
   font-size: var(--type-control);
   color: var(--ink);
-  max-width: 190px;
+  min-width: 0;
+  max-width: min(100%, 190px);
   transition: background var(--motion-fast);
 }
 .composer-model-btn:hover { background: var(--bg-hover); }
@@ -1762,6 +1785,15 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   border-radius: 0 0 var(--radius-card) var(--radius-card);
 }
 .note-refs-label { color: var(--evidence-text); font-size: var(--type-meta); font-weight: 500; }
+.note-annotation-list { max-height: 96px; overflow: auto; }
+.note-annotation-source {
+  display: inline-block; margin: 0 2px; padding: 1px 7px; vertical-align: 1px;
+  font-size: 12px; font-weight: 500; line-height: 1.45; white-space: nowrap;
+  color: #405e4d; background: #edf3ee; border: 1px solid #c6d6ca; border-radius: 5px; cursor: pointer;
+}
+.note-annotation-source:hover, .note-annotation-source:focus-visible {
+  background: #dfebe1; border-color: #74947d;
+}
 .ref-chip {
   display: inline-flex;
   align-items: center;
@@ -2114,6 +2146,7 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
 /* ---------- responsive ---------- */
 
 @media (max-width: 1240px) {
+  .topbar-start .trail { padding-inline: 10px; }
   .home-grid { grid-template-columns: minmax(0, 1fr); }
   .page { padding: var(--space-6); }
   .ws-file { max-width: 26ch; }

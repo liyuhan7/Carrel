@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { openNewNote } from '../notes/openNote'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
@@ -21,16 +21,15 @@ export function NotesPage () {
   const selectNote = useStore((s) => s.selectNote)
   const noteTrash = useStore((s) => s.noteTrash)
   const restoreNote = useStore((s) => s.restoreNote)
-  const [query, setQuery] = useState('')
-  const [course, setCourse] = useState('all')
+  const { query, course } = useStore(s => s.noteFilter)
+  const updateFilter = useStore(s => s.updateNoteFilter)
 
   const newNote = useCallback(() => openNewNote({
     courseId: courses.find(item => item.id === course)?.id ?? null,
     onCreated: (_, courseId) => {
-      setQuery('')
-      if (!matchesCourse(course, courseId)) setCourse('all')
+      updateFilter({ query: '', course: matchesCourse(course, courseId) ? course : 'all' })
     }
-  }), [courses, course])
+  }), [courses, course, updateFilter])
 
   const selected = notes.find(note => note.id === activeNoteId) ?? notes[0]
   const filtered = useMemo(() => {
@@ -42,10 +41,7 @@ export function NotesPage () {
       )
       .sort((a, b) => b.updatedAt - a.updatedAt)
   }, [notes, query, course])
-  const clearFilter = () => {
-    setCourse('all')
-    setQuery('')
-  }
+  const clearFilter = useCallback(() => updateFilter({ course: 'all', query: '' }), [updateFilter])
 
   // Allow explicit navigation (Ctrl+J or a link) to leave the filtered list.
   // Keep the editor stable when typing changes a keyword match.
@@ -57,7 +53,7 @@ export function NotesPage () {
     lastId.current = activeNoteId
     if (navigated && selected && !filtered.includes(selected)) clearFilter()
     else if (active && active !== selected) selectNote(active.id)
-  }, [active, selected, activeNoteId, filtered, notes, selectNote])
+  }, [active, selected, activeNoteId, filtered, notes, selectNote, clearFilter])
 
   return (
     <div className="page notes-page">
@@ -90,10 +86,10 @@ export function NotesPage () {
 
       <div className="notes-layout">
         <aside className="notes-list">
-          <CourseFilter className="select notes-filter" kind="笔记" value={course} onChange={setCourse} />
+          <CourseFilter className="select notes-filter" kind="笔记" value={course} onChange={value => updateFilter({ course: value })} />
           <label className="search">
             <IconSearch className="search-icon" size={14} />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索笔记" aria-label="搜索笔记" />
+            <input value={query} onChange={event => updateFilter({ query: event.target.value })} placeholder="搜索笔记" aria-label="搜索笔记" />
           </label>
           <ul>
             {filtered.map((note) => (

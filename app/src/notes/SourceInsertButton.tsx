@@ -6,6 +6,7 @@ import { textCache, useStore } from '../store'
 import { truncate } from '../lib/format'
 import { useNoteUi, type CaptureSourceInput } from './ui'
 import { stripCiteMarkers } from './capture'
+import { annotationCapture } from './readerCapture'
 import './notes.css'
 
 export function SourceInsertButton ({
@@ -36,8 +37,10 @@ export function SourceInsertButton ({
   const createMessageLink = useStore((s) => s.createMessageLink)
   const notify = useStore((s) => s.notify)
 
+  const previousSignal = useRef(openSignal)
   useEffect(() => {
-    if (openSignal > 0) setOpen(true)
+    if (openSignal !== previousSignal.current && openSignal > 0) setOpen(true)
+    previousSignal.current = openSignal
   }, [openSignal])
 
   const activeFile = files.find((file) => file.id === workspace.activeTab)
@@ -51,11 +54,12 @@ export function SourceInsertButton ({
       const resource = anchor ? resources[anchor.resourceId] : undefined
       if (!anchor || !resource || resource.kind !== 'document' || resource.sourceId !== activeFile?.id) return null
       const selector = anchor.accepted.selector
-      const p = selector.type === 'document-text' || selector.type === 'document-region' ? selector.page : 0
-      const text = selector.type === 'document-text' ? selector.quote.exact : item.body ?? ''
-      return { id: item.id, page: p, text }
+      if (selector.type !== 'document-text' && selector.type !== 'document-region') return null
+      const { text, ...draft } = annotationCapture(selector, item, anchor.accepted.revision, selector.page, false)
+      return { id: item.id, page: selector.page, text, draft, updatedAt: item.updatedAt }
     })
-    .filter((item): item is { id: string; page: number; text: string } => Boolean(item))
+    .filter(item => item !== null)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 5)
   const selectionFile = selection ? files.find((file) => file.id === selection.fileId) : undefined
 
@@ -151,7 +155,9 @@ export function SourceInsertButton ({
                       fileId: selectionFile.id,
                       fileName: selectionFile.name,
                       page: selection.page,
-                      text: selection.text
+                      text: selection.text,
+                      region: selection.draft?.kind === 'region' ? selection.draft : undefined,
+                      textAnchor: selection.draft?.kind === 'text' ? selection.draft : undefined
                     })}
                   >
                     <span className="menu-name">当前选区 · 第 {selection.page} 页</span>
@@ -189,6 +195,7 @@ export function SourceInsertButton ({
                       onClick={() => choose({
                         fileId: activeFile?.id ?? '',
                         fileName: activeFile?.name ?? '资料',
+                        ...annotation.draft,
                         page: annotation.page,
                         text: annotation.text
                       })}

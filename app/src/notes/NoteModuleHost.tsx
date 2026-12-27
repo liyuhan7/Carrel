@@ -177,7 +177,7 @@ function NoteCaptureFeedback () {
   return (
     <div className="capture-feedback-bar" role="status" aria-live="polite">
       <span>{feedback.label}</span>
-      <button type="button" className="link" onClick={() => { openNoteAt(feedback.noteId, feedback.blockId); setFeedback(null) }}>
+      <button type="button" className="link" data-nav-jump onClick={() => { openNoteAt(feedback.noteId, feedback.blockId); setFeedback(null) }}>
         打开
       </button>
       <button

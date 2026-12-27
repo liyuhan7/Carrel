@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from './store'
 import { courseForImport } from './courses/import'
 import { TopBar } from './components/TopBar'
@@ -24,6 +24,7 @@ export default function App () {
   const view = useStore((s) => s.view)
   const settingsOpen = useStore((s) => s.settingsOpen)
   const [dragging, setDragging] = useState(false)
+  const dragTimeout = useRef<number | undefined>(undefined)
   const [loadError, setLoadError] = useState('')
   const [restoring, setRestoring] = useState(false)
   const [confirmRestore, setConfirmRestore] = useState(false)
@@ -31,6 +32,23 @@ export default function App () {
   // >>> integration:unified-content-index
   useIndexRuntime()
   // <<< integration:unified-content-index
+
+  useEffect(() => {
+    if (!dragging) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const clear = () => setDragging(false)
+    window.addEventListener('blur', clear, { signal })
+    window.addEventListener('dragend', clear, { signal, capture: true })
+    window.addEventListener('drop', clear, { signal, capture: true })
+    window.addEventListener('keydown', event => {
+      if (event.key === 'Escape') clear()
+    }, { signal, capture: true })
+    return () => {
+      controller.abort()
+      window.clearTimeout(dragTimeout.current)
+    }
+  }, [dragging])
 
   useEffect(() => {
     // Scroll events don't bubble. Track each pane independently, including dialogs.
@@ -149,15 +167,31 @@ export default function App () {
     <div
       className={`app${dragging ? ' is-dragging' : ''}`}
       onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) {
+          if (dragging) setDragging(false)
+          return
+        }
         event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
         if (!dragging) setDragging(true)
+        // External drags can be cancelled outside Electron without a dragend.
+        window.clearTimeout(dragTimeout.current)
+        dragTimeout.current = window.setTimeout(() => setDragging(false), 1500)
       }}
       onDragLeave={(event) => {
-        if (event.currentTarget === event.target) setDragging(false)
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+          setDragging(false)
+        }
       }}
       onDrop={(event) => {
-        event.preventDefault()
         setDragging(false)
+        // Do not let a dropped URL navigate the Electron window away from Carrel.
+        if (!event.dataTransfer.files.length && event.dataTransfer.types.includes('text/uri-list') &&
+          !(event.target instanceof Element && event.target.closest('textarea,input,[contenteditable=true]'))) {
+          event.preventDefault()
+        }
+        if (!event.dataTransfer.files.length || event.defaultPrevented) return
+        event.preventDefault()
         const paths = Array.from(event.dataTransfer.files).map((file) => window.cs.pathForFile(file)).filter(Boolean)
         if (paths.length) {
           const state = useStore.getState()
@@ -175,7 +209,7 @@ export default function App () {
         {view === 'notes' && <NotesPage />}
       </main>
       <NewNoteDialog />
-      {dragging && <div className="drop-hint">松开即可导入</div>}
+      {dragging && <div className="drop-hint" role="status">松开鼠标导入文件</div>}
       {settingsOpen && <SettingsModal />}
       {/* >>> integration:unified-content-index */}
       <SearchPanel />

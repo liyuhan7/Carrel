@@ -2,15 +2,19 @@ import { useEffect, useState } from 'react'
 import { documentResourceId, useStore } from '../store'
 import { homeReading } from '../reader/homeReading'
 import { readingProgress } from '../reader/readingProgress'
-import type { FileRec } from '../types'
+import type { FileRec, Session } from '../types'
 import { formatTime, greeting } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
+import { PendingDoubts } from '../reader/components/Doubts'
 import { HomeCourses } from './HomeCourses'
 import { courseNameOf } from './CourseSelect'
 import { openNewNote } from '../notes/openNote'
-import { IconChevronRight, IconPlus } from './Icons'
+import { IconChevronRight, IconDisclosure, IconPlus } from './Icons'
+import { Popover } from './Popover'
 import '../pages-polish.css'
+
+const RECENT_NOTE_LIMIT = 3
 
 const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -84,6 +88,23 @@ function ReadingCard ({ file, action }: { file: FileRec; action: string }) {
   )
 }
 
+function SessionMenuList ({ sessions }: { sessions: Session[] }) {
+  const courses = useStore(s => s.courses)
+  const selectSession = useStore(s => s.selectSession)
+
+  if (!sessions.length) return <p className="menu-group">暂无未归档会话</p>
+  return sessions.map(session => (
+    <button key={session.id} type="button" role="menuitem" className="menu-item"
+      onClick={() => void selectSession(session.id)}>
+      <span className="menu-name">{session.title}</span>
+      <span className="menu-meta">
+        <span className="menu-name">{courseNameOf(session.courseId, courses)}</span>
+        <span>· {formatTime(session.updatedAt)}</span>
+      </span>
+    </button>
+  ))
+}
+
 export function HomePage () {
   const files = useStore((s) => s.files)
   const hasTrash = useStore((s) => s.fileTrash.length > 0)
@@ -96,14 +117,12 @@ export function HomePage () {
   const setView = useStore((s) => s.setView)
   const selectNote = useStore((s) => s.selectNote)
   const selectSession = useStore((s) => s.selectSession)
-  const openCourse = useStore(s => s.openCourse)
 
   const { file, action, recentFiles } = homeReading(files, workspace)
-  const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
-  const recentSessions = sessions
+  const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_NOTE_LIMIT)
+  const activeSessions = sessions
     .filter((session) => !session.archivedAt)
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 3)
 
   return (
     <div className="page home">
@@ -114,9 +133,12 @@ export function HomePage () {
             {new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })} · {new Date().toLocaleDateString('zh-CN', { weekday: 'long' })}
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
-          导入资料
-        </button>
+        <div className="row">
+          <PendingDoubts />
+          <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
+            导入资料
+          </button>
+        </div>
       </header>
 
       {file ? (
@@ -163,13 +185,23 @@ export function HomePage () {
           <section className="section">
             <div className="section-head">
               <h3>最近会话</h3>
-              <button type="button" className="link" onClick={() => openCourse(null)}>未归类会话</button>
+              <Popover
+                align="right"
+                width={360}
+                className="home-session-menu"
+                dismissOnClick
+                trigger={open => (
+                  <span className="link icon-label">全部会话<IconDisclosure size={12} expanded={open} /></span>
+                )}
+              >
+                <SessionMenuList sessions={activeSessions} />
+              </Popover>
             </div>
-            {recentSessions.length === 0 ? (
+            {activeSessions.length === 0 ? (
               <p className="muted">还没有会话。</p>
             ) : (
               <ul className="note-list-compact">
-                {recentSessions.map((session) => (
+                {activeSessions.slice(0, 3).map((session) => (
                   <li key={session.id}>
                     <button type="button" className="note-row" onClick={() => void selectSession(session.id)}>
                       <span className="note-row-title">{session.title}</span>
@@ -184,12 +216,15 @@ export function HomePage () {
           </section>
         </div>
 
-        <aside className="section">
+        <aside className={recentNotes.length === RECENT_NOTE_LIMIT ? 'section home-notes-full' : 'section'}>
           <div className="section-head">
             <h3>最近笔记</h3>
-            <button type="button" className="link" onClick={() => setView('notes')}>
-              全部笔记
-            </button>
+            <div className="home-section-actions">
+              <button type="button" className="link icon-label" aria-haspopup="dialog" onClick={() => openNewNote()}>
+                <IconPlus size={14} />新建笔记
+              </button>
+              <button type="button" className="link" onClick={() => setView('notes')}>全部笔记</button>
+            </div>
           </div>
           {recentNotes.length === 0 ? (
             <p className="muted">还没有笔记。</p>
@@ -218,10 +253,6 @@ export function HomePage () {
               ))}
             </ul>
           )}
-          <button type="button" className="link add-note" aria-haspopup="dialog" onClick={() => openNewNote()}>
-            <IconPlus size={13} />
-            <span>新建笔记</span>
-          </button>
         </aside>
       </div>
     </div>

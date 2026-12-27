@@ -1,4 +1,4 @@
-// Marker-block entry for the reading module: one click inserts into the remembered
+// Marker-block entry for the reading module: one click inserts into the current
 // target note at its writing position; the caret stays in the reader.
 //
 // Integration (reading module, inside its selection popup):
@@ -17,32 +17,26 @@ import { uid } from '../lib/format'
 import { captureTargetNoteId } from './capture'
 import { CaptureMenu } from './CaptureMenu'
 import { useCaptureInsert } from './useCaptureInsert'
-import { useNoteUi } from './ui'
+import type { CaptureSourceInput } from './ui'
 import './notes.css'
 
-export interface ReaderCaptureEntryProps {
-  fileId: string
-  fileName: string
-  page: number
-  text: string
+export interface ReaderCaptureEntryProps extends CaptureSourceInput {
   x: number
   y: number
   onClose: () => void
 }
 
-export function ReaderCaptureEntry ({ fileId, fileName, page, text, x, y, onClose }: ReaderCaptureEntryProps) {
+export function ReaderCaptureEntry ({ x, y, onClose, ...source }: ReaderCaptureEntryProps) {
   const notes = useStore((s) => s.notes)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
-  const lastTarget = useNoteUi((s) => s.lastTargetNoteId)
   const insertSource = useCaptureInsert()
   const [menuOpen, setMenuOpen] = useState(!activeNoteId)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const operationId = useRef(uid())
 
-  const targetId = captureTargetNoteId(notes, activeNoteId, lastTarget)
+  const targetId = captureTargetNoteId(notes, activeNoteId)
   const target = notes.find((note) => note.id === targetId)
-  const source = { fileId, fileName, page, text }
 
   const insertNow = async () => {
     if (!targetId || busy) return

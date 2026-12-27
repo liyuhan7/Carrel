@@ -1,5 +1,6 @@
 import { useStore } from '../store'
 import { IconSearch } from './Icons'
+import { History } from '../navigation/History'
 // >>> integration:unified-content-index
 import { useIndexUi } from '../index/uiState'
 // <<< integration:unified-content-index
@@ -24,9 +25,12 @@ export function TopBar () {
 
   return (
     <header className="topbar">
-      <div className="brand">
-        <img src="icons/carrel-emblem.png" className="brand-emblem" alt="" />
-        <span className="brand-name">Carrel</span>
+      <div className="topbar-start">
+        <div className="brand">
+          <img src="icons/carrel-emblem.png" className="brand-emblem" alt="" />
+          <span className="brand-name">Carrel</span>
+        </div>
+        <History />
       </div>
 
       <nav className="nav" aria-label="主导航">

@@ -1,6 +1,7 @@
 // Transient note UI state: capture menu, draft panel, focus/highlight requests and
 // the delete undo banner. Not persisted; durable state lives in the store.
 
+import type { SelectionDraft } from '../shared/contracts/reader'
 import { create } from 'zustand'
 import type { Note } from '../types'
 import type { CaptureDraft } from './contracts'
@@ -15,6 +16,8 @@ export interface NewNoteRequest {
 
 export interface CaptureSourceInput {
   fileId: string
+  region?: Extract<SelectionDraft, { kind: 'region' }>
+  textAnchor?: Extract<SelectionDraft, { kind: 'text' }>
   fileName: string
   page: number
   text: string
@@ -56,6 +59,7 @@ export interface UndoBanner {
 }
 
 interface NoteUi {
+  annotationJump: { fileId: string; annotationId: string } | null
   newNote: NewNoteRequest | null
   focus: NoteFocusRequest | null
   highlight: NoteHighlight | null
@@ -66,8 +70,6 @@ interface NoteUi {
   switcherOpen: boolean
   captureSource: CaptureSourceInput | null
   draft: CaptureDraft | null
-  /** Last explicit capture target; invalidated when that note disappears. */
-  lastTargetNoteId: string | null
 
   requestFocus: (noteId: string, target: NoteFocusRequest['target'], blockId?: string) => void
   requestCaret: (noteId: string, offset: number) => void
@@ -81,13 +83,13 @@ interface NoteUi {
   openDraft: (draft: CaptureDraft) => void
   updateDraft: (patch: Partial<CaptureDraft>) => void
   closeDraft: () => void
-  setTargetNote: (noteId: string) => void
 }
 
 let nonce = 0
 let undoTimer: ReturnType<typeof setTimeout> | undefined
 
 export const useNoteUi = create<NoteUi>((set) => ({
+  annotationJump: null,
   newNote: null,
   focus: null,
   highlight: null,
@@ -97,7 +99,6 @@ export const useNoteUi = create<NoteUi>((set) => ({
   switcherOpen: false,
   captureSource: null,
   draft: null,
-  lastTargetNoteId: null,
 
   requestFocus: (noteId, target, blockId) => set({ focus: { noteId, target, blockId, nonce: ++nonce } }),
     requestCaret: (noteId, offset) => set({ caret: { noteId, offset, nonce: ++nonce } }),
@@ -122,6 +123,5 @@ export const useNoteUi = create<NoteUi>((set) => ({
   closeCapture: () => set({ captureSource: null }),
   openDraft: (draft) => set({ draft }),
   updateDraft: (patch) => set((state) => ({ draft: state.draft ? { ...state.draft, ...patch } : null })),
-  closeDraft: () => set({ draft: null }),
-  setTargetNote: (lastTargetNoteId) => set({ lastTargetNoteId })
+  closeDraft: () => set({ draft: null })
 }))

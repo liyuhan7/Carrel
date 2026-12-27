@@ -165,7 +165,7 @@ interface Store extends PersistedState {
   importPaths: (paths: string[], courseId?: string | null) => Promise<void>
   refreshFileAvailability: (id: string) => Promise<void>
   prepareFile: (id: string) => Promise<{ resourceId: string | null } | null>
-  openFile: (id: string) => Promise<void>
+  openFile: (id: string, beforeActivate?: () => boolean) => Promise<void>
   openFromLibrary: (id: string) => Promise<void>
   closeTab: (id: string) => void
   setPage: (fileId: string, page: number) => void
@@ -1170,9 +1170,10 @@ export const useStore = create<Store>((set, get) => {
       return { resourceId }
     },
 
-    openFile: async (id) => {
+    openFile: async (id, beforeActivate) => {
       const prepared = await get().prepareFile(id)
-      if (!prepared) return
+      // An asynchronous navigation may have been superseded while loading.
+      if (!prepared || (beforeActivate && !beforeActivate())) return
       const { resourceId } = prepared
       set((s) => {
         const tabs = s.workspace.tabs.includes(id) ? s.workspace.tabs : [...s.workspace.tabs, id]

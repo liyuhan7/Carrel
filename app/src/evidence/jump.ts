@@ -30,11 +30,15 @@ export async function jumpEvidence (
     return s.notify('原页已不存在。', 'error')
   }
   const seq = ++jumpSeq
-  // A page can be reachable even if the answer's excerpt could not be verified.
-  window.dispatchEvent(new Event('carrel:follow-document'))
   try {
-    await s.openFile(fileId)
+    await s.openFile(fileId, () => {
+      if (seq !== jumpSeq) return false
+      // Record only the navigation that will activate, including page-only jumps.
+      window.dispatchEvent(new Event('carrel:follow-document'))
+      return true
+    })
   } catch {
+    if (seq !== jumpSeq) return
     return s.notify('无法打开原资料，已保留提问时的摘录。', 'error')
   }
   if (seq !== jumpSeq) return

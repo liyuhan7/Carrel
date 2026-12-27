@@ -20,7 +20,7 @@ app.whenReady().then(async () => {
         "import { locateQuoteRects } from './src/lib/textLayer.ts'",
         "import { AnnotationPopover } from './src/reader/components/AnnotationPopover.tsx'",
         "import { annotationCapture, readerCapture } from './src/notes/readerCapture.ts'",
-        '(' + check.toString() + ')({ observeLinks, useStore, textCache, jumpCitation, jumpEvidence, createElement, createRoot, NoteReader, AnnotationSources, SourceInsertButton, CitationPreview, locateQuoteRects, AnnotationPopover, annotationCapture, readerCapture })'
+        'window.linkedFocusChecks = (' + check.toString() + ')({ observeLinks, useStore, textCache, jumpCitation, jumpEvidence, createElement, createRoot, NoteReader, AnnotationSources, SourceInsertButton, CitationPreview, locateQuoteRects, AnnotationPopover, annotationCapture, readerCapture })'
       ].join('\n'),
       resolveDir: process.cwd()
     },
@@ -37,7 +37,8 @@ app.whenReady().then(async () => {
     jsx: 'automatic',
     bundle: true
   })
-  await win.webContents.executeJavaScript(outputFiles[0].text)
+  // esbuild wraps the bundle in an IIFE. Return the checks' promise to Electron.
+  await win.webContents.executeJavaScript(outputFiles[0].text + '\nwindow.linkedFocusChecks')
   console.log('Linked citation checks passed')
   app.quit()
 }).catch(error => {
@@ -88,6 +89,40 @@ async function check ({ observeLinks, useStore: store, textCache: cache, jumpCit
   let content = quote + quote
   const target = { page: 1, fileId: 'a', citation: { quote } }
   const message = { fileId: 'a', evidence: { hash: 'v1' } }
+
+  // Use the real file opener and finish the first document after the second jump.
+  const before = store.getState()
+  const slow = { ...original, id: 'slow', lastOpenedAt: 1 }
+  const fast = { ...original, id: 'fast', pageCount: 2 }
+  const visits = []
+  const record = () => visits.push(store.getState().workspace.activeTab)
+  window.addEventListener('carrel:follow-document', record)
+  cache.set(fast.id, ['first page', quote])
+  store.setState({
+    view: 'workspace', files: [slow, fast], notify: text => notices.push(text),
+    workspace: { ...before.workspace, tabs: [fast.id], activeTab: fast.id, pages: { fast: 1 } }
+  })
+  for (const fail of [false, true]) {
+    let finish
+    window.cs.getText = () => new Promise((resolve, reject) => {
+      finish = () => fail ? reject(new Error('superseded')) : resolve([quote])
+    })
+    cache.delete(slow.id)
+    const pending = jumpCitation(message, { ...target, fileId: slow.id })
+    await jumpCitation(message, { ...target, fileId: fast.id, page: 2 })
+    finish()
+    await pending
+    const { workspace, files, focusQuote } = store.getState()
+    if (workspace.activeTab !== fast.id || workspace.pages.fast !== 2 || workspace.tabs.includes(slow.id) ||
+        files.find(f => f.id === slow.id).lastOpenedAt !== 1 || focusQuote?.fileId !== fast.id || focusQuote.quote !== quote) {
+      throw Error('A superseded citation changed the active document, tabs, recents or highlight')
+    }
+    if (visits.length !== 1 || notices.length) throw Error('A superseded citation left a history entry or error')
+    visits.length = 0
+  }
+  window.removeEventListener('carrel:follow-document', record)
+  store.setState(before)
+
   store.setState({
     files: [original], notify: text => notices.push(text),
     openFile: async () => {

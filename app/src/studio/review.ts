@@ -1,7 +1,5 @@
 import type { Attempt, QuizGrading, QuizQuestion, QuizSet } from './types'
 
-export const confidenceLabels = { low: '不确定', medium: '基本确定', high: '非常确定' }
-
 export function historyOf (q: QuizQuestion): Attempt[] {
   if (q.attempts) return q.attempts
   if (q.userChoice === undefined && !q.userAnswer) return []

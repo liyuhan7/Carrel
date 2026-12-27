@@ -1,3 +1,4 @@
+import { showRelationEntries } from '../components/relationVisibility'
 // TipTap-powered WYSIWYG block editor for Carrel notes.
 // Persists 100% standard Markdown via markdownCodec while presenting formatted
 // blocks, interactive `csref:` atomic chips, KaTeX math, tables, task lists,
@@ -100,7 +101,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   {
     noteId,
     markdown,
-    placeholder = '直接开始写作，输入 / 插入块，输入 [[ 互链笔记…',
+    placeholder = '直接开始写作，输入 / 插入块…',
     statusInput,
     noteCandidates = [],
     onChangeMarkdown,
@@ -242,8 +243,9 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   const filteredSlash = useMemo(() => {
     if (!slash) return []
     const q = slash.query.trim().toLowerCase()
-    if (!q) return slashItems
-    return slashItems.filter(
+    const available = slashItems.filter(item => showRelationEntries || item.id !== 'wikilink')
+    if (!q) return available
+    return available.filter(
       (item) => item.label.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
     )
   }, [slash, slashItems])
@@ -298,7 +300,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       if ($from.parent.isTextblock && $from.parent.type.name !== 'codeBlock') {
         const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
         const wikiMatch = textBefore.match(/\[\[([^\[\]\n]{0,24})$/)
-        if (wikiMatch) {
+        if (showRelationEntries && wikiMatch) {
           const triggerLen = wikiMatch[1].length + 2
           const from = selection.from - triggerLen
           const to = selection.from

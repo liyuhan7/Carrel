@@ -6,12 +6,12 @@
 
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
-import { answerText, answered, choose, confidenceLabels, historyOf, retry, reviewReason, submitExam } from './review'
+import { answerText, answered, choose, historyOf, retry, reviewReason, submitExam } from './review'
 import DOMPurify from 'dompurify'
 import { ActionDialog } from '../components/ActionDialog'
 import { IconSource } from '../components/Icons'
 import { md } from '../lib/markdown'
-import type { Confidence, QuizChatMessage, QuizQuestion, QuizQuestionType, QuizSet, StudySourceRef } from './types'
+import type { QuizChatMessage, QuizQuestion, QuizQuestionType, QuizSet, StudySourceRef } from './types'
 
 const TYPE_LABEL: Record<QuizQuestionType, string> = {
   choice: '选择题',
@@ -170,7 +170,6 @@ export function QuizRunner ({
           visible.map(q => {
             const idx = quiz.questions.indexOf(q)
             const draft = exam ? q.examDraft?.answer ?? '' : q.userAnswer ?? (submitted ? '' : q.draft ?? '')
-            const confidence = exam ? q.examDraft?.confidence : q.confidence
             const choice = exam ? q.examDraft?.choice : q.userChoice
             const locked = !exam && (submitted || answered(q))
             const reason = submitted && !answered(q) ? '本次未答' : reviewReason(q)
@@ -211,15 +210,6 @@ export function QuizRunner ({
                 ) : null}
 
                 <p className="quiz-prompt">{q.prompt}</p>
-                {!locked && <div className="quiz-confidence" role="group" aria-label="作答信心">
-                  <span>把握程度（可选）</span>
-                  {(Object.keys(confidenceLabels) as Confidence[]).map(level => (
-                    <button key={level} type="button" aria-pressed={level === confidence} onClick={() => {
-                      const next = confidence === level ? undefined : level
-                      update(quiz.id, q.id, exam ? { examDraft: { ...q.examDraft, confidence: next } } : { confidence: next })
-                    }}>{confidenceLabels[level]}</button>
-                  ))}
-                </div>}
 
                 {q.type === 'choice' && q.options ? (
                   <div className="quiz-options">
@@ -426,7 +416,6 @@ export function QuizRunner ({
                   {attempts.map((entry, i) => <div key={i}>
                     <span>第 {i + 1} 次 · {entry.mode === 'exam' ? '考试' : '练习'}
                       {entry.at ? ' · ' + new Date(entry.at).toLocaleString('zh-CN') : ''}
-                      {entry.confidence ? ' · ' + confidenceLabels[entry.confidence] : ''}
                       {entry.choice !== undefined ? entry.choice === q.answerIndex ? ' · 正确' : ' · 错误' : ''}
                       {entry.grading ? ' · ' + entry.grading.score + ' 分' : ''}
                     </span>

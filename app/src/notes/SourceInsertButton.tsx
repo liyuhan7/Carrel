@@ -1,3 +1,4 @@
+import { showRelationEntries } from '../components/relationVisibility'
 // "插入来源" entry for notes: supports Reader (selection/page/annotations),
 // AI Chat answers (conversation link), and Note-to-Note interlinking.
 
@@ -139,9 +140,9 @@ export function SourceInsertButton ({
             <button type="button" aria-pressed={section === 'chat'} onClick={() => setSection('chat')}>
               聊天回答
             </button>
-            <button type="button" aria-pressed={section === 'note'} onClick={() => setSection('note')}>
+            {showRelationEntries && <button type="button" aria-pressed={section === 'note'} onClick={() => setSection('note')}>
               互链笔记
-            </button>
+            </button>}
           </div>
 
           {section === 'reader' ? (

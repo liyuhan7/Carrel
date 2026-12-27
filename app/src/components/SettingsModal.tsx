@@ -329,7 +329,7 @@ export function SettingsModal () {
             </div>
           </aside>
 
-          <div className="provider-form">
+          <div key={connection.id} className="provider-form" role="region" aria-label="模型服务配置">
             <h3>{connection.name}</h3>
 
             {preset?.endpoints && preset.endpoints.length > 1 ? (

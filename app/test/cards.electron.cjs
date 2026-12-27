@@ -17,7 +17,6 @@ app.whenReady().then(async () => {
       "import { createRoot } from 'react-dom/client'",
       "import { AiPane } from './src/components/AiPane'",
       "import { WysiwygEditor } from './src/notes/WysiwygEditor'",
-      "import { NoteReader } from './src/notes/NoteReader'",
       "import { useStore, textCache } from './src/store'",
       "import { useNoteUi } from './src/notes/ui'",
       "import { cardPolicy } from './src/lib/cardPolicy.ts'",
@@ -27,7 +26,7 @@ app.whenReady().then(async () => {
       "cards[10].layers[1][0].source = '[[c3]]'",
       "document.body.className = 'app'",
       'window.store = useStore; window.notes = useNoteUi; window.cardPolicy = cardPolicy',
-      "window.mountNoteCard = (md) => { const host = document.createElement('div'); host.id='note-host'; document.body.appendChild(host); window.noteMd = md; window.openedRefs = []; const emptyStatus = { links:{}, anchors:{}, resources:{}, files:[], notes:[], refs:[] }; createRoot(host).render(<div><WysiwygEditor noteId='n1' markdown={md} statusInput={emptyStatus} onChangeMarkdown={v => window.noteMd = v} onOpenRef={id => window.openedRefs.push(id)} onRequestRewrite={()=>{}} onRequestInsertSource={()=>{}} onRequestPickImage={()=>{}} onNotify={()=>{}} /><NoteReader noteId='n1' body={md} statusInput={emptyStatus} onOpenRef={id => window.openedRefs.push(id)} onEdit={()=>{}} /></div>) }",
+      "window.mountNoteCard = (md) => { const host = document.createElement('div'); host.id='note-host'; document.body.appendChild(host); window.noteMd = md; window.openedRefs = []; const emptyStatus = { links:{}, anchors:{}, resources:{}, files:[], notes:[], refs:[] }; createRoot(host).render(<div><WysiwygEditor noteId='n1' markdown={md} statusInput={emptyStatus} onChangeMarkdown={v => window.noteMd = v} onOpenRef={id => window.openedRefs.push(id)} onRequestRewrite={()=>{}} onRequestInsertSource={()=>{}} onRequestPickImage={()=>{}} onNotify={()=>{}} /></div>) }",
       'window.cs = { probe: async () => ({hash:"v1"}), saveState: async state => window.saved = JSON.parse(JSON.stringify(state)) }',
       "const messages = cards.map((card,i) => ({id:String(i),sessionId:'s',fileId:'a',role:'assistant',status:'done',providerName:'Carrel',createdAt:i,reasoning:'不可展示',content:'\x60\x60\x60carrel-ui\\n'+JSON.stringify(card)+'\\n\x60\x60\x60'}))",
       "const quote='两点之间的欧氏距离'; textCache.set('a',[quote+' 金属活字印刷 视线定位']); messages[2].citations=[{citeId:'c1',verified:true,page:1,fileId:'a',quote}]",
@@ -213,7 +212,7 @@ app.whenReady().then(async () => {
   }) + '\n```'
   await run(`window.mountNoteCard(${JSON.stringify(noteCardMd)})`)
   await wait(120)
-  assert.equal(await run("return document.querySelectorAll('#note-host .learn-pros-cons').length"), 2)
+  assert.equal(await run("return document.querySelectorAll('#note-host .learn-pros-cons').length"), 1)
   await run("document.querySelector('#note-host .wysiwyg-card-stage a[data-ref]').click()")
   assert.deepEqual(await run('return window.openedRefs'), ['link-1'])
   await run("document.querySelector('#note-host .wysiwyg-card-bar button').click()")
@@ -250,7 +249,7 @@ app.whenReady().then(async () => {
   await wait(80)
   assert.equal(await run("return document.querySelectorAll('#note-host .wysiwyg-card-block').length"), 1)
   assert.match(await run('return window.noteMd'), /```carrel-ui/)
-  // The editor and reader share saved note progress, independent of the chat.
+  // Repeated cards keep independent progress across note reloads.
   const checklist = ['~~~carrel-ui', JSON.stringify({ type:'checklist', title:'复习', items:[{title:'读课件'}] }), '~~~'].join('\n')
   const body = [checklist, checklist].join('\n\n')
   await run(`document.querySelector('#note-host').id='previous-host'
@@ -258,19 +257,19 @@ app.whenReady().then(async () => {
     window.mountNoteCard(${JSON.stringify(body)})`)
   await wait(150)
   const checks = () => run("return [...document.querySelectorAll('#note-host .learn-task input')].map(e=>e.checked)")
-  assert.deepEqual(await checks(), [false,false,false,false])
+  assert.deepEqual(await checks(), [false,false])
   await click('#note-host .wysiwyg-card-stage .learn-task input', 1)
-  assert.deepEqual(await checks(), [false,true,false,true])
-  await click('#note-host .note-reader .learn-task input')
-  assert.deepEqual(await checks(), [true,true,true,true])
+  assert.deepEqual(await checks(), [false,true])
+  await click('#note-host .wysiwyg-card-stage .learn-task input')
+  assert.deepEqual(await checks(), [true,true])
   assert.ok(await run('return store.getState().flushState()'))
   assert.equal(await run('return saved.notes[0].body'), body)
   await run("store.setState({notes:[]})")
   await wait(60)
-  assert.deepEqual(await checks(), [false,false,false,false])
+  assert.deepEqual(await checks(), [false,false])
   await run("store.setState({notes:saved.notes})")
   await wait(80)
-  assert.deepEqual(await checks(), [true,true,true,true])
+  assert.deepEqual(await checks(), [true,true])
   console.log('Chat learning cards passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })

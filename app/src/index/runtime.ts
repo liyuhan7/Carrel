@@ -12,6 +12,7 @@ import type {
   SearchResult
 } from '../shared/contracts/content'
 import { textCache, useStore } from '../store'
+import { useNoteUi } from '../notes/ui'
 import type { ChatMessage } from '../types'
 import { createContentIndex, type ContentIndex } from './contentIndex.ts'
 import { createAnchorResolver } from './resolver.ts'
@@ -103,7 +104,7 @@ function buildRuntime(): IndexRuntime {
         index.drop(resource.id)
         continue
       }
-      if (index.hasFreshIndex(resource.id, resource.revision)) continue
+      if (index.hasFreshIndex(resource.id, resource.revision) && index.status(resource.id)?.title === resource.title) continue
       index.begin(resource.id, resource.revision, resource.kind, resource.title)
       try {
         const units = await extractUnits(resource, current.notes, current.messages)
@@ -175,7 +176,10 @@ async function extractUnits(
   }
   const note = notes.find((item) => item.id === resource.sourceId)
   if (!note) throw new Error('笔记内容不可访问')
-  return noteBlockUnits(resource.id, resource.revision, markdownBlocks(note.body))
+  const blocks = useStore.getState().noteBlocks[note.id]
+  return noteBlockUnits(resource.id, resource.revision,
+    blocks?.length && blocks.every(block => note.body.slice(block.from, block.to) === block.text) &&
+      blocks.at(-1)?.to === note.body.length ? blocks : markdownBlocks(note.body))
 }
 
 export function getIndexRuntime(): IndexRuntime {
@@ -229,6 +233,9 @@ export async function openSearchResult(result: SearchResult): Promise<void> {
   if (resource.kind === 'note') {
     state.selectNote(resource.sourceId)
     state.setView('notes')
+    if (result.locator.type === 'note-block') {
+      useNoteUi.getState().requestFocus(resource.sourceId, 'block', result.locator.blockId)
+    }
     return
   }
   const session = state.sessions.find((item) => item.id === resource.sourceId)

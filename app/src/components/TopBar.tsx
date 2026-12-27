@@ -1,4 +1,4 @@
-import { useStore } from '../store'
+import { useStore, type View } from '../store'
 import { IconSearch } from './Icons'
 import { History } from '../navigation/History'
 // >>> integration:unified-content-index
@@ -12,8 +12,7 @@ const ITEMS = [
   { id: 'notes', label: '笔记' }
 ] as const
 
-export function TopBar () {
-  const view = useStore((s) => s.view)
+export function TopBar ({ view }: { view: View }) {
   const courseId = useStore(s => s.courseId)
   const origin = useStore(s => s.unfiledOrigin)
   const current = view === 'course' ? (courseId ? 'courses' : origin) : view
@@ -26,10 +25,10 @@ export function TopBar () {
   return (
     <header className="topbar">
       <div className="topbar-start">
-        <div className="brand">
+        <button type="button" className="brand" aria-label="Carrel，返回首页" onClick={() => setView('home')}>
           <img src="icons/carrel-emblem.png" className="brand-emblem" alt="" />
           <span className="brand-name">Carrel</span>
-        </div>
+        </button>
         <History />
       </div>
 

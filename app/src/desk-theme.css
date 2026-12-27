@@ -439,11 +439,9 @@
   flex: 1;
 }
 
-.app .search-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 20px 12px 12px;
+.app .search-empty-state .empty-spot-icon {
+  width: 80px;
+  height: 80px;
 }
 
 /* ---------- 8. Home & Courses hardcover book cards ---------- */

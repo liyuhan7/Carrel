@@ -239,21 +239,11 @@
 .rel-kind.is-conversation { background: var(--info-soft); color: var(--info-text); }
 .rel-kind.is-note { background: var(--evidence-soft); color: var(--evidence-text); }
 
-/* Workspace header relation trigger badge */
+/* Workspace header actions */
 .ws-rel-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-}
-
-.ws-rel-count {
-  font-size: var(--type-meta);
-  font-weight: 600;
-  background: var(--brand-soft);
-  color: var(--brand-strong);
-  padding: 0 6px;
-  border-radius: 99px;
-  line-height: 17px;
 }
 
 /* AI message backlink badge ("已收入《笔记》↗") */

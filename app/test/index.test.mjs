@@ -168,6 +168,29 @@ function buildIndex() {
   return index
 }
 
+test('titles can be searched independently of body text and index status', () => {
+  const index = buildIndex()
+  index.begin('slides', 'v1', 'document', 'coa25_第7讲.pdf')
+  index.fail('slides', 'v1', 'no text layer')
+  for (const [text, id] of [['COA', 'slides'], ['密码学笔记', 'res-note'], ['学习会话', 'res-conv']]) {
+    const [hit] = index.search({ text })
+    assert.equal(hit.resourceId, id)
+    assert.equal(hit.locator.type, 'resource')
+  }
+})
+
+test('grouped hits keep every matching sentence in reading order before the result limit', () => {
+  const index = createContentIndex()
+  const pages = ['第一句有存储和存储。第二句也有存储。', ...Array(70).fill('存储')]
+  index.replaceUnits('doc', 'v1', { kind: 'document', title: '课件' }, pageUnits('doc', 'v1', pages))
+  const detail = index.searchDetailed({ text: '存储', limit: 1 })
+  assert.equal(detail.groups.length, 1)
+  const [hits] = detail.groups
+  assert.equal(hits.length, 72)
+  assert.equal(hits[1].snippet, '第二句也有存储。')
+  assert.equal(hits.at(-1).locator.page, 71)
+})
+
 test('search returns hits from all three resource kinds with snippets', () => {
   const index = buildIndex()
   const hits = index.search({ text: '分组密码' })

@@ -19,7 +19,6 @@ interface SelectionMenuProps {
   onDoubt: () => void
   onCopy: () => void
   onAsk: () => void
-  onExplain: () => void
   onAddToNote: () => void
   /** When set, "加入笔记" opens the note module's capture entry. */
   capture?: Omit<CaptureSourceInput, 'text'>
@@ -66,12 +65,14 @@ function SelectionActions ({
   onDoubt,
   onCopy,
   onAsk,
-  onExplain,
   onAddToNote,
   capture
 }: SelectionMenuProps) {
   const [noteMode, setNoteMode] = useState(Boolean(initialNote))
   const [captureOpen, setCaptureOpen] = useState(false)
+  const [marksOpen, setMarksOpen] = useState(false)
+  const closeMarksTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(closeMarksTimer.current), [])
   const [body, setBody] = useState('')
   const [saving, setSaving] = useState(false)
   const save = async (ask = false) => {
@@ -137,7 +138,7 @@ function SelectionActions ({
         style={{ left: Math.max(8, Math.min(x - 148, window.innerWidth - 312)),
           top: Math.max(8, y + 60 > window.innerHeight ? y - 54 : y + 12) }}>
         <button type="button" onClick={onAsk}>向 AI 提问</button>
-        <button type="button" className="selection-doubt" onClick={onDoubt}>标为疑问</button>
+        <button type="button" onClick={onDoubt}>标为疑问</button>
         <button type="button" onClick={() => setCaptureOpen(true)}>加入笔记</button>
         <button type="button" onClick={() => setNoteMode(true)}>添加批注</button>
       </div>
@@ -145,24 +146,40 @@ function SelectionActions ({
   }
 
   return (
-    <div className="selection-pop" role="menu" style={{ left, top }}>
+    <div className="selection-pop" role="group" aria-label="选中文字操作" style={{ left, top }}>
       {allowAnnotate ? (
         <>
-          <button type="button" onClick={() => onHighlight('highlight')}>
-            高亮
-          </button>
-          <button type="button" onClick={() => onHighlight('underline')}>
-            下划线
-          </button>
-          <button type="button" onClick={() => onHighlight('strikethrough')}>
-            删除线
-          </button>
+          <div
+            className={left >= 104 ? 'selection-marks' : 'selection-marks opens-below'}
+            onMouseEnter={() => {
+              window.clearTimeout(closeMarksTimer.current)
+              setMarksOpen(true)
+            }}
+            onMouseLeave={() => {
+              // Allow diagonal travel from the trigger to the last option.
+              closeMarksTimer.current = window.setTimeout(() => setMarksOpen(false), 200)
+            }}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setMarksOpen(false)
+            }}
+          >
+            <button type="button" aria-expanded={marksOpen} onClick={() => setMarksOpen(true)}>
+              标记
+            </button>
+            {marksOpen && (
+              <div className="selection-mark-options" role="group" aria-label="标记方式">
+                <button type="button" onClick={() => onHighlight('highlight')}>高亮</button>
+                <button type="button" onClick={() => onHighlight('underline')}>下划线</button>
+                <button type="button" onClick={() => onHighlight('strikethrough')}>删除线</button>
+              </div>
+            )}
+          </div>
           <button type="button" onClick={() => setNoteMode(true)}>
             批注
           </button>
         </>
       ) : null}
-      <button type="button" className="selection-doubt" onClick={onDoubt}>
+      <button type="button" onClick={onDoubt}>
         标为疑问
       </button>
       <button type="button" onClick={onCopy}>
@@ -170,9 +187,6 @@ function SelectionActions ({
       </button>
       <button type="button" onClick={onAsk}>
         向 AI 提问
-      </button>
-      <button type="button" onClick={onExplain}>
-        AI 解释
       </button>
       {/* >>> integration:note-capture — the note module mounts its capture entry here. */}
       <button type="button" onClick={() => (capture ? setCaptureOpen(true) : onAddToNote())}>

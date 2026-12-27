@@ -1,3 +1,4 @@
+import { showRelationEntries } from './relationVisibility'
 import { useMemo } from 'react'
 import { useStore } from '../store'
 import type { FileKind, Note } from '../types'
@@ -25,7 +26,7 @@ const TYPES: { id: 'all' | FileKind; label: string }[] = [
   { id: 'other', label: '其他' }
 ]
 
-export function LibraryPage () {
+export function LibraryPage ({ onImport }: { onImport: () => void }) {
   const files = useStore((s) => s.files)
   const notes = useStore((s) => s.notes)
   const courses = useStore((s) => s.courses)
@@ -33,7 +34,6 @@ export function LibraryPage () {
   const anchors = useStore((s) => s.anchors)
   const links = useStore((s) => s.links)
   const workspace = useStore((s) => s.workspace)
-  const importDialog = useStore((s) => s.importDialog)
   const openFromLibrary = useStore((s) => s.openFromLibrary)
   const selectNote = useStore((s) => s.selectNote)
   const setView = useStore((s) => s.setView)
@@ -60,7 +60,7 @@ export function LibraryPage () {
   const selected = filtered.find((file) => file.id === selectedId) ?? filtered[0] ?? null
 
   const relatedNotes = useMemo(() => {
-    if (!selected) return [] as Note[]
+    if (!showRelationEntries || !selected) return [] as Note[]
     const documentResource = Object.values(resources).find(
       (resource) => resource.kind === 'document' && resource.sourceId === selected.id
     )
@@ -92,7 +92,7 @@ export function LibraryPage () {
         </div>
         <div className="row recovery-actions">
           <RecoveryMenu kind="file" items={fileTrash} restore={restoreFile} />
-          <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
+          <button type="button" className="btn btn-primary" onClick={onImport}>
             导入资料
           </button>
         </div>
@@ -103,7 +103,7 @@ export function LibraryPage () {
           <img src="icons/empty-library.png" className="empty-spot-icon" alt="" />
           <h2>资料库还是空的</h2>
           <p>导入课件或文章，随时可以按课程整理，原始文件不会被改动。</p>
-          <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
+          <button type="button" className="btn btn-primary" onClick={onImport}>
             导入第一份资料
           </button>
         </section>
@@ -240,7 +240,7 @@ export function LibraryPage () {
                             : '打开文件'}
                   </button>
 
-                  <section className="detail-notes">
+                  {showRelationEntries && <section className="detail-notes">
                     <div className="detail-notes-head">
                       <h3>相关笔记</h3>
                       <button type="button" className="link" onClick={() => setView('notes')}>
@@ -268,7 +268,7 @@ export function LibraryPage () {
                         ))}
                       </ul>
                     )}
-                  </section>
+                  </section>}
                 </aside>
               ) : null}
             </div>

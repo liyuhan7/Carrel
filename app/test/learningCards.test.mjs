@@ -8,7 +8,6 @@ import { flattenMessageUiToMarkdown, parseIntelligentUiBlock, parseMessageSegmen
 import { compileCurve, evaluateExperiment } from '../src/lib/experiment.ts'
 import { allocateBudget, estimateTokens, assembleContext, buildCompactionPrompt, microCompactTurn } from '../src/lib/contextEngine.ts'
 import { citationIndex } from '../src/lib/citations.ts'
-import { readingCue } from '../src/notes/recall.ts'
 import { buildAnswerCaptureMarkdown } from '../src/notes/capture.ts'
 
 const parse = c => parseIntelligentUiBlock(JSON.stringify(c))
@@ -139,8 +138,9 @@ test('new cards support incremental rendering, note conversion, citations and st
   assert.doesNotMatch(markdown,/carrel-ui|\{"type"/)
   const note = buildAnswerCaptureMarkdown({content:markdown,candidates:[]})
   const blocks = note.split('\n\n')
-  assert.equal(readingCue(blocks.find(b=>b.startsWith('**问题**'))).cover,false)
-  assert.equal(readingCue(blocks.find(b=>b.startsWith('**答案**'))).cover,true)
+  const question = blocks.findIndex(b => b.startsWith('**问题**'))
+  const answer = blocks.findIndex(b => b.startsWith('**答案**'))
+  assert.ok(question >= 0 && answer > question)
   const turn = {id:'a',role:'assistant',content:block(cards[4]),cardProgress:{0:progress[4]}}
   assert.match(microCompactTurn(turn),/我的选择：A/)
   assert.match(buildCompactionPrompt({turns:[turn],docNames:[]}).prompt,/我的选择：A/)

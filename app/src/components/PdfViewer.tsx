@@ -17,6 +17,7 @@ import { cachedPdf, loadPdf } from '../lib/pdf'
 import {
   lineTargets,
   locateQuoteRects,
+  textMatches,
   pageElementOf,
   pageTextSelection,
   setTextSelection,
@@ -75,6 +76,7 @@ interface Props {
   zoom: number
   focusQuote: { page: number; quote: string; nonce: number; rects?: Rect[] } | null
   searchTerm?: string
+  searchHit?: { page: number; occurrence: number }
   tool: ReaderTool
   /** Hand tool: a left drag pans the page instead of selecting text. */
   panMode?: boolean
@@ -161,6 +163,7 @@ export function PdfViewer ({
   zoom,
   focusQuote,
   searchTerm,
+  searchHit,
   tool,
   panMode = false,
   overlay,
@@ -811,6 +814,7 @@ export function PdfViewer ({
               regionTool={regionTool}
               tool={tool}
               searchTerm={searchTerm ?? ''}
+              occurrence={searchHit?.page === info.page ? searchHit.occurrence : undefined}
               flashQuote={focusQuote}
               drag={drag && drag.page === info.page ? drag : null}
               overlay={overlay}
@@ -834,6 +838,7 @@ interface PageProps {
   regionTool: boolean
   tool: ReaderTool
   searchTerm: string
+  occurrence?: number
   flashQuote: { page: number; quote: string; nonce: number; rects?: Rect[] } | null
   drag: DragState | null
   overlay?: (view: { page: number; rotation: Rotation; width: number; height: number }) => ReactNode
@@ -854,6 +859,7 @@ const PdfPage = memo(function PdfPage ({
   regionTool,
   tool,
   searchTerm,
+  occurrence,
   flashQuote,
   drag,
   overlay,
@@ -866,7 +872,7 @@ const PdfPage = memo(function PdfPage ({
   const generationRef = useRef(0)
   const [tick, setTick] = useState(0)
   const [failed, setFailed] = useState(false)
-  const [searchRects, setSearchRects] = useState<Rect[]>([])
+  const [searchRects, setSearchRects] = useState<Rect[][]>([])
   const [flash, setFlash] = useState<Rect[]>([])
   const pending = useStore(s => s.selection?.fileId === s.workspace.activeTab && s.selection?.page === info.page ? s.selection : null)
   const selector = pending?.draft?.selector
@@ -948,12 +954,21 @@ const PdfPage = memo(function PdfPage ({
 
   useEffect(() => {
     const element = pageRef.current
-    if (!element || !tick || !searchTerm) {
+    if (!element || !active || !tick || !searchTerm) {
       setSearchRects([])
       return
     }
-    setSearchRects(locateQuoteRects(element, searchTerm, true))
-  }, [searchTerm, tick])
+    setSearchRects(textMatches(element, searchTerm))
+  }, [active, searchTerm, tick])
+
+  useEffect(() => {
+    if (occurrence === undefined || !searchRects[occurrence]?.length) return
+    // Wait until the page navigation and the text layer have both settled.
+    const frame = requestAnimationFrame(() => {
+      pageRef.current?.querySelector('.search-rect.is-current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [occurrence, searchRects])
 
   useEffect(() => {
     const element = pageRef.current
@@ -994,10 +1009,10 @@ const PdfPage = memo(function PdfPage ({
         <>
           <canvas ref={canvasRef} className="pdf-canvas" />
           <div className="search-layer" aria-hidden="true">
-            {searchRects.map((rect, index) => (
+            {searchRects.map((group, hit) => group.map((rect, index) => (
               <span
                 key={index}
-                className="search-rect"
+                className={hit === occurrence ? 'search-rect is-current' : 'search-rect'}
                 style={{
                   left: `${rect[0] * 100}%`,
                   top: `${rect[1] * 100}%`,
@@ -1005,7 +1020,7 @@ const PdfPage = memo(function PdfPage ({
                   height: `${rect[3] * 100}%`
                 }}
               />
-            ))}
+            )))}
           </div>
           <div className="textLayer" ref={textRef} />
           {overlay ? overlay({ page: info.page, rotation: info.rotation, width, height }) : null}

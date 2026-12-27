@@ -1,3 +1,5 @@
+import { showRelationEntries } from '../../components/relationVisibility'
+import { PALETTE, paletteColor } from '../palette'
 // Annotation sidebar: every annotation of the current document plus the links
 // the user actually created. The two tabs are different things and stay apart.
 
@@ -47,7 +49,6 @@ const RESOURCE_LABEL: Record<Resource['kind'], string> = {
   conversation: '对话'
 }
 
-const PALETTE = ['#d9c48f', '#5f6f79', '#6d8272', '#a4685c', '#8a7ba6']
 
 interface SidebarProps {
   resourceId: string
@@ -130,7 +131,7 @@ export function AnnotationSidebar ({
 
   return (
     <aside className="ann-sidebar">
-      <div className="ann-tabs" role="tablist" aria-label="标注与关联内容">
+      {showRelationEntries && <div className="ann-tabs" role="tablist" aria-label="标注与关联内容">
         <button
           type="button"
           role="tab"
@@ -149,7 +150,7 @@ export function AnnotationSidebar ({
         >
           关联内容 <span className="ann-tab-count">{linkRows.length}</span>
         </button>
-      </div>
+      </div>}
 
       {tab === 'annotations' ? (
         <div className="ann-list" role="list">
@@ -163,7 +164,7 @@ export function AnnotationSidebar ({
                 <div className="ann-item" key={annotation.id} role="listitem">
                   <button type="button" className="ann-main" onClick={() => onJump(item)} title="跳转到原文">
                     <span className="ann-line">
-                      <span className="ann-swatch" style={{ background: annotation.style.color }} />
+                      <span className="ann-swatch" style={{ background: paletteColor(annotation.style.color) }} />
                       <span className="ann-kind">{KIND_LABEL[annotation.kind]}</span>
                       {annotation.doubt && <span className={'doubt-tag is-' + annotation.doubt}>{annotation.doubt === 'open' ? '待解决' : '已解决'}</span>}
                       {item.page ? <span className="ann-page">第 {item.page} 页</span> : null}
@@ -192,7 +193,7 @@ export function AnnotationSidebar ({
                           <button
                             key={color}
                             type="button"
-                            className={`ann-color${annotation.style.color === color ? ' is-active' : ''}`}
+                            className={`ann-color${paletteColor(annotation.style.color) === color ? ' is-active' : ''}`}
                             style={{ background: color }}
                             aria-label={`颜色 ${color}`}
                             onClick={() => {

@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import { showRelationEntries } from './relationVisibility'
+import { useEffect, useEffectEvent, useRef, useState, type SyntheticEvent } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useResume } from '../navigation/useResume'
 import { useStore } from '../store'
@@ -15,7 +16,6 @@ import { ReaderPane } from './ReaderPane'
 import { AiPane } from './AiPane'
 import { NotePane } from './NotePane'
 import { RelationsDrawer } from './RelationsDrawer'
-import { relationsForDocument } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
 import { useNoteUi } from '../notes/ui'
 
@@ -43,17 +43,10 @@ function PathName ({ name, onClick }: { name: string; onClick?: () => void }) {
   )
 }
 
-export function Workspace () {
+export function Workspace ({ touring = false }: { touring?: boolean }) {
   const workspace = useStore((s) => s.workspace)
   const files = useStore((s) => s.files)
   const courses = useStore((s) => s.courses)
-  const sessions = useStore((s) => s.sessions)
-  const messages = useStore((s) => s.messages)
-  const notes = useStore((s) => s.notes)
-  const annotations = useStore((s) => s.annotations)
-  const resources = useStore((s) => s.resources)
-  const anchors = useStore((s) => s.anchors)
-  const links = useStore((s) => s.links)
   const openCourse = useStore((s) => s.openCourse)
   const setView = useStore((s) => s.setView)
   const saveStatus = useStore((s) => s.saveStatus)
@@ -66,12 +59,6 @@ export function Workspace () {
   // Undefined closes the modal, null browses unfiled work.
   const [studioCourse, setStudioCourse] = useState<string | null>()
   const studioOpen = studioCourse !== undefined
-
-  const relationCount = useMemo(() => {
-    if (!file) return 0
-    const rel = relationsForDocument(file.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
-    return rel.sessions.length + rel.notes.length
-  }, [file, files, sessions, messages, notes, annotations, resources, anchors, links])
 
   const groupRef = useRef<ImperativePanelGroupHandle>(null)
   const readerRef = useRef<ImperativePanelHandle>(null)
@@ -177,14 +164,13 @@ export function Workspace () {
           >
             学习工坊
           </button>
-          <button
+          {showRelationEntries && <button
             type="button"
             className={`btn btn-ghost btn-small ws-rel-btn${relationsOpen ? ' is-active' : ''}`}
             onClick={() => setRelationsOpen((v) => !v)}
           >
             关联脉络
-            {relationCount > 0 ? <span className="ws-rel-count">{relationCount}</span> : null}
-          </button>
+          </button>}
           <button type="button" className="btn btn-ghost btn-small" onClick={resetLayout}>
             重置布局
           </button>
@@ -194,7 +180,7 @@ export function Workspace () {
         </div>
       </div>
 
-      <PanelGroup ref={groupRef} direction="horizontal" autoSaveId="carrel-workspace" className="panes">
+      <PanelGroup ref={groupRef} direction="horizontal" autoSaveId={touring ? undefined : 'carrel-workspace'} className="panes">
         <Panel
           ref={readerRef}
           defaultSize={PANE_DEFAULT_SIZES.reader}
@@ -249,7 +235,7 @@ export function Workspace () {
           />
         </Panel>
       </PanelGroup>
-      <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />
+      {showRelationEntries && <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />}
       {studioOpen ? (
         <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioCourse(undefined) }}>
           <StudyStudio

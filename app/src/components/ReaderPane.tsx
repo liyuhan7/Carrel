@@ -675,7 +675,6 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
     </>
   )
 
-  const pageAnnotations = annotations.filter((annotation) => annotation.resourceId === resourceId)
   // <<< integration:course-reading-annotation
 
   return (
@@ -771,7 +770,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
                     阅读
                   </button>
                   <button type="button" aria-pressed={workspace.readerPanel === 'ann'} onClick={() => setReaderPanel('ann')}>
-                    标注 {pageAnnotations.length > 0 ? pageAnnotations.length : ''}
+                    标注
                   </button>
                 </div>
               </>

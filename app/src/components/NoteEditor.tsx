@@ -330,7 +330,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                     setMode(sourceMode ? 'wysiwyg' : 'source')
                   }}
                 >
-                  {sourceMode ? '返回编辑' : '源码'}
+                  {sourceMode ? '返回编辑' : '查看Markdown源码'}
                 </button>
                 <div className="menu-sep" />
                 <button

@@ -166,7 +166,22 @@
 
 /* ---------- settings modal ---------- */
 
-.modal.settings-modal .settings-body { grid-template-columns: 208px minmax(0, 1fr); }
+.modal.settings-modal { height: min(86vh, 740px); }
+.modal.settings-modal .settings-body {
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: 208px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.modal.settings-modal :is(.provider-scroll, .provider-form) {
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+.modal.settings-modal .provider-form { padding: 3px 8px 4px 3px; }
 .modal.settings-modal .settings-providers {
   display: flex;
   flex-direction: column;
@@ -178,13 +193,12 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: min(62vh, 520px);
-  overflow-y: auto;
+  flex: 1;
   padding: 0 8px 26px 0;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), rgba(0, 0, 0, 0.12) 100%);
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), rgba(0, 0, 0, 0.12) 100%);
 }
-.modal.settings-modal .provider-scroll > div { min-width: 0; }
+.modal.settings-modal .provider-scroll > div { min-width: 0; flex: none; }
 .modal.settings-modal .provider-add {
   margin: 6px 0 0;
   padding: 8px 11px 0;

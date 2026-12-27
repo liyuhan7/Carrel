@@ -47,14 +47,6 @@
 
 .search-head:focus-within { border-bottom-color: var(--brand-primary); }
 
-.search-kbd {
-  padding: 1px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  color: var(--muted);
-  font-size: var(--type-meta);
-}
-
 .search-filters {
   display: flex;
   align-items: center;
@@ -89,10 +81,30 @@
 }
 
 .search-results {
+  --search-min-height: clamp(200px, 28vh, 248px);
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: var(--search-min-height);
   overflow-y: auto;
   padding: var(--space-2);
+}
+
+.search-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--search-min-height) - 2 * var(--space-2));
+  padding: var(--space-3);
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--type-support);
+}
+
+.search-empty-state h3 {
+  margin-bottom: var(--space-1);
+  color: var(--ink);
+  font-size: var(--type-panel);
+  font-weight: 600;
 }
 
 .search-group {

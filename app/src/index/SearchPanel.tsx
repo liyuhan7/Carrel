@@ -8,7 +8,7 @@ import { useStore } from '../store'
 import { getIndexRuntime, openSearchResult } from './runtime.ts'
 import { useIndexUi } from './uiState.ts'
 import { RESOURCE_KIND_LABEL } from './relations.ts'
-import { IconChevronLeft, IconChevronRight, IconSearch } from '../components/Icons'
+import { IconChevronLeft, IconChevronRight, IconClose, IconSearch } from '../components/Icons'
 import './index.css'
 import { useModalA11y } from '../lib/useModalA11y'
 import { useResume } from '../navigation/useResume'
@@ -140,18 +140,18 @@ export function SearchPanel() {
 
   useEffect(() => {
     if (!open) return
+    const text = query.trim()
+    if (!text) {
+      setResults([])
+      setIncomplete(0)
+      setFailed(0)
+      setSearching(false)
+      return
+    }
     const runtime = getIndexRuntime()
     let cancelled = false
+    setSearching(true)
     const run = async () => {
-      const text = query.trim()
-      if (!text) {
-        setResults([])
-        setIncomplete(0)
-        setFailed(0)
-        setSearching(false)
-        return
-      }
-      setSearching(true)
       const detail = await runtime.search.searchDetailed({
         text,
         resourceKinds: filter === 'all' ? undefined : [filter]
@@ -241,7 +241,9 @@ export function SearchPanel() {
             }}
             onKeyDown={onKeyDown}
           />
-          <span className="search-kbd">Esc</span>
+          <button type="button" className="icon-btn" aria-label="关闭检索" onClick={closeSearch}>
+            <IconClose size={16} />
+          </button>
         </div>
 
         <div className="search-filters" role="tablist" aria-label="按类型过滤">
@@ -309,10 +311,22 @@ export function SearchPanel() {
             </section>
           ))}
 
-          {query.trim() && !searching && !results.length ? (
-            <div className="search-empty-state">
-              <img src="icons/empty-search.png" className="empty-spot-icon is-compact" alt="" />
-              <p className="search-hint">没有匹配的内容。</p>
+          {!flat.length ? (
+            <div className="search-empty-state" role="status">
+              <img src="icons/empty-search.png" className="empty-spot-icon" alt="" />
+              {!query.trim() ? (
+                <>
+                  <h3>输入关键词开始检索</h3>
+                  <p>搜索标题或正文，按上方分类缩小范围。</p>
+                </>
+              ) : searching ? (
+                <h3>正在检索…</h3>
+              ) : (
+                <>
+                  <h3>没有匹配的内容</h3>
+                  <p>试试其他关键词，或切换上方的分类。</p>
+                </>
+              )}
             </div>
           ) : null}
           {incomplete > 0 ? (

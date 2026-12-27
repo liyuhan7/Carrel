@@ -158,6 +158,7 @@ async function check (createRoot, h, Studio, store, cache) {
   checkDemo('题库')
   await click(el('.studio-blank-actions .btn-primary'))
   expect(el('.studio-demo-pill') && !el('.studio-source-chip'), 'Demo quiz must not claim personal sources')
+  expect(!el('.quiz-confidence') && !el('.quiz-card').innerText.includes('把握程度'), 'Remove confidence controls in practice')
   await click(el('.quiz-opt'))
   expect(el('.quiz-opt.is-picked') && el('.quiz-verdict'), 'Offline choice result missing')
   const subjective = el('.quiz-card textarea')

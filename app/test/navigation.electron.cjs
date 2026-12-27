@@ -239,6 +239,7 @@ async function checkHomeSessions () {
   const forward = '.trail button:last-child'
   const cite = '.msg-assistant .cite.is-unverified'
   await until(() => atPage(1) && el('.pdf-stage [data-pdf-page]') && el(cite + '[data-page="2"]'), 'Page references')
+  if (el('[aria-label="阅读区视图"] button:last-child').textContent.trim() !== '标注') throw Error('Unexpected annotation caption')
   if (el('.ws-rel-count') || !el('.evidence-toggle svg')) throw Error('Workspace icons')
   el('.evidence-toggle').click()
   await until(() => el('.evidence-toggle[aria-expanded="true"] svg'), 'Expand evidence')
@@ -387,6 +388,7 @@ async function checkNoteFilters () {
   const forward = '.trail button:last-child'
   await click(notes)
   await click('.notes-detail .note-more')
+  if (el('.note-menu-panel button:first-child').textContent !== '查看Markdown源码') throw Error('Markdown source menu label')
   await click('.note-menu-panel button:first-child')
   if (!el('.notes-detail [aria-label="Markdown 源码"]')) throw Error('Source mode from note menu')
   await click('.notes-detail .note-more')
@@ -438,16 +440,49 @@ async function check () {
   const at68 = () => el('.progress')?.getAttribute('aria-valuenow') === '68'
   await until(at68, 'Initial progress')
   if (el('.quick-start')) throw Error('Existing users should not see the guide')
+  await click('.top-actions button:last-child')
+  const left = el('.provider-scroll')
+  const right = el('.provider-form')
+  const body = el('.settings-body')
+  // Simulate long lists even when the offline profile has only one model.
+  for (const pane of [left, right]) {
+    const spacer = document.createElement('div')
+    spacer.style.minHeight = '1200px'
+    pane.append(spacer)
+    if (getComputedStyle(pane).overflowY !== 'auto' || getComputedStyle(pane).overscrollBehaviorY !== 'contain') {
+      throw Error('Missing isolated scroll container')
+    }
+  }
+  left.scrollTop = 105
+  if (!left.scrollTop || right.scrollTop) throw Error('Left provider scroll moved the form')
+  const before = left.scrollTop
+  right.scrollTop = 180
+  if (!right.scrollTop || left.scrollTop !== before || body.scrollHeight > body.clientHeight + 1) {
+    throw Error('Model settings scroll leaked to the list or parent')
+  }
+  await click('.settings-foot .btn-primary')
   const find = (shiftKey = false) => document.dispatchEvent(new KeyboardEvent('keydown',
     { key: 'f', ctrlKey: true, shiftKey, cancelable: true, bubbles: true }))
   find()
   await until(() => el('.search-panel input') === document.activeElement, 'Ctrl+F should search all content on home')
   const globalField = el('.search-panel input')
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(globalField, 'reading.PDF')
-  globalField.dispatchEvent(new Event('input', { bubbles: true }))
+  const searchFor = value => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(globalField, value)
+    globalField.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const emptyTitle = () => el('.search-empty-state h3')?.textContent
+  await until(() => emptyTitle() === '输入关键词开始检索' && el('.search-empty-state img')?.naturalWidth, 'Search welcome')
+  const emptyHeight = el('.search-results').clientHeight
+  if (emptyHeight < 200 || el('.search-results').scrollHeight > emptyHeight + 1) throw Error('Search welcome height')
+  searchFor('no-matching-resource-94270')
+  await until(() => emptyTitle() === '没有匹配的内容' && el('.search-count').textContent === '0 条结果', 'No results')
+  if (el('.search-results').clientHeight !== emptyHeight) throw Error('Empty search layout shifted')
+  searchFor('reading.PDF')
   await until(() => el('.search-row-title')?.textContent === 'Reading.pdf', 'Case-insensitive document title search')
-  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  await until(() => !el('.search-panel'), 'Close global search')
+  searchFor('')
+  await until(() => emptyTitle() === '输入关键词开始检索' && !el('.search-row'), 'Clear global search')
+  await click('.search-head [aria-label="关闭检索"]')
+  await until(() => !el('.search-panel'), 'Close global search with the close icon')
   await click('.home-col .popover-trigger')
   if (!el('.home-session-menu .menu-group:only-child')) throw Error('Empty session menu should only show a hint')
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

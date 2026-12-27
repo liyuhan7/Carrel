@@ -14,6 +14,9 @@ import {
   validateSelector
 } from '../src/index/selectors.ts'
 import { markdownBlocks, messageUnits, noteBlockUnits, pageUnits } from '../src/index/units.ts'
+import { cards } from './cards.fixture.mjs'
+import { answerSources } from '../src/notes/answerSources.ts'
+import { flattenMessageUiToMarkdown } from '../src/lib/intelligentUi.ts'
 
 // ─── fixtures ──────────────────────────────────────────────────────────────
 
@@ -321,6 +324,45 @@ test('resolve reports unlocatable for a scanned page and for geometry after a ve
   }
   const region = await resolver.resolve(regionAnchor)
   assert.equal(region.status, 'unlocatable')
+})
+
+test('search indexes readable card content, not JSON fields or citation ids', () => {
+  const content = ['~~~carrel-ui', JSON.stringify(cards[2]), '~~~'].join('\n')
+  const index = createContentIndex()
+  const units = messageUnits('s', 'v1', [{ id: 'm', role: 'assistant', content }])
+  index.replaceUnits('s', 'v1', { kind: 'conversation', title: '复习' }, units)
+  const [hit] = index.search({ text: '欧氏距离' })
+  assert.match(hit.snippet, /手算两点之间的欧氏距离/)
+  assert.doesNotMatch(hit.snippet, /items|title|\[\[c1\]\]|carrel-ui/)
+  assert.equal(index.search({ text: 'checklist' }).length, 0)
+  assert.equal(hit.locator.messageId, 'm')
+  const note = content.replace('[[c1]]', '[来源](csref:example-link)')
+  index.replaceUnits('n', 'v1', { kind: 'note', title: '摘录' }, noteBlockUnits('n', 'v1', markdownBlocks(note)))
+  const [result] = index.search({ text: '欧氏距离', resourceKinds: ['note'] })
+  assert.match(result.snippet, /欧氏距离/)
+  assert.doesNotMatch(result.snippet, /items|title|carrel-ui|csref/)
+  assert.equal(result.locator.quote.exact, '欧氏距离')
+  assert.equal(index.search({ text: 'checklist' }).length, 0)
+  assert.match(index.units('n')[0].text, /carrel-ui/)
+  assert.equal(messageUnits('s', 'v1', [{ id: 'u', role: 'user', content }])[0].text, content)
+})
+
+test('captured interactive cards stay linked after changing progress, but not after replacing the answer', async () => {
+  const content = ['~~~carrel-ui', JSON.stringify(cards[2]), '~~~'].join('\n')
+  const message = { id: 'm', role: 'assistant', sessionId: 's', content, cardProgress: { 0: { checked: [0] } } }
+  const text = flattenMessageUiToMarkdown(content, message.cardProgress)
+  const { candidates } = await answerSources(message, text, true, [], async () => ({ id: 's' }))
+  const selector = candidates[0].selector
+  const resolve = async m => {
+    const resolver = resolverFixture({
+      resources: { s: { id: 's', kind: 'conversation', availability: 'available' } },
+      units: { s: messageUnits('s', 'v2', [m]) }
+    })
+    return (await resolver.resolve({ id: 'a', resourceId: 's', accepted: { revision: 'v1', selector } })).status
+  }
+  assert.equal(await resolve(message), 'ok')
+  assert.equal(await resolve({ ...message, cardProgress: {} }), 'ok')
+  assert.equal(await resolve({ ...message, content: '已经改写的答案' }), 'orphaned')
 })
 
 test('message anchors never re-point to another message', async () => {

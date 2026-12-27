@@ -3,6 +3,7 @@ import type { ChatMessage, FileRec } from '../types'
 import type { Resource, ResourceRef } from '../shared/contracts/content'
 import type { NoteSourceCandidate } from './contracts'
 import { citationIndex } from '../lib/citations.ts'
+import { cardAnswerRevision } from '../index/units.ts'
 import { citationMarkers, stripCiteMarkers } from './capture.ts'
 
 /** Both direct save and the editable draft use the answer's original document identities. */
@@ -16,7 +17,8 @@ export async function answerSources (
   })
   const candidates: NoteSourceCandidate[] = [{
     resourceId: conversation.id,
-    selector: { type: 'message', messageId: message.id, quote: { exact: stripCiteMarkers(text) } },
+    selector: { type: 'message', messageId: message.id, cardRevision: cardAnswerRevision(message.content),
+      quote: { exact: stripCiteMarkers(text) } },
     relation: 'derived_from',
     selected: true
   }]

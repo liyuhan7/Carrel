@@ -33,6 +33,9 @@ export interface ContentUnit {
   id: string
   resourceId: string
   kind: ContentUnitKind
+  cardRevision?: string
+  /** Keep the original block text available for note anchor resolution. */
+  searchText?: string
   parentId?: string
   order: number
   revision: string
@@ -85,6 +88,7 @@ export type ContentSelector =
   | {
       type: 'message'
       messageId: string
+      cardRevision?: string
       quote?: TextQuote
       start?: number
       end?: number

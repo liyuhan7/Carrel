@@ -63,6 +63,7 @@ import {
 } from './notes/capture'
 import { useNoteUi } from './notes/ui'
 import { answerSources } from './notes/answerSources'
+import { cardAnswerRevision } from './index/units'
 import { closeNoteTab, openNoteTab, restoreNoteTabs } from './notes/tabs'
 import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
@@ -2676,6 +2677,8 @@ export const useStore = create<Store>((set, get) => {
     },
 
     createMessageLink: async (fromNoteId, sessionId, messageId, quote) => {
+      const message = get().messages.find(m => m.id === messageId && m.sessionId === sessionId)
+      const cardRevision = message && cardAnswerRevision(message.content)
       const fromNote = get().notes.find((n) => n.id === fromNoteId)
       const session = get().sessions.find((s) => s.id === sessionId)
       if (!fromNote || !session) throw new Error('目标会话或笔记不存在')
@@ -2696,7 +2699,7 @@ export const useStore = create<Store>((set, get) => {
           id: uid(),
           resourceId: convRes.id,
           revision: convRes.revision,
-          selector: { type: 'message', messageId, quote: { exact: quote.slice(0, 140) } },
+          selector: { type: 'message', messageId, cardRevision, quote: { exact: quote.slice(0, 140) } },
           snapshot: { text: quote.slice(0, 140), label: `${session.title} · 回答` }
         }, tx)
         linkService.createLink({

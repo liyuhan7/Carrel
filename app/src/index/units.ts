@@ -5,6 +5,14 @@
 // persisting an Anchor.
 
 import type { ContentUnit } from '../shared/contracts/content'
+import { stripCiteMarkers } from '../notes/capture.ts'
+import { hashString } from './text.ts'
+
+// Interactive state changes the captured text, but not the authored answer.
+export function cardAnswerRevision(content: string): string | undefined {
+  return /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*(?:carrel-ui|ui)(?:\s|$)/im.test(content)
+    ? hashString(content) : undefined
+}
 
 export interface IndexedMessage {
   id: string
@@ -88,7 +96,8 @@ export function messageUnits(
     kind: 'message',
     order: index,
     revision,
-    text: cleanUnitText(message.content)
+    text: cleanUnitText(message.role === 'assistant' ? stripCiteMarkers(message.content) : message.content),
+    ...(message.role === 'assistant' && { cardRevision: cardAnswerRevision(message.content) })
   }))
 }
 
@@ -103,7 +112,8 @@ export function noteBlockUnits(
     kind: 'block',
     order: index,
     revision,
-    text: cleanUnitText(block.text)
+    text: cleanUnitText(block.text),
+    ...(cardAnswerRevision(block.text) && { searchText: cleanUnitText(stripCiteMarkers(block.text)) })
   }))
 }
 

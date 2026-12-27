@@ -113,7 +113,6 @@ export function StudyStudio ({
   const mindMaps = useStore((s) => s.mindMaps)
   const connections = useStore((s) => s.connections)
   const activeModel = useStore((s) => s.activeModel)
-  const runStudioAI = useStore((s) => s.runStudioAI)
   const runStudioChat = useStore((s) => s.runStudioChat)
   const cancelStudioAI = useStore((s) => s.cancelStudioAI)
   const saveQuiz = useStore((s) => s.saveQuiz)
@@ -177,12 +176,28 @@ export function StudyStudio ({
   } | null>(null)
   // Reserve the turn while local sources load, before the AI request has an id.
   const chatReqRef = useRef<{ reqId: string; key: string; prompt: string; quizId: string; questionId: string } | null>(null)
+  const activeReqsRef = useRef(new Set<string>())
+  const mountedRef = useRef(true)
+
+  const runTrackedAI = async (system: string, prompt: string): Promise<string> => {
+    const { reqId, promise } = runStudioChat(system, [{ role: 'user', content: prompt }])
+    if (reqId) activeReqsRef.current.add(reqId)
+    try {
+      return await promise
+    } finally {
+      if (reqId) activeReqsRef.current.delete(reqId)
+    }
+  }
 
   useEffect(() => {
+    mountedRef.current = true
     return () => {
+      mountedRef.current = false
       const request = chatReqRef.current
       chatReqRef.current = null
       if (request?.reqId) cancelStudioAI(request.reqId)
+      for (const reqId of activeReqsRef.current) cancelStudioAI(reqId)
+      activeReqsRef.current.clear()
     }
   }, [cancelStudioAI])
 
@@ -284,7 +299,8 @@ export function StudyStudio ({
         },
         focusTopic: topic
       }, maxChars)
-      const raw = await runStudioAI('你是一位严谨的大学课程助教，严格输出合法 JSON。', prompt)
+      const raw = await runTrackedAI('你是一位严谨的大学课程助教，严格输出合法 JSON。', prompt)
+      if (!mountedRef.current) return
       const parsed = parseQuizResponse(raw, sources, uid)
       const now = Date.now()
       const quiz: QuizSet = {
@@ -302,9 +318,10 @@ export function StudyStudio ({
       setTab('quiz')
       notify(`已生成 ${quiz.questions.length} 道自测题`)
     } catch (err) {
+      if (!mountedRef.current) return
       notify((err as Error).message || '生成自测题库失败', 'error')
     } finally {
-      setGenerating(false)
+      if (mountedRef.current) setGenerating(false)
     }
   }
 
@@ -322,7 +339,8 @@ export function StudyStudio ({
       const sources = gatherSources()
       const maxChars = allocateBudget(route?.model.contextWindow).studioMaxChars
       const prompt = buildMindMapPrompt(sources, focusTopic, maxChars)
-      const raw = await runStudioAI('你是一位擅长梳理课程知识体系的大学助教，严格输出合法 JSON。', prompt)
+      const raw = await runTrackedAI('你是一位擅长梳理课程知识体系的大学助教，严格输出合法 JSON。', prompt)
+      if (!mountedRef.current) return
       const parsed = parseMindMapResponse(raw, sources, uid)
       const now = Date.now()
       const map: MindMapArtifact = {
@@ -340,9 +358,10 @@ export function StudyStudio ({
       setTab('mindmap')
       notify('已生成交互式知识脉络导图')
     } catch (err) {
+      if (!mountedRef.current) return
       notify((err as Error).message || '生成知识导图失败', 'error')
     } finally {
-      setGenerating(false)
+      if (mountedRef.current) setGenerating(false)
     }
   }
 
@@ -365,7 +384,8 @@ export function StudyStudio ({
         focusTopic: '基于原题更换情境或数据，考查同一个知识点。原题：' + q.prompt +
           '\n参考知识：' + q.referenceAnswer + '\n没有可核实的来源时省略 source。'
       })
-      const raw = await runStudioAI('请只生成一道同类型变式题，避免复述原题和泄露答案，输出合法 JSON。', prompt)
+      const raw = await runTrackedAI('请只生成一道同类型变式题，避免复述原题和泄露答案，输出合法 JSON。', prompt)
+      if (!mountedRef.current) return
       const parsed = parseQuizResponse(raw, sources, uid)
       const question = parsed.questions.find(item => item.type === q.type && item.prompt.trim() !== q.prompt.trim())
       if (!question) throw new Error('模型未生成新的同类题，请重试。')
@@ -380,9 +400,10 @@ export function StudyStudio ({
       setTab('quiz')
       notify('已生成类似题，原题记录保留在之前的题库中。')
     } catch (error) {
+      if (!mountedRef.current) return
       notify((error as Error).message || '生成类似题失败，请重试', 'error')
     } finally {
-      setGenerating(false)
+      if (mountedRef.current) setGenerating(false)
     }
   }
 
@@ -405,13 +426,15 @@ export function StudyStudio ({
       if (local) {
         finish({ ...gradeDemoSubjectiveAnswer(q, answer), method: 'local' })
       } else {
-        const raw = await runStudioAI('你是一位严谨友善的大学助教，严格输出合法 JSON 评分。', buildGradingPrompt(q, answer))
+        const raw = await runTrackedAI('你是一位严谨友善的大学助教，严格输出合法 JSON 评分。', buildGradingPrompt(q, answer))
+        if (!mountedRef.current) return
         finish({ ...parseGradingResponse(raw), method: 'online' })
       }
     } catch (err) {
+      if (!mountedRef.current) return
       finish(undefined, (err as Error).message || '请重试或选择本地要点比对。')
     } finally {
-      setGradingId(null)
+      if (mountedRef.current) setGradingId(null)
     }
   }
 

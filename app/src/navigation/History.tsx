@@ -2,7 +2,7 @@ import { useEffect, useReducer } from 'react'
 import { IconArrowLeft, IconArrowRight } from '../components/Icons'
 import { useStore } from '../store'
 import { useIndexUi } from '../index/uiState'
-import { Trail } from './trail'
+import { Trail, historyShortcut } from './trail'
 import { observeLinks } from './linkedFocus'
 import './history.css'
 
@@ -200,10 +200,26 @@ export function History () {
       refresh()
       return from
     }
+    const isMac = /mac/i.test(navigator.platform || navigator.userAgent)
     const before = (event: Event) => {
       if (!(event.target instanceof Element)) return
       generation++
-      jumpOrigin = event.target.closest(jumps) ? record(useStore.getState()) : undefined
+      const target = event.target.closest<HTMLElement>(jumps)
+      if (!target || target.matches(':disabled, [aria-disabled="true"], .is-unverified')) {
+        jumpOrigin = undefined
+        return
+      }
+      if (target.closest('dialog:modal, [aria-modal="true"]') &&
+          !target.matches('.search-row, .studio-source-chip, [data-nav-jump]')) {
+        jumpOrigin = undefined
+        return
+      }
+      const fileId = target.dataset.fileId
+      if (fileId && !useStore.getState().files.some(f => f.id === fileId && !f.missing)) {
+        jumpOrigin = undefined
+        return
+      }
+      jumpOrigin = record(useStore.getState())
     }
     const key = (e:KeyboardEvent) => {
       if (e.isComposing || e.defaultPrevented) return
@@ -213,10 +229,12 @@ export function History () {
       } else {
         jumpOrigin = undefined
       }
-      if (!e.altKey || !['ArrowLeft','ArrowRight'].includes(e.key)) return
+      const editable = e.target instanceof Element && !!e.target.closest('input, textarea, [contenteditable="true"]')
+      const dir = historyShortcut(e, { isMac, editable })
+      if (!dir) return
       e.preventDefault()
       if (document.querySelector('dialog:modal, [aria-modal="true"]')) return
-      move(e.key==='ArrowLeft'?'back':'forward')
+      move(dir)
     }
     const stop = useStore.subscribe((s,p)=>{
       if (restoring || !p.hydrated) return

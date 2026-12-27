@@ -203,4 +203,75 @@ async function check ({ observeLinks, useStore: store, textCache: cache, jumpCit
   const expected = range.getBoundingClientRect()
   if (!tail || Math.abs(box.left + box.width * tail[0] - expected.left) > 1 ||
     Math.abs(tail[2] * box.width - expected.width) > 1) throw Error('Ligature shifted the highlight')
+
+  // Expiring a prior highlight timer during probe must not cancel a new citation jump.
+  let probeResolved = false
+  window.cs = {
+    ...window.cs,
+    probe: async () => {
+      store.setState({ focusQuote: null })
+      probeResolved = true
+      return { hash: 'v2' }
+    }
+  }
+  opened = { ...original, hash: 'v2', changed: false }
+  content = quote
+  store.setState({ focusQuote: { fileId: 'a', page: 1, quote: '旧高亮', nonce: 1 } })
+  await jumpCitation(fresh, target)
+  if (!probeResolved || store.getState().focusQuote?.quote !== quote) throw Error('Prior focus timeout aborted new citation jump')
+
+  // Archiving, deleting, or trashing the file of a streaming session releases streaming and cancels IPC.
+  const cancelledReqs = []
+  window.cs = { ...window.cs, cancelAI: async reqId => { cancelledReqs.push(reqId) } }
+  const makeSession = (id, fileId) => ({
+    id, title: id, courseId: null, scopeFileIds: [fileId], lastFileId: fileId, createdAt: 1, updatedAt: 1
+  })
+  const makeMsg = (id, sessionId, role = 'assistant') => ({
+    id, role, sessionId, content: role === 'user' ? '原问题' : '部分回答', status: role === 'assistant' ? 'streaming' : undefined,
+    fileId: 'a', page: 1, createdAt: 1
+  })
+  store.setState({
+    files: [opened], sessions: [makeSession('s1', 'a')], messages: [makeMsg('m1', 's1')],
+    streaming: { reqId: 'req-archive', messageId: 'm1', sessionId: 's1' },
+    workspace: { ...store.getState().workspace, tabs: ['a'], activeTab: 'a', activeSessionId: 's1' }
+  })
+  store.getState().archiveSession('s1')
+  if (store.getState().streaming !== null || store.getState().messages[0].status !== 'stopped' || cancelledReqs.at(-1) !== 'req-archive') {
+    throw Error('Archiving a streaming session left streaming active')
+  }
+  store.setState({
+    sessions: [makeSession('s2', 'a')], messages: [makeMsg('m2', 's2')],
+    streaming: { reqId: 'req-delete', messageId: 'm2', sessionId: 's2' },
+    workspace: { ...store.getState().workspace, activeSessionId: 's2' }
+  })
+  store.getState().deleteSession('s2')
+  if (store.getState().streaming !== null || cancelledReqs.at(-1) !== 'req-delete') {
+    throw Error('Deleting a streaming session left streaming active')
+  }
+  store.setState({
+    files: [opened], fileTrash: [], sessions: [makeSession('s3', 'a')], messages: [makeMsg('m3', 's3')],
+    streaming: { reqId: 'req-trash', messageId: 'm3', sessionId: 's3' },
+    workspace: { ...store.getState().workspace, tabs: ['a'], activeTab: 'a', activeSessionId: 's3' }
+  })
+  store.getState().removeFile('a')
+  if (store.getState().streaming !== null || store.getState().messages[0].status !== 'stopped' || cancelledReqs.at(-1) !== 'req-trash') {
+    throw Error('Trashing a streaming session file left streaming active')
+  }
+
+  // Retrying a failed answer twice after reload should not falsely flag its own restored selection.
+  notices.length = 0
+  const retryQ = makeMsg('q-reload', 's-reload', 'user')
+  const retryA = {
+    id: 'a-reload', role: 'assistant', sessionId: 's-reload', questionMessageId: 'q-reload',
+    content: '', status: 'error', fileId: 'a', page: 1, createdAt: 2,
+    evidence: { hash: 'v2', text: '重启后保留的摘录' }
+  }
+  store.setState({
+    files: [opened], sessions: [makeSession('s-reload', 'a')], messages: [retryQ, retryA],
+    streaming: null, selection: null, questionDrafts: {},
+    workspace: { ...store.getState().workspace, tabs: ['a'], activeTab: 'a', activeSessionId: 's-reload', pages: { a: 1 } }
+  })
+  store.getState().retryQuestion('a-reload')
+  store.getState().retryQuestion('a-reload')
+  if (notices.some(n => n.includes('已保留当前草稿和选区'))) throw Error('Repeated retry after reload falsely blocked itself')
 }

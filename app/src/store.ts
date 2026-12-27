@@ -961,6 +961,12 @@ export const useStore = create<Store>((set, get) => {
     },
 
     archiveSession: (id) => {
+      const streaming = get().streaming
+      if (streaming?.sessionId === id) {
+        pendingAutoCompact.delete(streaming.reqId)
+        get().handleAIEvent({ type: 'done', reqId: streaming.reqId, stopped: true })
+        void window.cs?.cancelAI?.(streaming.reqId)?.catch?.(() => {})
+      }
       set((s) => ({
         sessions: s.sessions.map((session) =>
           session.id === id ? { ...session, archivedAt: Date.now(), archivedByRemoval: undefined } : session
@@ -985,7 +991,13 @@ export const useStore = create<Store>((set, get) => {
     },
 
     deleteSession: (id) => {
+      const streaming = get().streaming
+      if (streaming?.sessionId === id) {
+        pendingAutoCompact.delete(streaming.reqId)
+        void window.cs?.cancelAI?.(streaming.reqId)?.catch?.(() => {})
+      }
       set((s) => ({
+        streaming: s.streaming?.sessionId === id ? null : s.streaming,
         questionDrafts: Object.fromEntries(Object.entries(s.questionDrafts).filter(([, draft]) => draft.sessionId !== id)),
         sessions: s.sessions.filter((session) => session.id !== id),
         messages: s.messages.filter((message) => message.sessionId !== id),
@@ -1382,6 +1394,15 @@ export const useStore = create<Store>((set, get) => {
       const state = get()
       const file = state.files.find((item) => item.id === id)
       if (!file) return
+      const streaming = state.streaming
+      if (streaming) {
+        const streamed = state.sessions.find((session) => session.id === streaming.sessionId)
+        if (streamed && !streamed.archivedAt && streamed.scopeFileIds.includes(id)) {
+          pendingAutoCompact.delete(streaming.reqId)
+          get().handleAIEvent({ type: 'done', reqId: streaming.reqId, stopped: true })
+          void window.cs?.cancelAI?.(streaming.reqId)?.catch?.(() => {})
+        }
+      }
       set((s) => ({
         ...trashFile(s, file, s.questionDrafts, Date.now()),
         selection: s.selection?.fileId === id ? null : s.selection
@@ -2452,17 +2473,21 @@ export const useStore = create<Store>((set, get) => {
       }
       const pending = currentDraft(state.questionDrafts, workspace)
       const original = retrySelections.get(question)
+      const selection = original ?? (evidence?.regionDraft || evidence?.text
+        ? { fileId: file.id, page, text: evidence.text ?? '区域标注', draft: evidence.regionDraft }
+        : null)
+      const sameSelection = Boolean(state.selection && selection &&
+        state.selection.fileId === selection.fileId &&
+        state.selection.page === selection.page &&
+        state.selection.text === selection.text &&
+        state.selection.draft === selection.draft)
       if ((pending && pending.text.trim() !== question.content) ||
-          (state.selection && (!original || state.selection.draft !== original.draft ||
-            state.selection.text !== original.text || state.selection.page !== page || state.selection.fileId !== file.id))) {
+          (state.selection && !sameSelection)) {
         state.notify('已保留当前草稿和选区，请先发送或清空后再重试。')
         return
       }
       const mode = answer.contextReceipt?.mode
       const scope = mode === 'full' || mode === 'retrieved' ? 'file' : mode ?? 'selection'
-      const selection = original ?? (evidence?.regionDraft || evidence?.text
-        ? { fileId: file.id, page, text: evidence.text ?? '区域标注', draft: evidence.regionDraft }
-        : null)
       if (workspace.pages[file.id] !== page) state.setPage(file.id, page)
       set(s => ({
         workspace: { ...s.workspace, contextScope: scope, attachPageImage: Boolean(answer.withImage && !evidence?.region) },

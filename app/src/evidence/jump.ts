@@ -14,9 +14,12 @@ export async function jumpCitation (m: ChatMessage, target: CitationTarget) {
   return jumpEvidence(m, fileId, page, citation?.quote, undefined, target)
 }
 
+let jumpSeq = 0
+
 export async function jumpEvidence (
   m: ChatMessage, fileId: string | undefined, page: number, quote = '', rects?: Rect[], citation?: CitationTarget
 ) {
+  const seq = ++jumpSeq
   const s = useStore.getState()
   if (!fileId || !s.files.some(f => f.id === fileId && !f.missing)) {
     return s.notify('原资料不可用，已保留提问时的摘录。', 'error')
@@ -27,17 +30,19 @@ export async function jumpEvidence (
   } catch {
     return s.notify('无法打开原资料，已保留提问时的摘录。', 'error')
   }
+  if (seq !== jumpSeq) return
   // Office conversion replaces both the extracted pages and the preview revision.
   if (useStore.getState().convertingFiles[fileId]) {
     await new Promise<void>(resolve => {
       const stop = useStore.subscribe(state => {
-        if (!state.convertingFiles[fileId] || state.workspace.activeTab !== fileId || state.view !== 'workspace') {
+        if (seq !== jumpSeq || !state.convertingFiles[fileId] || state.workspace.activeTab !== fileId || state.view !== 'workspace') {
           stop()
           resolve()
         }
       })
     })
   }
+  if (seq !== jumpSeq) return
   const current = useStore.getState()
   if (current.view !== 'workspace' || current.workspace.activeTab !== fileId) return
   const file = current.files.find(f => f.id === fileId)
@@ -54,8 +59,9 @@ export async function jumpEvidence (
     }
     const latest = useStore.getState()
     const source = latest.files.find(f => f.id === fileId)
-    if (latest.view !== 'workspace' || latest.workspace.activeTab !== fileId || !source || source.missing ||
-      effectivePdfRevision(source) !== effectivePdfRevision(file) || latest.focusQuote !== current.focusQuote) return
+    if (seq !== jumpSeq || latest.view !== 'workspace' || latest.workspace.activeTab !== fileId || !source || source.missing ||
+      effectivePdfRevision(source) !== effectivePdfRevision(file) ||
+      (latest.focusQuote !== null && latest.focusQuote !== current.focusQuote)) return
   }
   if (!warning && citation) {
     const text = textCache.get(file.id)?.[page - 1]

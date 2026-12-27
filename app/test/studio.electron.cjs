@@ -220,5 +220,18 @@ async function check (createRoot, h, Studio, store, cache) {
   expect(!el('.studio-demo-pill') && el('.studio-source-chip'), 'Missing verified map source')
   await click(el('.studio-source-chip'))
   expect(opened.at(-1) === 'new' && store.getState().focusQuote?.quote === mapSource.quote, 'Map source did not jump to the quoted text')
+
+  // Unmounting StudyStudio while quiz generation is in flight cancels the active request.
+  await click(button('自测题库'))
+  const beforeCancel = cancelled
+  await click(el('.studio-blank-actions .btn-primary'))
+  const genReq = requests.at(-1)
+  expect(genReq && el('.studio-gen-actions .btn-primary')?.disabled, 'Quiz generation should be in flight')
   root.unmount()
+  await wait(50)
+  expect(cancelled === beforeCancel + 1, 'Unmounting StudyStudio left quiz generation running')
+  store.getState().handleAIEvent({ reqId: genReq.reqId, type: 'done',
+    text: JSON.stringify({ title: '已关闭', questions: [{ type: 'concept', prompt: '过期', referenceAnswer: '答', keyPoints: ['点'] }] }) })
+  await wait(40)
+  expect(store.getState().quizzes.length === 0, 'Unmounted quiz generation still saved a quiz')
 }

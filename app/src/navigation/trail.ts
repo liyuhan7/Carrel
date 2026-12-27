@@ -19,3 +19,14 @@ export class Trail<T> {
     return next
   }
 }
+
+export function historyShortcut (
+  event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'isComposing' | 'defaultPrevented'>,
+  opts: { isMac: boolean; editable: boolean }
+): 'back' | 'forward' | null {
+  if (event.isComposing || event.defaultPrevented) return null
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return null
+  if (opts.isMac && opts.editable) return null
+  return event.key === 'ArrowLeft' ? 'back' : 'forward'
+}

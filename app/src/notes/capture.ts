@@ -160,22 +160,6 @@ export function capturePlacement (
   return placementFromPosition(position, blocks)
 }
 
-/** One candidate per verified citation, all `derived_from` by default. */
-export function draftCandidates (
-  citations: Array<{ page: number; quote: string; verified: boolean }> | undefined
-): Array<{ page: number; quote: string }> {
-  return (citations ?? []).filter((citation) => citation.verified)
-}
-
-export function sourceCandidate (
-  resourceId: string,
-  selector: NoteSourceCandidate['selector'],
-  relation: NoteSourceCandidate['relation'],
-  selected = true
-): NoteSourceCandidate {
-  return { resourceId, selector, relation, selected }
-}
-
 /** The Markdown image title carries the same link ID as its visible source.
  * Ordinary images still round-trip without a title. */
 export function regionImageMarkdown (assetId: string, page: number, index?: number) {

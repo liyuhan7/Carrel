@@ -284,7 +284,7 @@ interface Store extends PersistedState {
   startRewrite: (target: RewriteTarget, instruction: string) => Promise<void>
   cancelRewrite: () => void
 
-  sendQuestion: (question: string, draft?: QuestionDraft) => Promise<void>
+  sendQuestion: (question: string, draft?: QuestionDraft) => Promise<true | void>
   retryQuestion: (messageId: string) => void
   stopAnswer: (reqId: string) => void
   handleAIEvent: (event: AIEvent) => void
@@ -2174,7 +2174,7 @@ export const useStore = create<Store>((set, get) => {
       set({ rewrite: null })
     },
 
-    sendQuestion: async (question, draft) => {
+    sendQuestion: async (question, draft): Promise<true | void> => {
       const state = get()
       const file = state.files.find((f) => f.id === state.workspace.activeTab)
       if (!file) {
@@ -2462,6 +2462,7 @@ export const useStore = create<Store>((set, get) => {
         }
       }
       // <<< integration:course-reading-annotation
+      return true
     },
 
     retryQuestion: (messageId) => {

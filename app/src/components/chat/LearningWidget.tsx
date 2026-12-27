@@ -9,7 +9,7 @@ import './learning.css'
 export interface Interaction {
   progress?: CardProgress
   onProgress: (progress: CardProgress) => void
-  onAsk?: (text: string) => void | boolean
+  onAsk?: (text: string) => Promise<boolean>
 }
 type Props<T extends LearningCard['type']> = { spec: Extract<LearningCard, { type: T }>; ctx: RenderContext }
 
@@ -115,19 +115,24 @@ function Diagram ({ spec, ctx }: Props<'diagram'>) {
 function PromptForm ({ spec, ctx, progress, onProgress, onAsk }: Props<'prompt-form'> & Interaction) {
   const choice = progress?.choice
   const submitted = Boolean(progress?.submitted)
+  const [sending, setSending] = useState(false)
   const option = choice == null ? undefined : spec.options[choice]
   const question = option?.question
-  const submit = () => {
-    if (submitted || !question || !onAsk || choice == null) return
-    if (onAsk(question) === false) return
-    onProgress({ choice, submitted: true })
+  const submit = async () => {
+    if (sending || submitted || !question || !onAsk || choice == null) return
+    setSending(true)
+    try {
+      if (await onAsk(question)) onProgress({ choice, submitted: true })
+    } finally {
+      setSending(false)
+    }
   }
   return <>
     <div className={`learn-symbols${submitted ? ' is-locked' : ''}`}>{spec.options.map((o, i) =>
       <button
         key={o.label}
         type="button"
-        disabled={submitted}
+        disabled={submitted || sending}
         aria-pressed={choice === i}
         onClick={() => { if (!submitted) onProgress({ choice: i }) }}
       >{o.label}</button>)}</div>
@@ -142,7 +147,7 @@ function PromptForm ({ spec, ctx, progress, onProgress, onAsk }: Props<'prompt-f
           <span>已发送</span>
         </span>
       ) : (
-        <button type="button" title="发送追问" aria-label={'发送追问：' + question} disabled={!onAsk}
+        <button type="button" title="发送追问" aria-label={'发送追问：' + question} disabled={!onAsk || sending}
           onClick={submit}><IconArrowUp /></button>
       )}
     </div>}

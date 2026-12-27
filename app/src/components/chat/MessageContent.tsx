@@ -76,7 +76,7 @@ export const MessageContent = memo(function MessageContent ({
   policy?: CardPolicy
   progress?: LearningProgress
   onProgress: (i: number, value: CardProgress) => void
-  onAsk?: (text: string) => void | boolean
+  onAsk?: (text: string) => Promise<boolean>
   isStreaming: boolean
   citations: Citation[]
   docRegistry: DocManifestEntry[]

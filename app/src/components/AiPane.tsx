@@ -253,12 +253,11 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
     void sendQuestion(input, draft)
   }
 
-  const askFromCard = useCallback((text: string) => {
+  const askFromCard = useCallback(async (text: string) => {
     if (!activeFile || blocked || useStore.getState().streaming) return false
     forceScrollBottomRef.current = true
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
-    void useStore.getState().sendQuestion(text)
-    return true
+    return (await useStore.getState().sendQuestion(text)) === true
   }, [activeFile, blocked])
 
   if (collapsed) {
@@ -868,7 +867,7 @@ const Message = memo(function Message ({
 }: {
   message: ChatMessage
   question?: string
-  onAsk: (text: string) => boolean
+  onAsk: (text: string) => Promise<boolean>
 }) {
   // >>> integration:note-capture-editing
   const [selectedText, setSelectedText] = useState('')

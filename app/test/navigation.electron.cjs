@@ -43,7 +43,7 @@ app.whenReady().then(async () => {
   const wc = win.webContents
   await win.loadURL('data:text/html,<p>Reading notes</p>')
   const pdf = await wc.printToPDF({})
-  await wc.loadURL('data:text/html,<p>Page 1</p><p style="break-before:page">Page 2</p>')
+  await wc.loadURL('data:text/html,<p>Page 1 Page one</p><p style="break-before:page">Page 2</p>')
   const multi = await wc.printToPDF({})
   const recovery = []
   let testingRecovery = false
@@ -51,7 +51,7 @@ app.whenReady().then(async () => {
     'app:state': () => ({ state: saved, auth: {}, version: '1' }),
     'app:save': (_, state) => { saved = state; return true },
     'auth:state': () => ({}), 'catalog:get': () => null, 'files:exists': () => ({}),
-    'files:getText': (_, id) => id === files[1].id ? ['[查看第二份提纲](./B提纲.md)'] : id === files[2].id
+    'files:getText': (_, id) => id === lecture.id ? ['Page 1 Page one', 'Page 2'] : id === files[1].id ? ['[查看第二份提纲](./B提纲.md)'] : id === files[2].id
       ? ['本章主要讨论人机交互的基本概念。\n\n可用性测试应当观察用户能否独立完成任务。'] : ['Reading notes'],
     'files:readBytes': (_, p) => p === lecture.path ? multi : pdf,
     'files:readText': () => '# 阅读提纲\n\n观察用户完成任务的过程，记录遇到的问题。', 'files:saveText': () => true,
@@ -127,9 +127,47 @@ app.whenReady().then(async () => {
   await win.loadFile(path.join(root, 'dist/index.html'))
   await wc.executeJavaScript('(' + checkHomeNotes.toString() + ')(2)')
   await wc.executeJavaScript('(' + checkHomeSessions.toString() + ')()')
+  let imports = 0
+  ipcMain.handle('files:pick', () => { imports++; return [] })
+  saved = null
+  await win.loadFile(path.join(root, 'dist/index.html'))
+  await wc.executeJavaScript('(' + checkGuide.toString() + ')()')
+  assert.equal(imports, 1)
   console.log('Navigation checks passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })
+
+async function checkGuide () {
+  const el = selector => document.querySelector(selector)
+  const wait = () => new Promise(resolve => setTimeout(resolve, 60))
+  const click = async selector => { el(selector).click(); await wait() }
+  for (let i = 0; i < 50 && !el('.quick-start'); i++) await wait()
+  if (!el('dialog.quick-start:modal') || el('dialog .btn-primary') !== document.activeElement) throw Error('First launch guide')
+  await click('dialog footer .link')
+  await click('.nav button:nth-child(2)')
+  await click('.brand-emblem')
+  if (el('dialog') || !el('.home')) throw Error('Skipped guide reopened on home')
+  await click('.home-head button[aria-haspopup="dialog"]')
+  const next = 'dialog .btn-primary'
+  await click(next)
+  await click('dialog footer .btn:not(.btn-primary)')
+  if (!el('.home')) throw Error('Guide back')
+  for (const selector of ['.home', '.courses-page', '.library', '.reader-pane .tab-add', '.composer-box',
+    '.note-tab-add', '.notes-page', '.topbar-search-btn']) {
+    if (selector !== '.home') await click(next)
+    const target = el(selector + (selector.endsWith('page') || selector === '.home' || selector === '.library'
+      ? ' .page-head .btn-primary' : ''))
+    const ring = el('.tour-ring').getBoundingClientRect()
+    const card = el('.tour-card').getBoundingClientRect()
+    if (!target || Math.abs(target.getBoundingClientRect().left - ring.left - 5) > 2 ||
+        card.top < 0 || card.bottom > innerHeight || card.left < 0 || card.right > innerWidth ||
+        (card.bottom > ring.top && card.top < ring.bottom)) throw Error('Tour positioning: ' + selector +
+          JSON.stringify({ target: target?.getBoundingClientRect(), ring, card }))
+  }
+  if (el(next).textContent !== '导入资料') throw Error('Missing import shortcut')
+  await click(next)
+  if (el('dialog')) throw Error('Guide did not close')
+}
 
 async function checkHomeNotes (count, stacked = false) {
   const find = selector => document.querySelector(selector)
@@ -201,6 +239,11 @@ async function checkHomeSessions () {
   const forward = '.trail button:last-child'
   const cite = '.msg-assistant .cite.is-unverified'
   await until(() => atPage(1) && el('.pdf-stage [data-pdf-page]') && el(cite + '[data-page="2"]'), 'Page references')
+  if (el('.ws-rel-count') || !el('.evidence-toggle svg')) throw Error('Workspace icons')
+  el('.evidence-toggle').click()
+  await until(() => el('.evidence-toggle[aria-expanded="true"] svg'), 'Expand evidence')
+  el('.evidence-toggle').click()
+  await until(() => !el('.evidence-body'), 'Collapse evidence')
   el(cite + '[data-page="2"]').click()
   await until(() => atPage(2), 'Page-only citation should open page 2')
   el(back).click()
@@ -219,6 +262,40 @@ async function checkHomeSessions () {
   el('.home-session-menu button:last-child').click()
   await until(() => el('.session-chip-title')?.textContent === '会话0' && el('.reader-pane .tab.is-active')?.ariaLabel === 'Reading.pdf',
     'Open an unfiled conversation with its document')
+  el('.reader-pane .tab[aria-label="课件.pdf"]').click()
+  await until(() => el('.reader-pane .tab.is-active')?.ariaLabel === '课件.pdf' &&
+    atPage(1) && el('.pdf-stage [data-pdf-page="2"]'), 'Open multipage PDF')
+  el('[aria-label="收起课件区"]').click()
+  await until(() => el('[title="展开课件阅读"]'), 'Collapse PDF')
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, cancelable: true, bubbles: true }))
+  await until(() => el('.reader-search input') === document.activeElement, 'Find should expand reader')
+  const input = el('.reader-search input')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'Page 2')
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await until(() => atPage(2) && el('.reader-search .muted').textContent.includes('1 / 1'), 'Find first matching PDF page')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'page')
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  const hit = n => el('.reader-search .muted').textContent === n + ' / 3'
+  const first = '[data-pdf-page="1"] .search-rect'
+  await until(() => atPage(1) && hit(1) && el(first + ':first-child.is-current'), 'Highlight first match')
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await until(() => atPage(1) && hit(2) && el(first + ':nth-child(2).is-current'), 'Second match on same page')
+  el('[aria-label="下一处"]').click()
+  await until(() => atPage(2) && hit(3) && el('[data-pdf-page="2"] .is-current'), 'Third match on next page')
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }))
+  await until(() => atPage(1) && hit(2) && el(first + ':nth-child(2).is-current'), 'Backward within results')
+  // Same PDF, different granularity: two matching sentences, three occurrences.
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, shiftKey: true, cancelable: true, bubbles: true }))
+  await until(() => el('.search-panel input') === document.activeElement, 'Search globally alongside PDF search')
+  const globalField = el('.search-panel input')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(globalField, 'page')
+  globalField.dispatchEvent(new Event('input', { bubbles: true }))
+  const pager = '.search-pages[aria-label="课件.pdf匹配位置"]'
+  await until(() => el(pager + ' span')?.textContent === '1/2', 'Group PDF matches by sentence')
+  el(pager + ' [aria-label="下一处匹配"]').click()
+  await until(() => el(pager + ' span')?.textContent === '2/2', 'Browse next sentence')
+  globalField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await until(() => !el('.search-panel') && hit(2), 'Keep current document match after global search')
 }
 
 async function checkChatRecovery () {
@@ -309,6 +386,12 @@ async function checkNoteFilters () {
   const back = '.trail button:first-child'
   const forward = '.trail button:last-child'
   await click(notes)
+  await click('.notes-detail .note-more')
+  await click('.note-menu-panel button:first-child')
+  if (!el('.notes-detail [aria-label="Markdown 源码"]')) throw Error('Source mode from note menu')
+  await click('.notes-detail .note-more')
+  await click('.note-menu-panel button:first-child')
+  if (!el('.notes-detail .wysiwyg-host')) throw Error('Return to direct editing')
   el(course).value = 'unfiled'
   el(course).dispatchEvent(new Event('change', { bubbles: true }))
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el(query), '笔记二')
@@ -354,6 +437,17 @@ async function check () {
   const library = '.nav button:nth-child(3)'
   const at68 = () => el('.progress')?.getAttribute('aria-valuenow') === '68'
   await until(at68, 'Initial progress')
+  if (el('.quick-start')) throw Error('Existing users should not see the guide')
+  const find = (shiftKey = false) => document.dispatchEvent(new KeyboardEvent('keydown',
+    { key: 'f', ctrlKey: true, shiftKey, cancelable: true, bubbles: true }))
+  find()
+  await until(() => el('.search-panel input') === document.activeElement, 'Ctrl+F should search all content on home')
+  const globalField = el('.search-panel input')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(globalField, 'reading.PDF')
+  globalField.dispatchEvent(new Event('input', { bubbles: true }))
+  await until(() => el('.search-row-title')?.textContent === 'Reading.pdf', 'Case-insensitive document title search')
+  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await until(() => !el('.search-panel'), 'Close global search')
   await click('.home-col .popover-trigger')
   if (!el('.home-session-menu .menu-group:only-child')) throw Error('Empty session menu should only show a hint')
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -365,6 +459,10 @@ async function check () {
   await until(() => el('dialog:modal [data-dialog-input]') && el('dialog:modal').innerText.includes('新建笔记'), 'New note dialog')
   await click('dialog:modal .modal-head button')
   await click(library)
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'o', ctrlKey: true, cancelable: true, bubbles: true }))
+  await until(() => el('dialog:modal select')?.value === '' && el('dialog:modal option[value="course0001"]'),
+    'Ctrl+O in the library should offer a course and default to unclassified')
+  await click('dialog:modal .modal-head button')
   await click(back)
   await until(at68, 'Back must keep the offset within a single-page PDF')
   await click(forward)
@@ -487,6 +585,29 @@ async function check () {
   await docTabs([pdf, a, b], b)
   await click('.reader-pane .tab[aria-label="A提纲.md"]')
   await docTabs([pdf, a, b], a)
+  await until(() => el('.md-page'), 'Markdown rendered')
+  const zoom = () => parseInt(el('.zoom-value').textContent)
+  const initial = zoom()
+  const wheel = (deltaY, ctrlKey = true) => el('.md-page').dispatchEvent(new WheelEvent('wheel',
+    { bubbles: true, cancelable: true, ctrlKey, deltaY }))
+  if (!wheel(-100, false) || wheel(-100)) throw Error('Only Ctrl+wheel should consume scrolling')
+  await until(() => zoom() === initial + 15, 'Zoom in with Ctrl+wheel')
+  wheel(100)
+  await until(() => zoom() === initial, 'Zoom out with Ctrl+wheel')
+  find()
+  await until(() => el('.reader-search input') === document.activeElement && !el('.search-panel'), 'Document search')
+  const field = el('.reader-search input')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '提纲')
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  await until(() => el('.reader-search .muted').textContent.includes('1 / 1'), 'Markdown hit')
+  find()
+  if (field.selectionStart !== 0 || field.selectionEnd !== 2) throw Error('Reselect query')
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await until(() => !el('.reader-search'), 'Close reader search')
+  find(true)
+  await until(() => el('.search-panel input') === document.activeElement, 'Global shortcut in workspace')
+  document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await until(() => !el('.search-panel'), 'Close workspace global search')
   await click('.reader-pane .tab[aria-label="B提纲.md"]')
   await click('.reader-pane [aria-label="放大"]')
   await click('.reader-pane .tab.is-active .tab-close')
@@ -561,9 +682,15 @@ async function check () {
   if (!paragraph) throw Error('Missing second paragraph of the selected document')
   window.getSelection().selectAllChildren(paragraph)
   paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 120, clientY: 220 }))
-  const explain = () => [...document.querySelectorAll('.selection-pop button')].find(btn => btn.textContent.includes('AI 解释'))
-  await until(explain, 'Selection menu')
-  explain().click()
+  const ask = () => [...document.querySelectorAll('.selection-pop button')].find(btn => btn.textContent.includes('向 AI 提问'))
+  await until(ask, 'Selection menu')
+  ask().click()
+  await until(() => el('.composer .ctx-chip')?.title === paragraph.textContent, 'Pass selected text to composer')
+  if (el('.msg-assistant')) throw Error('Selection must not send automatically')
+  const composer = el('.composer textarea')
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(composer, '请解释这段话')
+  composer.dispatchEvent(new Event('input', { bubbles: true }))
+  await click('.composer [aria-label="发送"]')
   await until(() => el(back).disabled && el(forward).disabled && el('.msg-assistant'), 'Lock history while answering')
   navigate('ArrowLeft')
   const stop = '[aria-label="停止生成"]'

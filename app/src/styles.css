@@ -217,7 +217,11 @@ ul { margin: 0; padding: 0; list-style: none; }
   padding-inline: 18px;
 }
 
-.brand { display: flex; align-items: center; gap: 9px; }
+.brand {
+  display: flex; align-items: center; gap: 9px;
+  background: transparent; border: 0; padding: 0; color: inherit; border-radius: var(--radius-icon);
+}
+.brand:hover .brand-name { color: var(--accent); }
 
 .brand-mark {
   width: 26px;
@@ -908,6 +912,7 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 .anno-layer, .flash-layer, .textLayer, .search-layer { position: absolute; inset: 0; }
 .search-layer { z-index: 1; pointer-events: none; }
 .search-rect { position: absolute; background: rgba(79, 104, 88, 0.16); border-radius: 2px; }
+.search-rect.is-current { background: rgba(79, 104, 88, 0.33); outline: 1px solid var(--brand-primary); }
 .anno-layer { z-index: 1; pointer-events: none; }
 .anno-rect { position: absolute; background: rgba(217, 196, 156, 0.42); mix-blend-mode: multiply; border-radius: 1px; }
 .flash-layer { z-index: 3; pointer-events: none; }

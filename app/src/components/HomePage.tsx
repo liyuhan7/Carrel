@@ -106,7 +106,7 @@ function SessionMenuList ({ sessions }: { sessions: Session[] }) {
   ))
 }
 
-export function HomePage () {
+export function HomePage ({ onTour }: { onTour: () => void }) {
   const files = useStore((s) => s.files)
   const hasTrash = useStore((s) => s.fileTrash.length > 0)
   const notes = useStore((s) => s.notes)
@@ -135,6 +135,7 @@ export function HomePage () {
           </p>
         </div>
         <div className="row">
+          <button type="button" className="btn btn-ghost" aria-haspopup="dialog" onClick={onTour}>新手引导</button>
           <PendingDoubts />
           <button type="button" className="btn btn-primary" onClick={() => void importDialog()}>
             导入资料

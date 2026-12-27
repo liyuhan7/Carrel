@@ -1,4 +1,4 @@
-import { evidenceText, normalize } from './verify'
+import { evidenceText } from './verify'
 import type { Rect } from '../types'
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
@@ -39,12 +39,23 @@ export function rangeWithinPage (range: Range, pageEl: HTMLElement): Range | nul
   return scoped
 }
 
-/**
- * Map a quote back to rectangles in the rendered text layer, so a note
- * reference or a verified citation can actually flash the passage it cites.
- */
+// PDF.js may split a word across spans and insert line breaks in the cached text.
+export function pdfSearchText (text: string) {
+  return text.normalize('NFKC').toLowerCase().replace(/\s/gu, '')
+}
+
+export function * pdfOffsets (text: string, needle: string) {
+  if (!needle) return
+  for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) yield at
+}
+
 export function locateQuoteRects (pageEl: HTMLElement, quote: string, search = false): Rect[] {
-  const compare = search ? normalize : evidenceText
+  return textMatches(pageEl, quote, search)[0] ?? []
+}
+
+// Each occurrence can span several lines. Keep those rectangles together.
+export function textMatches (pageEl: HTMLElement, quote: string, search = true): Rect[][] {
+  const compare = search ? pdfSearchText : evidenceText
   const needle = compare(quote)
   if (!needle) return []
   let flat = ''
@@ -66,20 +77,19 @@ export function locateQuoteRects (pageEl: HTMLElement, quote: string, search = f
     }
   }
 
-  const at = flat.indexOf(needle)
-  if (at < 0 || (!search && flat.indexOf(needle, at + 1) >= 0)) return []
-  const start = chars[at]
-  const end = chars[at + needle.length - 1]
-  if (!start || !end) return []
-
+  // Citations must remain unambiguous, even with overlapping matches.
+  const first = flat.indexOf(needle)
+  if (first < 0 || (!search && flat.indexOf(needle, first + 1) >= 0)) return []
+  const hits: Rect[][] = []
   const range = document.createRange()
-  try {
+  for (const at of pdfOffsets(flat, needle)) {
+    const start = chars[at]
+    const end = chars[at + needle.length - 1]
     range.setStart(start.node, start.start)
     range.setEnd(end.node, end.end)
-  } catch {
-    return []
+    hits.push(rectsFromRange(pageEl, range))
   }
-  return rectsFromRange(pageEl, range)
+  return hits
 }
 
 export function pageTextSelection (pageEl: HTMLElement): { text: string; rects: Rect[] } | null {

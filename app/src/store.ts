@@ -97,6 +97,7 @@ interface Toast { id: string; text: string; tone: 'info' | 'error'; action?: Toa
 
 interface Store extends PersistedState {
   hydrated: boolean
+  firstLaunch: boolean
   view: View
   library: LibraryView
   updateLibrary: (patch: Partial<LibraryView>) => void
@@ -606,6 +607,7 @@ export const useStore = create<Store>((set, get) => {
     annotationService,
     // <<< integration:course-reading-annotation
     hydrated: false,
+    firstLaunch: false,
     view: 'home',
     library: initialLibrary(),
     updateLibrary: (patch) => set((s) => ({ library: { ...s.library, ...patch } })),
@@ -781,6 +783,7 @@ export const useStore = create<Store>((set, get) => {
       })
       set({
         hydrated: true,
+        firstLaunch: state === null,
         noteBlocks: migrated.blocks,
         notePositions: migrated.positions,
         workspace: { ...get().workspace, ...restoreNoteTabs(get().workspace, get().notes) }

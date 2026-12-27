@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { IconDisclosure } from '../components/Icons'
 import { citationGroups, citationIndex } from '../lib/citations'
 import type { ChatMessage } from '../types'
 import { jumpCitation, jumpEvidence } from './jump'
@@ -15,7 +16,7 @@ export function Evidence ({ message: m }: { message: ChatMessage }) {
   const name = m.docRegistry?.find(d=>d.fileId === m.fileId)?.fileName ?? '原资料'
   return <section className="answer-evidence">
     <button className="link evidence-toggle" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {open ? '收起引用详情' : '查看引用详情'} <span aria-hidden="true">{open ? '⌃' : '⌄'}</span>
+      {open ? '收起引用详情' : '查看引用详情'} <IconDisclosure expanded={open} size={14} />
     </button>
     {open && <div className="evidence-body">
       {m.fileId && <button className="evidence-jump" type="button" data-file-id={m.fileId} data-page={m.page ?? 1}

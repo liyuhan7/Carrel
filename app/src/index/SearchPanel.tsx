@@ -119,10 +119,13 @@ export function SearchPanel() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
-      if (mod && event.shiftKey && event.key.toLowerCase() === 'f') {
-        event.preventDefault()
-        useIndexUi.getState().openSearch()
-      }
+      if (!mod || event.defaultPrevented || event.altKey || event.isComposing || event.key.toLowerCase() !== 'f') return
+      if (!inputRef.current && document.querySelector('dialog[open], [aria-modal="true"]')) return
+      event.preventDefault()
+      if (inputRef.current) {
+        inputRef.current.focus()
+        inputRef.current.select()
+      } else useIndexUi.getState().openSearch()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

@@ -1,6 +1,9 @@
 ::highlight(carrel-selection) { background: #fae3a1; color:#322e22; }
 .answer-evidence { margin: 10px 0 4px; font-size: 12px; }
-.answer-evidence .evidence-toggle { font-weight: 550; color: var(--accent, #386453); }
+.answer-evidence .evidence-toggle {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-weight: 550; color: var(--accent, #386453);
+}
 .evidence-body { background: #f5f5ef; border: 1px solid #e1e4d9; padding: 10px; border-radius: 9px; display:grid; gap:7px; margin:6px 0; line-height:1.65; overflow-wrap:anywhere; color:#454e46; }
 .evidence-body .evidence-jump { color:inherit; border:0; border-left:3px solid #8b9f8c; background:#fffdf9; padding:7px 10px; border-radius:3px 7px 7px 3px; text-align:left; display:grid; gap:4px; font:inherit; overflow-wrap:anywhere; min-width:0; }
 .evidence-body .evidence-jump:hover,.evidence-body .evidence-jump:focus-visible {background:#e9f0e8; border-left-color:#35634d}

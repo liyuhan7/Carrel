@@ -53,7 +53,7 @@ function DoubtRow ({ row }: { row: Doubt }) {
         </div>
       ) : (
         <div className="doubt-actions">
-          <button type="button" className="link" onClick={() => void openAnnotation(row, true)}>向 AI 提问</button>
+          <button type="button" className="link" data-nav-jump onClick={() => void openAnnotation(row, true)}>向 AI 提问</button>
           <button type="button" className="link" data-keep-open onClick={() => {
             setBody(annotation.body ?? '')
             setEditing(true)

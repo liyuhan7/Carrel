@@ -1,8 +1,6 @@
 import { useEffect, useReducer } from 'react'
 import { IconArrowLeft, IconArrowRight } from '../components/Icons'
 import { useStore } from '../store'
-import { useNoteUi } from '../notes/ui'
-import { restoreNoteTabs } from '../notes/tabs'
 import { useIndexUi } from '../index/uiState'
 import { Trail } from './trail'
 import { observeLinks } from './linkedFocus'
@@ -10,6 +8,12 @@ import './history.css'
 
 type State = ReturnType<typeof useStore.getState>
 const panes = ['.pdf-stage','.md-stage','.chat','.note-reader','.note-text','.wysiwyg-host','.studio-main','.quiz-list','.search-results','.course-page','.notes-list ul','.page.library']
+// These controls navigate to a source, even when the outer view stays the same.
+const jumps = [
+  '.cite', '.evidence-jump', '[data-ref]', '.ref-chip', '.msg-note-chip', '.reader-backlinks button',
+  '.rel-quote-row', '.rel-card-head', '.rel-item:not(.is-active)', '.ann-link', '.ann-main',
+  '.studio-source-chip', '.doubt-jump', '.search-row', '[data-nav-jump]', '.session-menu-item:not(.is-active)'
+].join(',')
 export type Resume = {
   courseTab?: string
   noteMode?: string
@@ -22,7 +26,8 @@ export type Resume = {
 }
 const snapshot = (s:State) => {
   const w = s.workspace
-  const file = w.activeTab
+  const file = s.view === 'workspace' ? w.activeTab : null
+  const note = s.view === 'workspace' || s.view === 'notes' ? w.activeNoteId : null
   const stage = document.querySelector<HTMLElement>('.studio-shell')
   const ui: Resume = {
     courseTab: document.querySelector<HTMLElement>('[data-course-tab]')?.dataset.courseTab,
@@ -44,10 +49,10 @@ const snapshot = (s:State) => {
   }
   const page = file ? w.pages[file] ?? 1 : 1
   const label = ui.searchRow !== undefined ? '检索结果' : stage ? '学习工坊' :
-    s.view === 'workspace' ? (s.files.find(f=>f.id === file)?.name ?? '学习空间') + ' · 第 ' + page + ' 页' :
+    s.view === 'workspace' ? (file ? (s.files.find(f=>f.id === file)?.name ?? '学习空间') + ' · 第 ' + page + ' 页' : '学习空间') :
     { notes:'笔记', library:'资料', home:'首页', course:'课程详情', courses:'课程' }[s.view]
-  return { label, view:s.view, courseId:s.courseId, file, page, session:w.activeSessionId, note:w.activeNoteId,
-    tabs:w.tabs, noteTabs:w.noteTabs, panel:w.readerPanel, ui, caret,
+  return { label, view:s.view, courseId:s.courseId, file, page, session:w.activeSessionId, note,
+    panel:w.readerPanel, ui, caret,
     library:s.view === 'library' ? s.library : undefined,
     noteFilter:s.view === 'notes' ? s.noteFilter : undefined,
     scroll: panes.flatMap(selector => {
@@ -61,37 +66,71 @@ export const resumeEvent = 'carrel:resume'
 let restoring = false
 let generation = 0
 
+function reachable (p: Place, s: State) {
+  if (p.view === 'course' && p.courseId && !s.courses.some(c => c.id === p.courseId)) return false
+  if (p.file && !s.files.some(f => f.id === p.file && !f.missing)) return false
+  // A page visit can still return to the workspace itself, even with no tabs.
+  if (p.view !== s.view || p.ui.studio || p.ui.searchRow !== undefined) return true
+  const w = s.workspace
+  if (p.file && !w.tabs.includes(p.file)) return false
+  if (!p.note || w.noteTabs?.includes(p.note)) return true
+  // A closed note doesn't invalidate a jump to a different document or page.
+  return p.view === 'workspace' && (p.file !== w.activeTab || p.session !== w.activeSessionId ||
+    p.page !== (p.file ? w.pages[p.file] ?? 1 : 1))
+}
+
+function destination (dir: 'back' | 'forward', s: State) {
+  const stack = history[dir]
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (reachable(stack[i], s)) return stack[i]
+  }
+}
+
 function restore (target:Place) {
   const seq = ++generation
   const s = useStore.getState()
-  const available = new Set(s.files.filter(f => !f.missing).map(f => f.id))
-  const tabs = target.tabs.filter(id => available.has(id))
-  const file = target.file && available.has(target.file) ? target.file : tabs.at(-1) ?? null
-  if (file && !tabs.includes(file)) tabs.push(file)
-  const notes = restoreNoteTabs({ noteTabs:target.noteTabs, activeNoteId:target.note }, s.notes)
+  // History may focus an open tab, but must never replace the user's tab lists.
+  const workspace = { ...s.workspace }
+  const file = target.file
+  const sameFile = file !== null && workspace.tabs.includes(file)
+  if (sameFile) {
+    workspace.activeTab = file
+    workspace.activeSessionId = s.sessions.find(t => t.id === target.session &&
+      !t.archivedAt && t.scopeFileIds.includes(file))?.id ?? null
+    workspace.readerPanel = target.panel
+  }
+  if (target.note && workspace.noteTabs?.includes(target.note) && s.notes.some(n => n.id === target.note)) {
+    workspace.activeNoteId = target.note
+  }
+  const sameNote = workspace.activeNoteId === target.note
+  const ui = sameNote ? target.ui : { ...target.ui, noteMode: undefined }
+  const scroll = target.scroll.filter(({ selector }) => {
+    if (selector === '.pdf-stage' || selector === '.md-stage') return sameFile
+    if (selector === '.chat') return sameFile && workspace.activeSessionId === target.session
+    if (selector === '.note-reader' || selector === '.note-text' || selector === '.wysiwyg-host') return sameNote
+    return true
+  })
   const library = target.library ?? s.library
   const noteFilter = target.noteFilter ?? s.noteFilter
   const validCourse = (id: string) => ['all', 'filed', 'unfiled'].includes(id) || s.courses.some(c => c.id === id)
-  const session = s.sessions.find(t=>t.id===target.session && !t.archivedAt && file && t.scopeFileIds.includes(file))
   useIndexUi.getState().closeSearch()
   s.restoreNavigation({ view:target.view, courseId:target.courseId,
     library:validCourse(library.course) ? library : { ...library, course:'all' },
     noteFilter:validCourse(noteFilter.course) ? noteFilter : { ...noteFilter, course:'all' },
-    workspace:{...s.workspace, ...notes, tabs, activeTab:file, activeSessionId:session?.id ?? null,
-      readerPanel:target.panel }
-  }, target.page)
+    workspace
+  }, sameFile ? target.page : undefined)
   if (target.ui.searchRow !== undefined) useIndexUi.getState().openSearch()
   // Wait for React mounts, then restore positions when the lazy page stack has dimensions.
   requestAnimationFrame(() => {
     if (seq !== generation) return
-    window.dispatchEvent(new CustomEvent(resumeEvent,{ detail:target.ui }))
+    window.dispatchEvent(new CustomEvent(resumeEvent,{ detail:ui }))
     // The course tab / studio modal can mount a frame after the outer view.
     if (target.ui.studioTab) requestAnimationFrame(() => {
-      if (seq === generation) window.dispatchEvent(new CustomEvent(resumeEvent,{ detail:target.ui }))
+      if (seq === generation) window.dispatchEvent(new CustomEvent(resumeEvent,{ detail:ui }))
     })
     const start = performance.now()
     const ready = new Set<string>()
-    let caretRestored = target.caret === undefined
+    let caretRestored = !sameNote || target.caret === undefined
     const place = () => {
       if (seq !== generation || performance.now()-start > 1800) return
       if (!caretRestored) {
@@ -107,14 +146,14 @@ function restore (target:Place) {
           }
         }
       }
-      for (const { selector, top, left } of target.scroll) {
+      for (const { selector, top, left } of scroll) {
         if (ready.has(selector)) continue
         const node = document.querySelector(selector)
         if (!node || (selector === '.pdf-stage' && !node.querySelector('[data-pdf-page]'))) continue
         node.scrollTo({top,left,behavior:'instant'})
         if (Math.abs(node.scrollTop-top) < 2) ready.add(selector)
       }
-      if (ready.size !== target.scroll.length || !caretRestored) requestAnimationFrame(place)
+      if (ready.size !== scroll.length || !caretRestored) requestAnimationFrame(place)
     }
     // The filtered table is ready on mount. Restore it before the first visible jump.
     if (target.view === 'library' || target.view === 'notes') place()
@@ -128,17 +167,11 @@ export function History () {
   const move = async (dir:'back'|'forward') => {
     const s = useStore.getState()
     if (s.streaming || restoring) return
-    const valid = (p:Place) =>
-      !(p.view === 'workspace' && p.file && !s.files.some(f=>f.id===p.file && !f.missing)) &&
-      !(p.view === 'course' && p.courseId && !s.courses.some(c=>c.id===p.courseId))
-    const target = history.peek(dir, valid)
-    if (!target) {
-      refresh()
-      return s.notify('这处记录已不可用')
-    }
+    const target = destination(dir, s)
+    if (!target) return
     const seq = ++generation
     const from = snapshot(s)
-    if (target.file && target.view === 'workspace') {
+    if (target.file && s.workspace.tabs.includes(target.file)) {
       try {
         if (!await s.prepareFile(target.file)) return
       } catch {
@@ -147,10 +180,11 @@ export function History () {
       }
     }
     // An intervening click, scroll, or new turn supersedes the pending restore.
-    if (seq !== generation || useStore.getState().streaming || history[dir].at(-1) !== target) return
+    const latest = useStore.getState()
+    if (seq !== generation || latest.streaming || destination(dir, latest) !== target) return
     restoring = true
     try {
-      history.step(dir, from, valid)
+      history.step(dir, from, p => reachable(p, latest))
       restore(target)
     } finally {
       restoring = false
@@ -158,47 +192,58 @@ export function History () {
     }
   }
   useEffect(()=>{
-    let last: Place | undefined
+    let jumpOrigin: Place | undefined
     const record = (s:State) => {
       if (restoring || !s.hydrated) return
       const from = snapshot(s)
-      if (last && last.view === from.view && last.courseId === from.courseId && last.file === from.file && last.note === from.note &&
-        last.session === from.session && last.page === from.page && last.tabs === from.tabs) return
-      last = from
       history.visit(from)
       refresh()
+      return from
     }
     const before = (event: Event) => {
       if (!(event.target instanceof Element)) return
-      last = undefined
       generation++
-      if (event.target.closest('.cite,.evidence-jump,[data-ref],.ref-chip,.msg-note-chip,.reader-backlinks button,.rel-quote-row,.rel-card-head,.studio-source-chip,.doubt-jump,.search-row,[data-nav-jump],.tool[aria-label="下一页"],.tool[aria-label="上一页"]')) record(useStore.getState())
+      jumpOrigin = event.target.closest(jumps) ? record(useStore.getState()) : undefined
     }
     const key = (e:KeyboardEvent) => {
-      if (e.key==='Enter' && useIndexUi.getState().searchOpen) { last=undefined; record(useStore.getState()) }
-      if (!e.altKey || !['ArrowLeft','ArrowRight'].includes(e.key) || e.defaultPrevented || e.isComposing) return
+      if (e.isComposing || e.defaultPrevented) return
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement &&
+          useIndexUi.getState().searchOpen && document.querySelector('.search-row.is-active')) {
+        jumpOrigin = record(useStore.getState())
+      } else {
+        jumpOrigin = undefined
+      }
+      if (!e.altKey || !['ArrowLeft','ArrowRight'].includes(e.key)) return
       e.preventDefault()
       if (document.querySelector('dialog:modal, [aria-modal="true"]')) return
       move(e.key==='ArrowLeft'?'back':'forward')
     }
     const stop = useStore.subscribe((s,p)=>{
       if (restoring || !p.hydrated) return
-      if (s.view!==p.view || s.workspace.activeTab!==p.workspace.activeTab ||
-        (p.view === 'workspace' && s.workspace.tabs.length !== p.workspace.tabs.length) ||
-        s.workspace.activeNoteId!==p.workspace.activeNoteId || s.courseId!==p.courseId ||
-        (s.workspace.activeSessionId!==p.workspace.activeSessionId && !s.streaming)) {
-        if (!last || last.courseId !== p.courseId) record(p)
-      }
+      // Changing or closing a tab can also change the active chat. None of
+      // those workspace updates is a page visit or should erase Forward.
+      if (s.view === p.view && !(s.view === 'course' && s.courseId !== p.courseId)) return
+      if (jumpOrigin?.view !== p.view || jumpOrigin.courseId !== p.courseId) record(p)
+      jumpOrigin = undefined
     })
-    const focus = useNoteUi.subscribe((s,p)=>{ if (!last && s.focus && s.focus!==p.focus) record(useStore.getState()) })
     const off = observeLinks()
+    const followDocument = () => { record(useStore.getState()) }
+    window.addEventListener('carrel:follow-document', followDocument)
     const stopScroll = () => { generation++ }
     window.addEventListener('wheel',stopScroll,{passive:true})
     window.addEventListener('click',before,true)
     window.addEventListener('keydown',key,true)
-    return ()=>{ stop(); focus(); off(); window.removeEventListener('wheel',stopScroll); window.removeEventListener('click',before,true); window.removeEventListener('keydown',key,true) }
+    return () => {
+      stop()
+      off()
+      window.removeEventListener('carrel:follow-document', followDocument)
+      window.removeEventListener('wheel', stopScroll)
+      window.removeEventListener('click', before, true)
+      window.removeEventListener('keydown', key, true)
+    }
   },[])
-  const back = history.back.at(-1), next = history.forward.at(-1)
+  const back = useStore(s => destination('back', s))
+  const next = useStore(s => destination('forward', s))
   return <div className="trail" role="group" aria-label="浏览历史">
     <button type="button" className="icon-btn" aria-label="返回上一位置" title={'返回'+(back?.label ?? '')+' (Alt+←)'} disabled={streaming || !back} onClick={()=>move('back')}>
       <IconArrowLeft size={18} />

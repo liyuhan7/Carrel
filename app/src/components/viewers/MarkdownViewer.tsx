@@ -152,8 +152,9 @@ export function MarkdownViewer ({
       const fileUrl = (path: string) => new URL('file:///' + path.replace(/\\/g, '/').replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/'))
       const target = new URL(href, fileUrl(file.path))
       const match = store.files.find((item) => fileUrl(item.path).pathname === target.pathname)
-      if (match) void store.openFile(match.id)
-      else store.notify('请先将链接指向的文档导入资料库')
+      if (!match) return store.notify('请先将链接指向的文档导入资料库')
+      if (match.id !== file.id && !match.missing) window.dispatchEvent(new Event('carrel:follow-document'))
+      void store.openFile(match.id)
     } catch {
       store.notify('无法识别文档链接')
     }

@@ -16,12 +16,17 @@ const files = ['Reading.pdf', 'A提纲.md', 'B提纲.md', ...more].map((name, i)
   addedAt: stamp, lastOpenedAt: stamp - i, hash: name, favorite: false
 }))
 const file = files[0]
+const course = { id: 'course0001', name: '人机交互', color: '#4f6858', createdAt: stamp }
+const lecture = { ...file, id: 'filepages', name: '课件.pdf', path: path.join(profile, '课件.pdf'),
+  hash: 'multi', lastOpenedAt: stamp - 100, pageCount: 2, courseId: course.id }
+files.push(lecture)
 const notes = ['笔记一', '笔记二'].map((title, i) => ({
   id: 'note0000' + i, title, body: '## ' + title + '\n\n正文', courseId: null, refs: [], createdAt: stamp, updatedAt: stamp
 }))
+notes[0].refs.push({ id: 'ref-to-b', fileId: files[2].id, page: 1, quote: '人机交互的基本概念', label: 'B提纲.md', createdAt: stamp })
 const location = { kind: 'page', page: 1, scrollRatio: 0.68, scrollLeftRatio: 0.32, fitsViewport: false }
 let saved = {
-  files, courses: [], messages: [], notes, sessions: [],
+  files, courses: [course], messages: [], notes, sessions: [],
   workspace: { tabs: [file.id], activeTab: file.id, pages: { [file.id]: 1 },
     noteTabs: notes.map(note => note.id), activeNoteId: notes[1].id },
   resources: { doc: { id: 'doc', kind: 'document', sourceId: file.id, title: file.name,
@@ -38,15 +43,17 @@ app.whenReady().then(async () => {
   const wc = win.webContents
   await win.loadURL('data:text/html,<p>Reading notes</p>')
   const pdf = await wc.printToPDF({})
+  await wc.loadURL('data:text/html,<p>Page 1</p><p style="break-before:page">Page 2</p>')
+  const multi = await wc.printToPDF({})
   const recovery = []
   let testingRecovery = false
   for (const [key, handler] of Object.entries({
     'app:state': () => ({ state: saved, auth: {}, version: '1' }),
     'app:save': (_, state) => { saved = state; return true },
     'auth:state': () => ({}), 'catalog:get': () => null, 'files:exists': () => ({}),
-    'files:getText': (_, id) => id === files[2].id
+    'files:getText': (_, id) => id === files[1].id ? ['[查看第二份提纲](./B提纲.md)'] : id === files[2].id
       ? ['本章主要讨论人机交互的基本概念。\n\n可用性测试应当观察用户能否独立完成任务。'] : ['Reading notes'],
-    'files:readBytes': () => pdf,
+    'files:readBytes': (_, p) => p === lecture.path ? multi : pdf,
     'files:readText': () => '# 阅读提纲\n\n观察用户完成任务的过程，记录遇到的问题。', 'files:saveText': () => true,
     'files:probe': (_, p) => files.find(f => f.path === p),
     'ai:start': (event, reqId, request) => {
@@ -68,6 +75,8 @@ app.whenReady().then(async () => {
   })) ipcMain.handle(key, handler)
   await win.loadFile(path.join(root, 'dist/index.html'))
   await wc.executeJavaScript('(' + check.toString() + ')()')
+  assert.deepEqual(saved.workspace.tabs, [])
+  assert.equal(saved.workspace.activeTab, null)
   assert.deepEqual(saved.readingStates.doc.location, location)
   assert.deepEqual(saved.workspace.noteTabs, [])
   assert.equal('library' in saved, false)
@@ -92,9 +101,103 @@ app.whenReady().then(async () => {
   assert.deepEqual(saved.messages.filter(m => m.role === 'assistant').map(m => m.status), ['done', 'error', 'error', 'stopped', 'done'])
   assert.equal(new Set(saved.messages.map(m => m.sessionId)).size, 1)
   assert.equal(saved.messages.at(-1).questionMessageId, saved.messages.at(-2).id)
+
+  // Reload with a mixed history longer than the home preview and the popover.
+  saved.messages = []
+  saved.workspace.activeSessionId = null
+  saved.sessions = Array.from({ length: 13 }, (_, i) => ({
+    id: 'session-' + i, title: '会话' + i, courseId: i % 2 ? course.id : null,
+    scopeFileIds: [i % 2 ? lecture.id : file.id], lastFileId: null,
+    createdAt: stamp, updatedAt: stamp + i, archivedAt: i === 12 ? stamp + 13 : undefined
+  }))
+  saved.notes[0].title = '人机交互与可用性测试'.repeat(6)
+  saved.notes[0].body = '记录用户在学习空间中的操作与反馈。'.repeat(8)
+  await win.loadFile(path.join(root, 'dist/index.html'))
+  const layout = await wc.executeJavaScript('(' + checkHomeNotes.toString() + ')(3)')
+  console.log('Home note heights:', layout.heights, 'Column difference:', layout.delta)
+  win.setContentSize(1100, 800)
+  await wc.executeJavaScript('(' + checkHomeNotes.toString() + ')(3, true)')
+  win.setContentSize(1300, 800)
+  saved.notes = saved.notes.slice(1)
+  await win.loadFile(path.join(root, 'dist/index.html'))
+  await wc.executeJavaScript('(' + checkHomeNotes.toString() + ')(2)')
+  await wc.executeJavaScript('(' + checkHomeSessions.toString() + ')()')
   console.log('Navigation checks passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })
+
+async function checkHomeNotes (count, stacked = false) {
+  const find = selector => document.querySelector(selector)
+  for (let i = 0; i < 60 && (!find('.note-previews') || (innerWidth <= 1240) !== stacked); i++) {
+    await new Promise(resolve => setTimeout(resolve, 30))
+  }
+  await document.fonts.ready
+  const previews = Array.from(document.querySelectorAll('.note-previews .note-preview'))
+  const cards = previews.map(card => card.getBoundingClientRect())
+  const lastRow = find('.note-list-compact li:last-child button').getBoundingClientRect()
+  if (cards.length !== count) throw Error('Incorrect home note count')
+  if (stacked) {
+    if (cards[0].top < lastRow.bottom) throw Error('Narrow window should stack notes below sessions')
+  } else if (count < 3) {
+    if (cards.at(-1).bottom >= lastRow.bottom - 1) throw Error('Partial note list stretched to fill column')
+  } else {
+    const delta = Math.abs(cards.at(-1).bottom - lastRow.bottom)
+    if (delta > 1 || cards.some(c => Math.abs(c.height - cards[0].height) > 1)) {
+      throw Error('Uneven note heights or columns: ' + cards.map(c => c.height) + ', delta ' + delta)
+    }
+    const lines = Array.from(document.querySelectorAll('.note-previews .note-preview-body'),
+      body => body.getBoundingClientRect().height / parseFloat(getComputedStyle(body).lineHeight))
+    if (Math.abs(Math.max(...lines) - 2) > 0.05) throw Error('Expected a two-line excerpt')
+    for (const card of previews) {
+      const title = card.querySelector('.note-preview-title')
+      const meta = card.querySelector('.note-preview-meta')
+      if (title.clientHeight > parseFloat(getComputedStyle(title).lineHeight) + 1 ||
+          meta.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom ||
+          card.getBoundingClientRect().right > innerWidth) throw Error('Home note content overflow')
+    }
+    return { heights: cards.map(c => c.height), delta }
+  }
+}
+
+async function checkHomeSessions () {
+  const el = selector => document.querySelector(selector)
+  const until = async (ready, label) => {
+    for (let i = 0; i < 80; i++) {
+      if (ready()) return
+      await new Promise(resolve => setTimeout(resolve, 40))
+    }
+    throw Error(label)
+  }
+  const trigger = '.home-col .popover-trigger'
+  const back = '.trail button:first-child'
+  async function openMenu () {
+    await until(() => el(trigger)?.textContent === '全部会话', 'Missing home session menu')
+    el(trigger).scrollIntoView({ block: 'center' })
+    el(trigger).click()
+    await until(() => el('.home-session-menu')?.clientHeight, 'Missing session list')
+  }
+  await openMenu()
+  const titles = selector => Array.from(document.querySelectorAll(selector), e => e.textContent)
+  const expected = Array.from({ length: 12 }, (_, i) => '会话' + (11 - i))
+  if (titles('.home-col .note-row-title').join() !== expected.slice(0, 3).join() ||
+      titles('.home-session-menu .menu-item > .menu-name').join() !== expected.join()) throw Error('Incorrect session order or archive filter')
+  const list = el('.home-session-menu')
+  if (list.children.length !== expected.length) throw Error('Session menu should only contain conversations')
+  if (!list.firstChild.textContent.includes('人机交互') || !list.lastChild.textContent.includes('未归类')) throw Error('Missing session course')
+  list.scrollTop = list.scrollHeight
+  if (!list.scrollTop) throw Error('Long session menu should scroll')
+  const older = el('.home-session-menu button:nth-last-child(2)')
+  older.scrollIntoView({ block: 'nearest' })
+  older.click()
+  await until(() => el('.session-chip-title')?.textContent === '会话1' && el('.reader-pane .tab.is-active')?.ariaLabel === '课件.pdf',
+    'Open selected conversation with its document')
+  el(back).click()
+  await until(() => el(trigger) && !el('.home-session-menu') && el(back).disabled, 'One Back should return to Home')
+  await openMenu()
+  el('.home-session-menu button:last-child').click()
+  await until(() => el('.session-chip-title')?.textContent === '会话0' && el('.reader-pane .tab.is-active')?.ariaLabel === 'Reading.pdf',
+    'Open an unfiled conversation with its document')
+}
 
 async function checkChatRecovery () {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -204,7 +307,7 @@ async function checkNoteFilters () {
   await click(back)
   verify()
   await click('.nav button:first-child')
-  await click(notes)
+  await click('.home-grid aside .section-head button:last-child')
   if (el(query)?.value !== '' || el(course)?.value !== 'all') throw Error('Stale filters on fresh navigation')
   await wait(500)
 }
@@ -229,6 +332,16 @@ async function check () {
   const library = '.nav button:nth-child(3)'
   const at68 = () => el('.progress')?.getAttribute('aria-valuenow') === '68'
   await until(at68, 'Initial progress')
+  await click('.home-col .popover-trigger')
+  if (!el('.home-session-menu .menu-group:only-child')) throw Error('Empty session menu should only show a hint')
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await until(() => !el('.home-session-menu'), 'Escape closes session menu')
+  const noteActions = '.home-grid aside .section-head button'
+  const labels = Array.from(document.querySelectorAll(noteActions), button => button.textContent.trim())
+  if (labels.join() !== '新建笔记,全部笔记') throw Error('Unexpected home note actions: ' + labels)
+  await click(noteActions + '[aria-haspopup="dialog"]')
+  await until(() => el('dialog:modal [data-dialog-input]') && el('dialog:modal').innerText.includes('新建笔记'), 'New note dialog')
+  await click('dialog:modal .modal-head button')
   await click(library)
   await click(back)
   await until(at68, 'Back must keep the offset within a single-page PDF')
@@ -236,23 +349,42 @@ async function check () {
   await click(back)
   await until(at68, 'Progress after revisiting home')
 
-  await click(library)
-  await click('.name-cell [title="A提纲.md"]')
+  const a = 'A提纲.md', b = 'B提纲.md', pdf = 'Reading.pdf'
+  const docTabs = (names, active) => until(() =>
+    !!el('.reader-pane') && Array.from(document.querySelectorAll('.reader-pane .tab'), tab => tab.ariaLabel).join() === names.join() &&
+    el('.reader-pane .tab.is-active')?.ariaLabel === active, 'Expected tabs ' + names + ', active ' + active)
+  await click('.home .file-list li:nth-child(2) button')
+  await docTabs([pdf, a], a)
   const tabs = (count, title) => until(() =>
     document.querySelectorAll('.note-pane .note-tab').length === count &&
     (title ? el('.note-pane .note-title')?.value === title && el('.note-tab.is-active')?.ariaLabel === title
       : el('.note-pane .doc-empty') && !el('.note-pane .note-title')), 'Expected ' + count + ' note tabs')
+  await tabs(2, '笔记二')
+  await click('.note-tab[aria-label="笔记一"]')
+  await tabs(2, '笔记一')
+  await click('.note-tab[aria-label="笔记二"]')
   await tabs(2, '笔记二')
   await click('.note-tab.is-active .note-tab-close')
   await tabs(1, '笔记一')
   await click('.note-tab.is-active .note-tab-close')
   await tabs(0)
   await click(back)
-  await tabs(1, '笔记一')
-  await click(back)
-  await tabs(2, '笔记二')
+  await until(() => el('.home .continue-main h2')?.innerText === a && el(back).disabled,
+    'One Back from the empty note pane should reach Home and preserve the current document')
   await click(forward)
-  await tabs(1, '笔记一')
+  await docTabs([pdf, a], a)
+  await tabs(0)
+  await click(back)
+  await until(() => el('.page.home'), 'Return home')
+  await click('.continue-card .btn-primary')
+  await docTabs([pdf, a], a)
+  await tabs(0)
+  await click('.note-pane .doc-empty .btn-primary')
+  await click('.note-switcher-item:first-child')
+  await until(() => el('.note-tab.is-active'), 'Reopen a note')
+  await click('.note-tab.is-active .note-tab-close')
+  await click(back)
+  await until(() => el('.page.home') && el(back).disabled, 'Note switcher should not create a history entry')
   await click(forward)
   await tabs(0)
 
@@ -279,6 +411,29 @@ async function check () {
   await keepDraft('.note-tab-add', 'ArrowRight')
   navigate('ArrowRight')
   await until(() => el('.courses-page'), 'Forward after dismissing dialog')
+  await click('.course-shelf-card')
+  await click('.course-table .name-cell')
+  await until(() => el('[data-pdf-page="2"]'), 'Two-page course document')
+  await click('.reader-tools [aria-label="下一页"]')
+  await until(() => el('[aria-label="页码"]')?.value === '2', 'Go to page 2')
+  await click('.reader-tools [aria-label="上一页"]')
+  await until(() => el('[aria-label="页码"]')?.value === '1', 'Return to page 1')
+  await click('.reader-tools [aria-label="下一页"]')
+  await until(() => el('[aria-label="页码"]')?.value === '2', 'Read to page 2')
+  navigate('ArrowLeft')
+  await until(() => el('.course-page .course-table'), 'Page turns should not add visits')
+  navigate('ArrowLeft')
+  await until(() => el('.courses-page .course-shelf-card'), 'Course details back to list')
+  navigate('ArrowRight')
+  await until(() => el('.course-page .course-table'), 'Course list forward to details')
+  navigate('ArrowRight')
+  await until(() => el('[aria-label="页码"]')?.value === '2', 'Resume page 2 from course details')
+  await click('.reader-pane .tab.is-active .tab-close')
+  await docTabs([pdf, a], a)
+  await click(back)
+  await until(() => el('.course-page .course-table'), 'Closing the course document should not be undone')
+  await click(forward)
+  await docTabs([pdf, a], a)
 
   await click(library)
   const search = '.lib-toolbar input'
@@ -307,29 +462,62 @@ async function check () {
   await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'opened',
     'Entering from the main menu starts with the full library')
   await click('.topbar-resume')
-  const docTabs = (names, active) => until(() =>
-    Array.from(document.querySelectorAll('.reader-pane .tab'), tab => tab.ariaLabel).join() === names.join() &&
-    el('.reader-pane .tab.is-active')?.ariaLabel === active, 'Expected tabs ' + names + ', active ' + active)
-  const a = 'A提纲.md', b = 'B提纲.md', pdf = 'Reading.pdf'
+  await docTabs([pdf, a, b], b)
+  await click('.reader-pane .tab[aria-label="A提纲.md"]')
+  await docTabs([pdf, a, b], a)
+  await click('.reader-pane .tab[aria-label="B提纲.md"]')
+  await click('.reader-pane [aria-label="放大"]')
+  await click('.reader-pane .tab.is-active .tab-close')
+  await docTabs([pdf, a], a)
+  await click(back)
+  await until(() => el('.page.library'), 'Switch and close active document should go straight back to library')
+  await click(forward)
   await docTabs([pdf, a], a)
   await click(library)
   await click('.name-cell [title="B提纲.md"]')
   await docTabs([pdf, a, b], b)
-  await click('.reader-pane .tab.is-active .tab-close')
-  await docTabs([pdf, a], a)
+  await click('.reader-pane .tab[aria-label="Reading.pdf"] .tab-close')
   await click(back)
-  await docTabs([pdf, a, b], b)
+  await until(() => el('.page.library'), 'Closing an inactive tab is not a visit')
   await click(forward)
-  await docTabs([pdf, a], a)
+  await docTabs([a, b], b)
+  await click('.reader-pane .tab[aria-label="A提纲.md"]')
+  await click('.note-pane .doc-empty .btn-primary')
+  const firstNote = [...document.querySelectorAll('.note-switcher-item')].find(node => node.innerText.includes('笔记一'))
+  if (!firstNote) throw Error('Missing original note')
+  firstNote.click()
+  await tabs(1, '笔记一')
+  await click('.note-pane [data-ref="ref-to-b"]')
+  await docTabs([a, b], b)
   await click(back)
-  await click('.reader-pane .tab[aria-label="A提纲.md"] .tab-close')
-  await docTabs([pdf, b], b)
-  await click(back)
-  await docTabs([pdf, a, b], b)
+  await docTabs([a, b], a)
+  await click('.note-tab.is-active .note-tab-close')
+  await tabs(0)
   await click(forward)
-  await docTabs([pdf, b], b)
+  await docTabs([a, b], b)
+  await tabs(0)
   await click(back)
-  await docTabs([pdf, a, b], b)
+  await docTabs([a, b], a)
+  await tabs(0)
+  await click(back)
+  await until(() => el('.page.library'), 'One citation creates exactly one navigation step')
+  await click(forward)
+  await docTabs([a, b], a)
+  await click(forward)
+  await docTabs([a, b], b)
+  await click(back)
+  await docTabs([a, b], a)
+  await click('.reader-pane .tab[aria-label="B提纲.md"] .tab-close')
+  await docTabs([a], a)
+  await until(() => el(forward).disabled, 'A closed document must not be offered as a forward destination')
+  await click('.md-page a')
+  await docTabs([a, b], b)
+  await click(back)
+  await docTabs([a, b], a)
+  await click(forward)
+  await docTabs([a, b], b)
+  await click(library)
+  await click('.topbar-resume')
   await until(() => el('.md-page p'), 'Markdown reader')
   await click('[aria-label="收起 AI 区"]')
   const rail = '[title="展开 AI 学习助手"]'
@@ -355,10 +543,14 @@ async function check () {
   await until(() => !el(back).disabled && el('.md-page p'), 'Unlock history after generation')
   await until(() => el('.msg-assistant .cite.is-verified')?.dataset.quote === paragraph.textContent.trim(),
     'The verified demo citation matches the selected second paragraph')
-  for (const name of [pdf, a, b]) await click('.reader-pane .tab[aria-label="' + name + '"] .tab-close')
+  await click('.reader-pane .tab[aria-label="A提纲.md"]')
+  await until(() => !el('.msg-assistant'), 'Switch away from a completed conversation')
+  await click('.reader-pane .tab[aria-label="B提纲.md"]')
+  await until(() => el('.msg-assistant'), 'Restore the previous conversation on tab change')
+  for (const name of [a, b]) await click('.reader-pane .tab[aria-label="' + name + '"] .tab-close')
   await docTabs([], undefined)
   await click(back)
-  await docTabs([b], b)
+  await until(() => el('.page.library') && !el('.topbar-resume'), 'Empty workspace should stay empty on Back')
   await click(forward)
   await docTabs([], undefined)
   await wait(500)

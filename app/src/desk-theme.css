@@ -89,19 +89,19 @@
   box-shadow: 0 2px 7px rgba(38, 42, 36, 0.13), 0 1px 2px rgba(38, 42, 36, 0.08);
 }
 
-/* ---------- 3. Warm ochre-gold book-spine motif ---------- */
-
 .app .home .continue-card::before {
   content: "";
   position: absolute;
   left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 3.5px;
-  border-radius: 0 3px 3px 0;
-  background: var(--desk-spine-gradient);
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: var(--brand-primary);
+  opacity: 0.68;
   pointer-events: none;
 }
+
+/* ---------- 3. Warm ochre-gold accents ---------- */
 
 .app .note-preview blockquote,
 .app .md-page blockquote,
@@ -286,10 +286,6 @@
   padding: 0;
 }
 
-.app .add-note {
-  gap: 5px;
-}
-
 .app .row-actions button[aria-pressed="true"],
 .app .session-actions button[aria-pressed="true"] {
   color: #b58d4b;
@@ -453,13 +449,13 @@
 /* ---------- 8. Home & Courses hardcover book cards ---------- */
 
 .app .home-courses { container-type: inline-size; }
-.app .home-course-actions,
+.app .home-section-actions,
 .app .course-scroll-controls {
   display: flex;
   align-items: center;
   gap: var(--space-4);
 }
-.app .home-course-actions .link { min-height: calc(var(--compact-height) + 2px); }
+.app .home .section-head .link { min-height: calc(var(--compact-height) + 2px); }
 .app .course-scroll-controls {
   gap: 0;
   border: 1px solid var(--border-default);
@@ -612,6 +608,30 @@
   width: 3px;
   border-radius: 0 3px 3px 0;
   background: var(--desk-spine-gradient);
+}
+
+/* Share the left column's height only when all three note slots are in use. */
+@media (width > 1240px) {
+  .home-grid .home-notes-full {
+    align-self: stretch;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-width: 0;
+  }
+  .home-notes-full .note-previews {
+    display: grid;
+    grid-auto-rows: 1fr;
+    min-width: 0;
+  }
+  .home-notes-full .note-previews > li { display: grid; min-width: 0; }
+  .app .home .home-notes-full .note-preview { padding-top: var(--space-4); }
+  .home-notes-full .note-preview-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .home-notes-full .note-preview-body { overflow-wrap: anywhere; }
+  .home-notes-full .note-preview-meta { margin-top: auto; }
 }
 
 /* CoursesPage full hardcover shelf grid */

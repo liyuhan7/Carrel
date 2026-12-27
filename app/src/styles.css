@@ -315,7 +315,6 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
 .page-head .course-actions .btn,
 .continue-actions .btn { height: var(--control-height); }
 .btn-block { width: 100%; margin-top: 10px; }
-.add-note { display: inline-flex; align-items: center; margin-top: 12px; font-size: var(--type-control); }
 
 .link {
   border: 0;
@@ -427,6 +426,7 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
 .section { margin-top: var(--space-6); }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-top: 2px; margin-bottom: var(--space-3); }
 .section h3 { font-family: var(--font-ui); font-size: var(--type-section); line-height: var(--leading-heading); font-weight: 600; }
+.home .section-head > h3 { font-family: var(--font-editorial); }
 
 .home-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.85fr); gap: var(--space-6); align-items: start; }
 .home-col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }

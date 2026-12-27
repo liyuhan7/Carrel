@@ -141,7 +141,7 @@ interface Store extends PersistedState {
   closeSettings: () => void
   importDialog: (courseId?: string | null) => Promise<void>
   setView: (view: View, initialLibraryFilter?: 'all' | 'unfiled') => void
-  restoreNavigation: (target: Pick<Store, 'view' | 'courseId' | 'workspace' | 'library' | 'noteFilter'>, page: number) => void
+  restoreNavigation: (target: Pick<Store, 'view' | 'courseId' | 'workspace' | 'library' | 'noteFilter'>, page?: number) => void
   notify: (text: string, tone?: 'info' | 'error', action?: ToastAction) => void
   dismissToast: (id: string) => void
 
@@ -813,7 +813,7 @@ export const useStore = create<Store>((set, get) => {
         selection: file === s.workspace.activeTab ? s.selection : null
       }))
       // setPage clears page offsets. Only a real page jump in the reader needs that.
-      if (view === 'workspace' && file && (workspace.pages[file] ?? 1) !== page) {
+      if (view === 'workspace' && file && page !== undefined && (workspace.pages[file] ?? 1) !== page) {
         get().setPage(file, page)
       } else {
         persist(true)

@@ -170,7 +170,7 @@ export function QuizRunner ({
           visible.map(q => {
             const idx = quiz.questions.indexOf(q)
             const draft = exam ? q.examDraft?.answer ?? '' : q.userAnswer ?? (submitted ? '' : q.draft ?? '')
-            const confidence = exam ? q.examDraft?.confidence : q.confidence
+            const confidence = q.confidence
             const choice = exam ? q.examDraft?.choice : q.userChoice
             const locked = !exam && (submitted || answered(q))
             const reason = submitted && !answered(q) ? '本次未答' : reviewReason(q)
@@ -211,12 +211,12 @@ export function QuizRunner ({
                 ) : null}
 
                 <p className="quiz-prompt">{q.prompt}</p>
-                {!locked && <div className="quiz-confidence" role="group" aria-label="作答信心">
+                {!exam && !locked && <div className="quiz-confidence" role="group" aria-label="作答信心">
                   <span>把握程度（可选）</span>
                   {(Object.keys(confidenceLabels) as Confidence[]).map(level => (
                     <button key={level} type="button" aria-pressed={level === confidence} onClick={() => {
                       const next = confidence === level ? undefined : level
-                      update(quiz.id, q.id, exam ? { examDraft: { ...q.examDraft, confidence: next } } : { confidence: next })
+                      update(quiz.id, q.id, { confidence: next })
                     }}>{confidenceLabels[level]}</button>
                   ))}
                 </div>}

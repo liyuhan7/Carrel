@@ -113,7 +113,21 @@
   color: var(--faint);
 }
 
+.search-entry, .search-pages {
+  display: flex;
+  align-items: center;
+}
+.search-pages {
+  flex: none;
+  gap: 3px;
+  margin-left: 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--type-meta);
+  color: var(--ink-2);
+}
 .search-row {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: block;
   width: 100%;
   padding: var(--space-2);
@@ -140,6 +154,7 @@
 }
 
 .search-row-locator {
+  flex-shrink: 0;
   margin-left: auto;
   color: var(--muted);
   font-size: var(--type-meta);
@@ -152,7 +167,7 @@
   font-size: var(--type-support);
 }
 
-.search-row-snippet mark {
+.search-row mark {
   border-radius: 2px;
   background: var(--evidence);
   color: var(--ink);

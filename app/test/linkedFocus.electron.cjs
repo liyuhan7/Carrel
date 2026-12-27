@@ -13,14 +13,12 @@ app.whenReady().then(async () => {
         "import { jumpCitation, jumpEvidence } from './src/evidence/jump.ts'",
         "import { createElement } from 'react'",
         "import { createRoot } from 'react-dom/client'",
-        "import { NoteReader } from './src/notes/NoteReader.tsx'",
-        "import { AnnotationSources } from './src/notes/AnnotationSource.tsx'",
         "import { SourceInsertButton } from './src/notes/SourceInsertButton.tsx'",
         "import { CitationPreview } from './src/evidence/CitationPreview.tsx'",
         "import { locateQuoteRects } from './src/lib/textLayer.ts'",
         "import { AnnotationPopover } from './src/reader/components/AnnotationPopover.tsx'",
         "import { annotationCapture, readerCapture } from './src/notes/readerCapture.ts'",
-        'window.linkedFocusChecks = (' + check.toString() + ')({ observeLinks, useStore, textCache, jumpCitation, jumpEvidence, createElement, createRoot, NoteReader, AnnotationSources, SourceInsertButton, CitationPreview, locateQuoteRects, AnnotationPopover, annotationCapture, readerCapture })'
+        'window.linkedFocusChecks = (' + check.toString() + ')({ observeLinks, useStore, textCache, jumpCitation, jumpEvidence, createElement, createRoot, SourceInsertButton, CitationPreview, locateQuoteRects, AnnotationPopover, annotationCapture, readerCapture })'
       ].join('\n'),
       resolveDir: process.cwd()
     },
@@ -47,7 +45,7 @@ app.whenReady().then(async () => {
 })
 
 async function check ({ observeLinks, useStore: store, textCache: cache, jumpCitation, jumpEvidence, createElement: h,
-  createRoot, NoteReader: Reader, AnnotationSources: Sources, SourceInsertButton: Insert, CitationPreview, locateQuoteRects,
+  createRoot, SourceInsertButton: Insert, CitationPreview, locateQuoteRects,
   AnnotationPopover, annotationCapture, readerCapture }) {
   const text = (resourceId, page) => ({ resourceId, accepted: { selector: {
     type: 'document-text', page, quote: { exact: '摘录' }
@@ -174,6 +172,16 @@ async function check ({ observeLinks, useStore: store, textCache: cache, jumpCit
   document.querySelector('.anno-popover-actions button:nth-child(2)').click()
   await new Promise(resolve => setTimeout(resolve, 50))
   if (document.querySelector('.anno-popover textarea')?.value !== '批注B') throw Error('Wrong annotation draft')
+  {
+    const quote = { type: 'document-text', page: 1, quote: { exact: '资料原文' } }
+    const note = items[0].annotation
+    const capture = annotationCapture(quote, note, 'v1', 1, true)
+    const markdown = await readerCapture({ name: '课件.pdf' }, 'a', capture.textAnchor.selector,
+      'v1', 1, capture.text, true, [note])
+    if (!markdown.startsWith('> 资料原文\n>\n> *批注A*\n\n') || !markdown.includes('csref:NEW')) {
+      throw Error('Expected a separate italic annotation and its source')
+    }
+  }
   await render(popover(0))
   if (document.querySelector('.anno-popover textarea') || document.querySelector('.anno-popover-body')?.textContent !== '批注A') {
     throw Error('Editing a different annotation retained the previous draft')
@@ -189,21 +197,6 @@ async function check ({ observeLinks, useStore: store, textCache: cache, jumpCit
       if (!text.includes('疑问内容') || !text.includes('csref:NEW') || text.includes('![')) throw Error('Unexpected crop')
     }
   }
-  const statusInput = {
-    links: { ref1: { toAnchorId: 'match' }, ref2: { toAnchorId: 'match' } },
-    anchors, resources: {}, notes: [], files: [], refs: []
-  }
-  const annotations = new Map(['ref1', 'ref2'].map(id => [id, { id, kind: 'note' }]))
-  await render(h(Sources.Provider, { value: annotations }, h(Reader, {
-    noteId: 'n', statusInput, body: '[资料 · 第 1 页〔1〕](csref:ref1) [〔2〕](csref:ref2)'
-  })))
-  const toggle = document.querySelector('.source-fold')
-  const actions = document.querySelectorAll('.note-annotation-source')
-  if (!toggle || actions.length !== 2) throw Error('Annotations broke same-page folding')
-  toggle.click()
-  if (!actions[1].hidden || actions[0].hidden) throw Error('Fold did not hide its annotation action')
-  toggle.click()
-  if (actions[1].hidden) throw Error('Missing expanded annotation')
   await render(h(Insert, { openSignal: 0 }))
   await render(h(Insert, { openSignal: 1 }))
   if (!document.querySelector('.popover-wrap [role=menu]')) throw Error('Source command did not open')

@@ -169,7 +169,7 @@
 
 /* Inline marks */
 .wysiwyg-prose mark {
-  background: #f4e5be;
+  background: var(--text-highlight);
   color: inherit;
   padding: 1px 3px;
   border-radius: 4px;
@@ -508,16 +508,17 @@
   gap: 2px;
   max-width: calc(100% - 16px);
   padding: 4px 5px;
-  background: var(--ink);
-  color: var(--bg-app);
-  border-radius: 10px;
-  box-shadow: var(--shadow-pop);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-default);
+  color: var(--ink);
+  border-radius: var(--radius-button);
+  box-shadow: var(--shadow-md);
 }
 
 .wysiwyg-bubble button {
   border: none;
   background: transparent;
-  color: #eae8e1;
+  color: var(--ink);
   font-size: var(--type-meta);
   padding: 4px 6px;
   border-radius: var(--radius-icon);
@@ -526,29 +527,22 @@
   white-space: nowrap;
 }
 
-.wysiwyg-bubble button:hover {
-  background: rgba(255, 255, 255, 0.12);
+.wysiwyg-bubble button:hover,
+.wysiwyg-bubble button:focus-visible {
+  background: var(--brand-soft);
 }
 
 .wysiwyg-bubble button.is-active {
-  background: var(--brand-primary);
-  color: var(--text-inverse);
+  background: var(--brand-border);
+  color: var(--brand-strong);
 }
 
-.wysiwyg-bubble button.is-ai {
-  background: #b89352;
-  color: #1f1b13;
-  font-weight: 600;
-}
-
-.wysiwyg-bubble button.is-ai:hover {
-  background: #c9a462;
-}
+.wysiwyg-bubble button.is-ai { font-weight: 600; }
 
 .wysiwyg-bubble-sep {
   width: 1px;
   height: 16px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--border-default);
   margin: 0 3px;
 }
 

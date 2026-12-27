@@ -132,6 +132,7 @@ export function sourceLabel (fileName: string, page: number): string {
 /** Quote block plus an optional inline `csref:` source line. */
 export function buildCaptureMarkdown (input: {
   quote: string
+  comment?: string
   label?: string
   withSource: boolean
 }): string {
@@ -140,8 +141,14 @@ export function buildCaptureMarkdown (input: {
     .split('\n')
     .map((line) => (line.trim() ? `> ${line}` : '>'))
     .join('\n')
-  if (!input.withSource || !input.label) return quoted
-  return `${quoted}\n\n[来源：${input.label}](csref:NEW)`
+  const comment = input.comment?.trim().split(/\r?\n/)
+    .map(line => line.trim().replace(/([\\*_`~=[\]<>])/g, '\\$1'))
+    .filter(Boolean)
+    .map(line => `> *${line}*`)
+    .join('  \n')
+  const content = comment ? `${quoted}\n>\n${comment}` : quoted
+  if (!input.withSource || !input.label) return content
+  return `${content}\n\n[来源：${input.label}](csref:NEW)`
 }
 
 export function captureTargetNoteId (

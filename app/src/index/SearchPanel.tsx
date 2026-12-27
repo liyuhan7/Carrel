@@ -8,7 +8,7 @@ import { useStore } from '../store'
 import { getIndexRuntime, openSearchResult } from './runtime.ts'
 import { useIndexUi } from './uiState.ts'
 import { RESOURCE_KIND_LABEL } from './relations.ts'
-import { IconSearch } from '../components/Icons'
+import { IconChevronLeft, IconChevronRight, IconSearch } from '../components/Icons'
 import './index.css'
 import { useModalA11y } from '../lib/useModalA11y'
 import { useResume } from '../navigation/useResume'
@@ -55,9 +55,9 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
-function Snippet({ text, query }: { text: string; query: string }) {
+function Snippet({ text, query, title = false }: { text: string; query: string; title?: boolean }) {
   const terms = query.trim().split(/\s+/).filter(Boolean)
-  const plain = cleanSnippet(text)
+  const plain = title ? text : cleanSnippet(text)
   if (!terms.length) return <>{plain}</>
   const pattern = new RegExp(`(${terms.map(escapeRegExp).join('|')})`, 'gi')
   const lower = terms.map((term) => term.toLowerCase())
@@ -89,7 +89,7 @@ function locatorText(result: SearchResult): string {
   if (locator.type === 'document-flow') return '正文段落'
   if (locator.type === 'message') return '会话消息'
   if (locator.type === 'note-block') return noteBlockLocator(result)
-  return '整份内容'
+  return '标题匹配'
 }
 
 export function SearchPanel() {
@@ -100,7 +100,8 @@ export function SearchPanel() {
 
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
-  const [results, setResults] = useState<SearchResult[]>([])
+  const [results, setResults] = useState<SearchResult[][]>([])
+  const [positions, setPositions] = useState<Record<string, number>>({})
   const [incomplete, setIncomplete] = useState(0)
   const [failed, setFailed] = useState(0)
   const [active, setActive] = useState(0)
@@ -150,14 +151,13 @@ export function SearchPanel() {
       setSearching(true)
       const detail = await runtime.search.searchDetailed({
         text,
-        resourceKinds: filter === 'all' ? undefined : [filter],
-        limit: 60
+        resourceKinds: filter === 'all' ? undefined : [filter]
       })
       if (cancelled) return
-      setResults(detail.results)
+      setResults(detail.groups)
       setIncomplete(detail.incompleteResourceIds.length)
       setFailed(detail.failedResourceIds.length)
-      setActive(restoreRow.current ?? 0)
+      setActive(Math.min(restoreRow.current ?? 0, Math.max(0, detail.groups.length - 1)))
       restoreRow.current = undefined
       setSearching(false)
     }
@@ -173,7 +173,7 @@ export function SearchPanel() {
   const groups = useMemo(() => {
     return GROUP_ORDER.map((kind) => ({
       kind,
-      items: results.filter((result) => resources[result.resourceId]?.kind === kind)
+      items: results.filter(([first]) => resources[first.resourceId]?.kind === kind)
     })).filter((group) => group.items.length > 0)
   }, [results, resources])
 
@@ -187,6 +187,14 @@ export function SearchPanel() {
   }, [active])
 
   if (!open) return null
+
+  const position = (hits: SearchResult[]) => Math.min(positions[hits[0].resourceId] ?? 0, hits.length - 1)
+  const step = (hits: SearchResult[], delta: number) => {
+    const id = hits[0].resourceId
+    setPositions(previous => ({
+      ...previous, [id]: ((previous[id] ?? 0) + delta + hits.length) % hits.length
+    }))
+  }
 
   const openResult = async (result: SearchResult | undefined) => {
     if (!result) return
@@ -207,7 +215,8 @@ export function SearchPanel() {
       setActive((index) => Math.max(index - 1, 0))
     } else if (event.key === 'Enter') {
       event.preventDefault()
-      void openResult(flat[active])
+      const hits = flat[active]
+      if (hits) void openResult(hits[position(hits)])
     }
   }
 
@@ -223,7 +232,10 @@ export function SearchPanel() {
             value={query}
             placeholder="搜索资料、会话与笔记…"
             aria-label="搜索内容"
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setPositions({})
+            }}
             onKeyDown={onKeyDown}
           />
           <span className="search-kbd">Esc</span>
@@ -255,26 +267,38 @@ export function SearchPanel() {
                 <span className="search-group-count">{group.items.length}</span>
               </h3>
               <ul>
-                {group.items.map((result) => {
-                  const index = flat.indexOf(result)
+                {group.items.map((hits) => {
+                  const index = flat.indexOf(hits)
+                  const current = position(hits)
+                  const result = hits[current]
                   const resource = resources[result.resourceId]
                   return (
-                    <li key={result.unitId}>
+                    <li key={result.resourceId} className="search-entry" onMouseEnter={() => setActive(index)}>
                       <button
                         type="button"
                         data-index={index}
                         className={`search-row${index === active ? ' is-active' : ''}`}
-                        onMouseEnter={() => setActive(index)}
                         onClick={() => void openResult(result)}
                       >
                         <span className="search-row-head">
-                          <span className="search-row-title">{resource?.title ?? '未知来源'}</span>
+                          <span className="search-row-title"><Snippet title text={resource.title} query={query} /></span>
                           <span className="search-row-locator">{locatorText(result)}</span>
                         </span>
-                        <span className="search-row-snippet">
+                        {result.locator.type !== 'resource' && <span className="search-row-snippet">
                           <Snippet text={result.snippet} query={query} />
-                        </span>
+                        </span>}
                       </button>
+                      {hits.length > 1 && (
+                        <div className="search-pages" role="group" aria-label={resource.title + '匹配位置'}>
+                          <button type="button" className="icon-btn" aria-label="上一处匹配" onClick={() => step(hits, -1)}>
+                            <IconChevronLeft size={14} />
+                          </button>
+                          <span aria-live="polite">{current + 1}/{hits.length}</span>
+                          <button type="button" className="icon-btn" aria-label="下一处匹配" onClick={() => step(hits, 1)}>
+                            <IconChevronRight size={14} />
+                          </button>
+                        </div>
+                      )}
                     </li>
                   )
                 })}

@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { showRelationEntries } from './relationVisibility'
 import { currentDraft } from '../courses/questionDrafts'
 import { citationIndex } from '../lib/citations'
 import { jumpCitation } from '../evidence/jump'
@@ -26,7 +27,7 @@ import { capturePlacement, captureTargetNoteId, stripCiteMarkers } from '../note
 import { hasAnswerBody, stripCiteLines } from '../lib/verify'
 import { CaptureDraftPanel } from '../notes/CaptureDraftPanel'
 import { useNoteUi } from '../notes/ui'
-import { openNewNote, openNoteAt } from '../notes/openNote'
+import { openNoteAt } from '../notes/openNote'
 import { answerSources } from '../notes/answerSources'
 import { selectedAnswerMarkdown } from '../notes/answerSelection'
 // <<< integration:note-capture-editing
@@ -34,13 +35,13 @@ import { selectedAnswerMarkdown } from '../notes/answerSelection'
 const SCOPE_LABEL: Record<ContextScope, string> = {
   selection: '选中 + 本页',
   page: '当前页',
-  file: '整份及关联资料'
+  file: '整份资料'
 }
 
 const SCOPE_DESC: Record<ContextScope, string> = {
   selection: '附上选中文字和所在页，保留对话历史',
   page: '只附当前页，保留对话历史',
-  file: '包含已关联的资料和笔记，过长时按相关性选取'
+  file: '内容过长时按相关性选取'
 }
 
 const EFFORT_OPTIONS: Array<{ id: ReasoningEffort; label: string; short: string }> = [
@@ -153,6 +154,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const options = modelOptions(connections.filter((connection) => authReady(connection)))
   const scope = workspace.contextScope
   const activeSession = sessions.find((session) => session.id === workspace.activeSessionId)
+  const includeAnnotations = activeSession?.includeAnnotations ?? true
   const answeringHere = streaming && streaming.sessionId === workspace.activeSessionId
   const moveTarget = sessions.find(session => session.id === movingSession)
   const blocked = activeFile ? questionBlockReason(workspace.activeSessionId, activeSession, activeFile.id) : null
@@ -512,10 +514,9 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
                     </div>
                   </PopoverSubmenu>
 
-                  {activeFile && activeSession ? (() => {
+                  {showRelationEntries && activeFile && activeSession ? (() => {
                     const sameCourseFiles = files.filter((f) => (f.courseId ?? null) === (activeFile.courseId ?? null))
                     const sameCourseNotes = notes.filter((n) => (n.courseId ?? null) === (activeFile.courseId ?? null) || n.id === workspace.activeNoteId)
-                    const includeAnnotations = activeSession.includeAnnotations ?? true
                     const selectedTotal = activeSession.scopeFileIds.length + scopedNoteIds.length
                     return (
                       <PopoverSubmenu
@@ -596,19 +597,20 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
                               })}
                             </>
                           ) : null}
-                          <div className="menu-sep" />
-                          <button
-                            type="button"
-                            className={`cmenu-check-row is-compact${includeAnnotations ? ' is-selected' : ''}`}
-                            onClick={() => setSessionIncludeAnnotations(activeSession.id, !includeAnnotations)}
-                          >
-                            <span className="cmenu-check-slot">{includeAnnotations ? <IconCheck size={14} /> : null}</span>
-                            <span className="cmenu-name">附带当前页批注</span>
-                          </button>
                         </div>
                       </PopoverSubmenu>
                     )
                   })() : null}
+
+                  {activeFile && activeSession && (
+                    <button type="button" className={`cmenu-row${includeAnnotations ? ' is-selected' : ''}`}
+                      aria-pressed={includeAnnotations} onMouseEnter={scheduleSubClose}
+                      onClick={() => setSessionIncludeAnnotations(activeSession.id, !includeAnnotations)}>
+                      <span className="cmenu-icon"><IconSource /></span>
+                      <span className="cmenu-label">附带当前页批注</span>
+                      <span className="cmenu-right-check">{includeAnnotations && <IconCheck size={14} />}</span>
+                    </button>
+                  )}
 
                   <div className="menu-sep" />
 
@@ -914,7 +916,7 @@ const Message = memo(function Message ({
     setSelectedText(selection?.rangeCount ? selectedAnswerMarkdown(root, selection.getRangeAt(0)) : '')
   }
 
-  const startDraft = async (raw: string, summarize = false, forceExcerpt?: boolean) => {
+  const startDraft = async (raw: string, forceExcerpt?: boolean) => {
     const text = prepareMessageUiForNote(stripCiteLines(raw)).trim()
     if (!text) {
       notify('先选择回答中的一段内容', 'error')
@@ -931,7 +933,6 @@ const Message = memo(function Message ({
       id: uid(),
       targetNoteId: targetId,
       content: text,
-      summarize,
       excerpt: isExcerpt,
       placement: capturePlacement(state.notePositions[targetId], state.noteBlocks[targetId] ?? []),
       sourceCandidates: candidates,
@@ -997,7 +998,7 @@ const Message = memo(function Message ({
             citations={citations}
             docRegistry={docRegistry}
             index={index}
-            onCaptureCard={!isUser && message.status === 'done' ? (fence) => void startDraft(fence, false, true) : undefined}
+            onCaptureCard={!isUser && message.status === 'done' ? (fence) => void startDraft(fence, true) : undefined}
           />
         </div>
       ) : message.status === 'streaming' ? (
@@ -1075,26 +1076,6 @@ const Message = memo(function Message ({
           <button type="button" className="link" onClick={() => void startDraft(selectedText || message.content)}>
             {selectedText ? '整理选中片段到笔记' : '整理到笔记'}
           </button>
-          <button type="button" className="link" onClick={() => void startDraft(selectedText || message.content, true)}>
-            {selectedText ? 'AI 总结选中片段到笔记' : 'AI 总结加入到笔记'}
-          </button>
-          <button
-            type="button"
-            className="link"
-            aria-haspopup="dialog"
-            onClick={() => {
-              const state = useStore.getState()
-              const session = state.sessions.find((item) => item.id === message.sessionId)
-              openNewNote({
-                title: session?.title ?? '会话笔记',
-                courseId: session?.courseId ?? null,
-                origin: { sessionId: message.sessionId, fileId: message.fileId, page: message.page },
-                onCreated: id => state.insertAnswerToNote(message.id, id)
-              })
-            }}
-          >
-            存为新笔记
-          </button>
           {selectedText ? (
             <button type="button" className="link" onClick={() => setSelectedText('')}>
               取消选择
@@ -1114,7 +1095,7 @@ const Message = memo(function Message ({
           {unverified > 0 ? <span className="msg-warn">{unverified} 处引用未能核实</span> : null}
         </div>
       ) : null}
-      {!isUser && message.status === 'done' && !empty ? <MessageBacklinks messageId={message.id} /> : null}
+      {showRelationEntries && !isUser && message.status === 'done' && !empty ? <MessageBacklinks messageId={message.id} /> : null}
     </div>
     // <<< integration:unified-content-index
   )

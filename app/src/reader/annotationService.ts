@@ -2,7 +2,8 @@
 // Anchor creation and annotation persistence happen inside one transaction;
 // removing an annotation only recycles its anchor when nothing else uses it.
 
-import type { Anchor, AnchorService, StateTransactionService } from '../shared/contracts/content'
+import type { Anchor, AnchorCreateInput, AnchorService, StateTransactionService } from '../shared/contracts/content'
+import type { MarkKind, MarkPiece } from './textMarks'
 import type {
   Annotation,
   AnnotationKind,
@@ -26,6 +27,7 @@ export interface AnnotationServiceDeps {
 }
 
 export interface ReaderAnnotationService extends AnnotationService {
+  replaceMarks(resourceId: string, kind: MarkKind, remove: Annotation[], add: MarkPiece[]): Promise<void>
   get(annotationId: string): Annotation | undefined
   canUndo(resourceId: string): boolean
   clearUndo(resourceId: string): void
@@ -97,7 +99,60 @@ export function createAnnotationService (deps: AnnotationServiceDeps): ReaderAnn
     }
   }
 
+  // Split ranges and their anchors together so one undo restores the entire selection.
+  const swapMarks = async (remove: Annotation[], add: { annotation: Annotation; anchor: AnchorCreateInput }[]) => {
+    let before: Annotation[] | undefined
+    try {
+      return await transactions.run('annotation:marks:' + port.nextId(), tx => {
+        const current = port.read()
+        const removed = new Map(remove.map(mark => [mark.id, mark]))
+        const remaining = current.filter(mark => {
+          const expected = removed.get(mark.id)
+          if (!expected) return true
+          if (expected.updatedAt !== mark.updatedAt || expected.anchorId !== mark.anchorId) {
+            throw new Error('标记已更改，请重新选择')
+          }
+          return false
+        })
+        if (remaining.length + removed.size !== current.length) throw new Error('标记已更改，请重新选择')
+        const created = add.map(({ annotation, anchor }) => ({
+          ...annotation, anchorId: anchorService.createOrReuse(anchor, tx).id
+        }))
+        before = current
+        port.write([...remaining, ...created])
+        for (const mark of remove) anchorService.removeIfUnused(mark.anchorId, tx)
+        return created
+      })
+    } catch (error) {
+      if (before) port.write(before)
+      throw error
+    }
+  }
+
   const service: ReaderAnnotationService = {
+    async replaceMarks (resourceId, kind, remove, add) {
+      const previous = remove.map(annotation => {
+        const saved = anchorService.getAnchor(annotation.anchorId)
+        if (!saved) throw new Error('原标记位置已失效')
+        return { annotation, anchor: { id: saved.id, resourceId, ...saved.accepted, snapshot: saved.snapshot } }
+      })
+      const now = port.now()
+      const pieces = add.map(({ selection, style }) => {
+        const check = validateAnnotationDraft({ selection, kind, style })
+        const { selector, revision } = selection
+        if (!check.ok || selector.type !== 'document-text') throw new Error(check.reason || '标记位置无效')
+        const anchor = { id: port.nextId(), resourceId, revision, selector,
+          snapshot: { text: selector.quote.exact, label: '第 ' + selector.page + ' 页' } }
+        const annotation = { id: port.nextId(), resourceId, anchorId: anchor.id, kind, style, createdAt: now, updatedAt: now }
+        return { annotation, anchor }
+      })
+      const created = await swapMarks(remove, pieces)
+      pushUndo({
+        resourceId, label: remove.length ? '取消标记' : '补全标记',
+        run: async () => { await swapMarks(created, previous) }
+      })
+    },
+
     list (resourceId) {
       return port
         .read()

@@ -242,7 +242,6 @@
   gap: 6px;
 }
 .filter-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.filter-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .filter-pill {
   height: 28px;
@@ -300,8 +299,6 @@
 @container reader (max-width: 540px) {
   .reader-tools { gap: 2px; padding: 4px 8px; }
   .reader-tools .tool-sep { display: none; }
-  .reader-tools .tool-spacer { display: none; }
-  .reader-tools > .icon-btn { margin-left: auto; }
   .reader-toolbar-row { gap: 2px; padding: 4px 6px; }
   .reader-toolbar-main { gap: 2px; }
   .reader-toolbar-side { gap: 2px; }
@@ -311,6 +308,7 @@
 /* ---------- overlay ---------- */
 
 .anno-overlay {
+  mix-blend-mode: multiply;
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -325,8 +323,8 @@
 
 .anno-highlight {
   position: absolute;
+  z-index: -1;
   border-radius: 1px;
-  mix-blend-mode: multiply;
 }
 
 .anno-underline,
@@ -367,10 +365,6 @@
 .anno-item-shape.is-selected {
   outline: 1.5px solid var(--accent);
   outline-offset: 1px;
-}
-
-.anno-item-shape.is-relocated.anno-highlight {
-  mix-blend-mode: normal;
 }
 
 .anno-drag-preview {

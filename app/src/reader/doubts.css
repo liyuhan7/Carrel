@@ -26,7 +26,6 @@
 .app .doubt-tag.is-resolved { color: var(--accent); }
 .app .anno-note-marker.is-doubt { color: white; background: #97632a; border-color: white; font-weight: 700; }
 .app .anno-note-marker.is-doubt.is-resolved { background: #50765d; }
-.app .selection-pop .selection-doubt { color: #ffd68c; font-weight: 600; }
 .app .selection-pop:not(.selection-note) { width: max-content; max-width: 356px; flex-wrap: wrap; }
 .app .selection-pop button { white-space: nowrap; }
 @container reader (max-width: 360px) {

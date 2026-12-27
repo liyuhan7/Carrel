@@ -29,8 +29,13 @@ export async function readerCapture (
   file: FileRec, resourceId: string, selector: ContentSelector, revision: string | undefined,
   page: number, text: string, withSource: boolean, annotations: Annotation[]
 ) {
-  const annotation = selector.type === 'document-region'
+  const annotation = selector.type === 'document-region' || selector.type === 'document-text'
     ? annotations.find(a => a.id === selector.annotationId && a.resourceId === resourceId) : undefined
+  if (selector.type === 'document-text' && annotation) {
+    return buildCaptureMarkdown({
+      quote: selector.quote.exact, comment: annotation.body, label: sourceLabel(file.name, page), withSource
+    })
+  }
   if (selector.type !== 'document-region' || pageMarker(selector, annotation)) {
     return buildCaptureMarkdown({ quote: text, label: sourceLabel(file.name, page), withSource })
   }

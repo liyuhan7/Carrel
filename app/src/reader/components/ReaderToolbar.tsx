@@ -1,3 +1,4 @@
+import { PALETTE } from '../palette'
 // Reader toolbar: the tools used on almost every page stay visible, the rest
 // live in menus. Colour appears only while an annotation tool is active, and
 // annotation management (visibility + filters) is one entry on the right.
@@ -6,7 +7,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconCheck, IconDisclosure, IconRotateCcw } from '../../components/Icons'
-import type { ResolveStatus } from '../../shared/contracts/content'
 import type { AnnotationKind } from '../../shared/contracts/reader'
 import type { AnnotationFilters } from './AnnotationOverlay'
 import { KIND_LABEL } from './AnnotationSidebar'
@@ -38,17 +38,7 @@ const DRAW_TOOLS: ToolItem[] = [
   { tool: 'ink', label: '手写', title: '按住指针自由绘制' }
 ]
 
-const PALETTE = ['#d9c48f', '#5f6f79', '#6d8272', '#a4685c', '#8a7ba6']
 
-const STATUS_OPTIONS: ResolveStatus[] = ['ok', 'relocated', 'ambiguous', 'orphaned', 'unlocatable', 'missing']
-const STATUS_LABEL: Record<ResolveStatus, string> = {
-  ok: '正常',
-  relocated: '已重定位',
-  ambiguous: '不唯一',
-  orphaned: '原文不存在',
-  unlocatable: '无法定位',
-  missing: '来源缺失'
-}
 const KINDS: AnnotationKind[] = ['highlight', 'underline', 'strikethrough', 'note', 'rect', 'ellipse', 'arrow', 'ink']
 
 function toggle<T> (list: T[], value: T, all: T[]): T[] {
@@ -166,7 +156,7 @@ export function ReaderToolbar ({
 
   const activeMark = MARK_TOOLS.find((item) => item.tool === tool)
   const activeDraw = DRAW_TOOLS.find((item) => item.tool === tool)
-  const filtersActive = filters.kinds.length > 0 || filters.colors.length > 0 || filters.statuses.length > 0
+  const filtersActive = filters.kinds.length > 0 || filters.colors.length > 0
 
   return (
     <div className="reader-toolbar" ref={rootRef}>
@@ -341,7 +331,7 @@ export function ReaderToolbar ({
                     type="button"
                     className={`anno-filter-reset${filtersActive ? ' is-active' : ''}`}
                     disabled={!filtersActive}
-                    onClick={() => onFilters({ kinds: [], colors: [], statuses: [] })}
+                    onClick={() => onFilters({ kinds: [], colors: [] })}
                   >
                     清除筛选
                   </button>
@@ -374,26 +364,6 @@ export function ReaderToolbar ({
                             onClick={() => onFilters({ ...filters, kinds: toggle(filters.kinds, kind, KINDS) })}
                           >
                             {KIND_LABEL[kind]}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="filter-section">
-                    <span className="filter-label">状态</span>
-                    <div className="filter-grid filter-grid-3">
-                      {STATUS_OPTIONS.map((status) => {
-                        const checked = filters.statuses.length === 0 || filters.statuses.includes(status)
-                        return (
-                          <button
-                            key={status}
-                            type="button"
-                            className={`filter-pill${checked ? ' is-checked' : ''}`}
-                            aria-pressed={checked}
-                            onClick={() => onFilters({ ...filters, statuses: toggle(filters.statuses, status, STATUS_OPTIONS) })}
-                          >
-                            {STATUS_LABEL[status]}
                           </button>
                         )
                       })}

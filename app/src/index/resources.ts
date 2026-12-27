@@ -124,7 +124,6 @@ export function planResourceSync(input: ResourceSyncInput): ResourceSyncPlan {
   for (const session of input.sessions ?? []) {
     knownSessions.add(session.id)
     const messages = conversationGroups.get(session.id) ?? []
-    if (!messages.length && !existing.get(`conversation|${session.id}`)) continue
     upsert('conversation', session.id, session.title || CONVERSATION_TITLE, conversationRevision(messages), 'available')
   }
   for (const [sessionId, messages] of conversationGroups) {

@@ -13,7 +13,6 @@ import { sourceStatus, type SourceStatusInput } from '../notes/sourceStatus'
 import { SourceInsertButton } from '../notes/SourceInsertButton'
 import { useNoteUi } from '../notes/ui'
 import { WysiwygEditor, type WysiwygHandle, type WysiwygSelection } from '../notes/WysiwygEditor'
-import { NoteReader, type NoteReaderHandle } from '../notes/NoteReader'
 import { AnnotationSource, AnnotationSources, useAnnotationSources } from '../notes/AnnotationSource'
 // <<< integration:note-capture-editing
 
@@ -45,14 +44,12 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const caretRequest = useNoteUi((s) => s.caret)
   // <<< integration:note-capture-editing
 
-  const [mode, setMode] = useState<'source' | 'wysiwyg' | 'reading'>('wysiwyg')
-  useResume(({noteMode})=>{
-    if (noteMode==='reading' || noteMode==='source' || noteMode==='wysiwyg') setMode(noteMode)
+  const [mode, setMode] = useState<'source' | 'wysiwyg'>('wysiwyg')
+  useResume(({ noteMode }) => {
+    if (noteMode) setMode(noteMode === 'source' ? 'source' : 'wysiwyg')
   })
   const sourceMode = mode === 'source'
   const annotationSources = useAnnotationSources(note)
-  const reading = mode === 'reading'
-  const readerRef = useRef<NoteReaderHandle>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [trashNoteId, setTrashNoteId] = useState<string | null>(null)
   const [instruction, setInstruction] = useState('润色，保持原意')
@@ -205,10 +202,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   useEffect(() => {
     if (!uiFocus || uiFocus.noteId !== note.id) return
     const block = uiFocus.blockId ? (storedBlocks ?? []).find((item) => item.blockId === uiFocus.blockId) : undefined
-    if (reading) {
-      requestAnimationFrame(() => readerRef.current?.reveal(block?.from ?? note.body.length))
-      return
-    }
     if (!sourceMode) {
       if (block?.text) {
         requestAnimationFrame(() => wysiwygRef.current?.scrollToText(block.text, block.from))
@@ -232,9 +225,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
 
   useEffect(() => {
     if (!highlight || highlight.noteId !== note.id) return
-    if (reading) {
-      requestAnimationFrame(() => readerRef.current?.reveal(highlight.from))
-    } else if (sourceMode) {
+    if (sourceMode) {
       requestAnimationFrame(() => scrollToOffset(highlight.to))
     } else {
       const snippet = note.body.slice(highlight.from, highlight.to).trim()
@@ -270,13 +261,13 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const chipRefs = note.refs.filter((ref) => !inlineRefIds.has(ref.id))
 
   const target = rewrite?.noteId === note.id ? rewrite : range?.noteId === note.id ? range : null
-  const stale = target && (reading || !matchesRewriteTarget(target, note, mode))
+  const stale = target && !matchesRewriteTarget(target, note, mode)
   const staleMessage = '原文或编辑模式已变化，请重新选中文字后点击「AI 整理」。'
 
   const validateTarget = (candidate: RewriteTarget) => {
     const state = useStore.getState()
     const active = state.notes.find((n) => n.id === state.workspace.activeNoteId) ?? state.notes[0]
-    const valid = !reading && active && matchesRewriteTarget(candidate, active, mode) &&
+    const valid = active && matchesRewriteTarget(candidate, active, mode) &&
       (sourceMode ? areaRef.current?.value === active.body : wysiwygRef.current?.matchesTarget(candidate))
     if (!valid) notify(staleMessage, 'error')
     return valid
@@ -316,13 +307,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
             onChange={(courseId) => setNoteCourse(note.id, courseId)}
             className="note-course"
           />
-          <div role="group" aria-label="笔记视图" className="note-view-mode">
-            {([['wysiwyg', '编辑', '排版编辑'], ['reading', '阅读', 'Markdown 阅读'], ['source', '源码', 'Markdown 源码']] as const)
-              .map(([value, label, title]) => (
-                <button key={value} type="button" aria-pressed={mode === value} title={title}
-                  onClick={() => setMode(value)}>{label}</button>
-              ))}
-          </div>
           <div className="note-menu" ref={menuRef}>
             <button
               type="button"
@@ -346,7 +330,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                     setMode(sourceMode ? 'wysiwyg' : 'source')
                   }}
                 >
-                  {sourceMode ? '返回排版编辑' : '查看 Markdown 源码'}
+                  {sourceMode ? '返回编辑' : '源码'}
                 </button>
                 <div className="menu-sep" />
                 <button
@@ -369,7 +353,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       {trashNoteId === note.id && (
         <TrashDialog kind="note" item={note} onClose={() => setTrashNoteId(null)} />
       )}
-      {!reading && <div className="note-toolbar">
+      <div className="note-toolbar">
         {sourceMode ? <span className="hint">Markdown</span> : (
           <div className="note-tools" aria-label="插入块">
             <button type="button" title="插入内容块（或输入 /）" onClick={() => wysiwygRef.current?.triggerSlash()}>
@@ -413,7 +397,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
             AI 整理
           </button>
         </div>
-      </div>}
+      </div>
 
       {target ? (
         <div className="rewrite-panel">
@@ -475,10 +459,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
 
       <AnnotationSources.Provider value={annotationSources}>
         <div className="note-body">
-          {reading ? (
-            <NoteReader key={note.id} ref={readerRef} noteId={note.id} body={note.body} statusInput={statusInput}
-              onOpenRef={openRef} onEdit={() => setMode('wysiwyg')} />
-          ) : sourceMode ? (
+          {sourceMode ? (
             <textarea
               ref={areaRef}
               className="note-text"

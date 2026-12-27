@@ -2,10 +2,10 @@
 // the rendered page box, so zoom and window size never move a highlight.
 // Invalid resolve states are never painted as valid highlights.
 
+import { PALETTE, paletteColor } from '../palette'
 import { Fragment } from 'react'
 import type { Rect, ShapeGeometry } from '../../shared/contracts/content'
 import { IconPenTool } from '../../components/Icons'
-import type { ResolveStatus } from '../../shared/contracts/content'
 import type { AnnotationKind, ResolvedAnnotation } from '../../shared/contracts/reader'
 import { isRenderableStatus } from '../annotationResolve'
 import { geometryBounds, rectCenter, rectToPixels } from '../geometry'
@@ -13,15 +13,13 @@ import { geometryBounds, rectCenter, rectToPixels } from '../geometry'
 export interface AnnotationFilters {
   kinds: AnnotationKind[]
   colors: string[]
-  statuses: ResolveStatus[]
 }
 
-export const ALL_FILTERS: AnnotationFilters = { kinds: [], colors: [], statuses: [] }
+export const ALL_FILTERS: AnnotationFilters = { kinds: [], colors: [] }
 
 function passesFilters (item: ResolvedAnnotation, filters: AnnotationFilters): boolean {
   if (filters.kinds.length && !filters.kinds.includes(item.annotation.kind)) return false
-  if (filters.colors.length && !filters.colors.includes(item.annotation.style.color)) return false
-  if (filters.statuses.length && !filters.statuses.includes(item.status)) return false
+  if (filters.colors.length && !filters.colors.includes(paletteColor(item.annotation.style.color))) return false
   return true
 }
 
@@ -112,7 +110,8 @@ function AnnotationShape ({
   onSelect: (annotationId: string) => void
 }) {
   const { annotation, status } = item
-  const color = annotation.style.color
+  const color = paletteColor(annotation.style.color)
+  const paletteFill = PALETTE.includes(color)
   const opacity = annotation.style.opacity ?? (annotation.kind === 'highlight' ? 0.45 : 1)
   const strokeWidth = annotation.style.strokeWidth ?? 2
   const relocated = status === 'relocated'
@@ -151,24 +150,30 @@ function AnnotationShape ({
     if (!bounds) return null
     const center = rectCenter(bounds)
     return (
-      <button
-        type="button"
-        className={`${className} anno-note-marker${annotation.doubt ? ' is-doubt is-' + annotation.doubt : ''}`}
-        title={annotation.body || (annotation.doubt ? '疑问' : '空批注 · 点击补写')}
-        aria-label={annotation.body ? `批注：${annotation.body.slice(0, 30)}` : '批注'}
-        style={{
-          left: center[0] * pageWidth,
-          top: center[1] * pageHeight,
-          borderColor: annotation.doubt ? undefined : color,
-          color: annotation.doubt ? undefined : color
-        }}
-        onClick={(event) => {
-          event.stopPropagation()
-          onSelect(annotation.id)
-        }}
-      >
-        {annotation.doubt === 'open' ? '?' : annotation.doubt ? '✓' : annotation.body ? <IconPenTool size={12} /> : '○'}
-      </button>
+      <>
+        {item.rects?.map((rect, index) => (
+          <span key={index} className="anno-item-shape anno-highlight"
+            style={{ ...rectToPixels(rect, pageWidth, pageHeight), background: color, opacity: paletteFill ? 1 : 0.45 }} />
+        ))}
+        <button
+          type="button"
+          className={`${className} anno-note-marker${annotation.doubt ? ' is-doubt is-' + annotation.doubt : ''}`}
+          title={annotation.body || (annotation.doubt ? '疑问' : '空批注 · 点击补写')}
+          aria-label={annotation.body ? `批注：${annotation.body.slice(0, 30)}` : '批注'}
+          style={{
+            left: item.rects?.length ? Math.max(11, bounds[0] * pageWidth - 11) : center[0] * pageWidth,
+            top: center[1] * pageHeight,
+            borderColor: annotation.doubt ? undefined : color,
+            color: annotation.doubt ? undefined : color
+          }}
+          onClick={(event) => {
+            event.stopPropagation()
+            onSelect(annotation.id)
+          }}
+        >
+          {annotation.doubt === 'open' ? '?' : annotation.doubt ? '✓' : annotation.body ? <IconPenTool size={12} /> : '○'}
+        </button>
+      </>
     )
   }
 
@@ -216,9 +221,9 @@ function AnnotationShape ({
               top: box.top,
               width: box.width,
               height: box.height,
-              background: relocated ? 'transparent' : color,
+              background: color,
               border: relocated ? `1px dashed ${color}` : 'none',
-              opacity: relocated ? 1 : opacity
+              opacity: paletteFill ? 1 : opacity
             }}
           />
         )

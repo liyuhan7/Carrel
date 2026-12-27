@@ -6,6 +6,8 @@ import { HomePage } from './components/HomePage'
 import { CoursesPage } from './components/CoursesPage'
 import { CoursePage } from './components/CoursePage'
 import { LibraryPage } from './components/LibraryPage'
+import { CourseOptions } from './components/CourseFilter'
+import { Select } from './components/Select'
 import { NotesPage } from './components/NotesPage'
 import { Workspace } from './components/Workspace'
 import { SettingsModal } from './components/SettingsModal'
@@ -19,11 +21,35 @@ import { SearchPanel } from './index/SearchPanel'
 import { useIndexRuntime } from './index/runtime'
 // <<< integration:unified-content-index
 
+function LibraryImportDialog ({ paths, onClose }: { paths: string[]; onClose: () => void }) {
+  const [courseId, setCourseId] = useState<string | null>(null)
+  const startImport = () => {
+    onClose()
+    const state = useStore.getState()
+    if (paths.length) void state.importPaths(paths, courseId)
+    else void state.importDialog(courseId)
+  }
+  return (
+    <ActionDialog title="导入资料" action={paths.length ? `导入 ${paths.length} 份资料` : '选择文件'}
+      onClose={onClose} onConfirm={startImport}>
+      <label className="field">
+        <span>导入到课程</span>
+        <Select data-dialog-input className="note-course-select" value={courseId ?? ''}
+          onChange={event => setCourseId(event.target.value || null)}>
+          <option value="">未分类</option>
+          <CourseOptions />
+        </Select>
+      </label>
+    </ActionDialog>
+  )
+}
+
 export default function App () {
   const hydrated = useStore((s) => s.hydrated)
   const view = useStore((s) => s.view)
   const settingsOpen = useStore((s) => s.settingsOpen)
   const [dragging, setDragging] = useState(false)
+  const [libraryImport, setLibraryImport] = useState<string[] | null>(null)
   const dragTimeout = useRef<number | undefined>(undefined)
   const [loadError, setLoadError] = useState('')
   const [restoring, setRestoring] = useState(false)
@@ -100,7 +126,8 @@ export default function App () {
       if (!state.hydrated) return
       if (event.key.toLowerCase() === 'o') {
         event.preventDefault()
-        void state.importDialog(courseForImport(state))
+        if (state.view === 'library') setLibraryImport([])
+        else void state.importDialog(courseForImport(state))
       } else if (event.key.toLowerCase() === 'k') {
         event.preventDefault()
         if (!state.workspace.activeTab) {
@@ -195,7 +222,8 @@ export default function App () {
         const paths = Array.from(event.dataTransfer.files).map((file) => window.cs.pathForFile(file)).filter(Boolean)
         if (paths.length) {
           const state = useStore.getState()
-          void state.importPaths(paths, courseForImport(state))
+          if (state.view === 'library') setLibraryImport(paths)
+          else void state.importPaths(paths, courseForImport(state))
         }
       }}
     >
@@ -205,10 +233,11 @@ export default function App () {
         {view === 'courses' && <CoursesPage />}
         {view === 'course' && <CoursePage />}
         {view === 'workspace' && <Workspace />}
-        {view === 'library' && <LibraryPage />}
+        {view === 'library' && <LibraryPage onImport={() => setLibraryImport([])} />}
         {view === 'notes' && <NotesPage />}
       </main>
       <NewNoteDialog />
+      {libraryImport && <LibraryImportDialog paths={libraryImport} onClose={() => setLibraryImport(null)} />}
       {dragging && <div className="drop-hint" role="status">松开鼠标导入文件</div>}
       {settingsOpen && <SettingsModal />}
       {/* >>> integration:unified-content-index */}

@@ -11,7 +11,7 @@ import type {
   SearchQuery,
   SearchResult
 } from '../shared/contracts/content'
-import { normalize, normalizeText, originalSpan, snippetAround, type NormalizedText } from './text.ts'
+import { findAll, normalize, normalizeText, originalSpan, type NormalizedText } from './text.ts'
 import { blockIdOfUnit, messageIdOfUnit, pageOfUnit } from './units.ts'
 
 export type IndexStatus = 'pending' | 'ready' | 'failed'
@@ -29,6 +29,8 @@ export interface ResourceIndexEntry {
 
 export interface SearchDetail {
   results: SearchResult[]
+  /** One row per resource, with matches in reading order. */
+  groups: SearchResult[][]
   /** Pending or failed resources: absence of hits is not proof of absence. */
   incompleteResourceIds: string[]
   failedResourceIds: string[]
@@ -202,7 +204,7 @@ export function createContentIndex(options: ContentIndexOptions = {}): ContentIn
 
     searchDetailed(query) {
       const raw = query.text.trim()
-      const empty: SearchDetail = { results: [], incompleteResourceIds: [], failedResourceIds: [] }
+      const empty: SearchDetail = { results: [], groups: [], incompleteResourceIds: [], failedResourceIds: [] }
       if (!raw) return empty
 
       const terms = raw
@@ -217,10 +219,23 @@ export function createContentIndex(options: ContentIndexOptions = {}): ContentIn
       const incompleteResourceIds: string[] = []
       const failedResourceIds: string[] = []
       const results: SearchResult[] = []
+      const byResource = new Map<string, SearchResult[]>()
 
       for (const entry of entriesById.values()) {
         if (kinds && !kinds.has(entry.kind)) continue
         if (resourceIds && !resourceIds.has(entry.resourceId)) continue
+        const matches: SearchResult[] = []
+        const title = normalize(entry.title)
+        const titleMatch = terms.every(term => title.includes(term))
+        if (titleMatch) {
+          const hit: SearchResult = {
+            resourceId: entry.resourceId, unitId: entry.resourceId + ':title',
+            locator: { type: 'resource' }, score: title === terms.join('') ? 12 : 6, snippet: entry.title
+          }
+          results.push(hit)
+          matches.push(hit)
+        }
+        byResource.set(entry.resourceId, matches)
         if (entry.status !== 'ready') {
           incompleteResourceIds.push(entry.resourceId)
           if (entry.status === 'failed') failedResourceIds.push(entry.resourceId)
@@ -230,58 +245,49 @@ export function createContentIndex(options: ContentIndexOptions = {}): ContentIn
           const text = unit.searchText ?? unit.text
           if (!text) continue
           const normalized = normalizedOf(unit)
-          let score = 0
-          let firstAt = -1
-          let firstLength = 0
-          let matched = true
-          for (const term of terms) {
-            const at = normalized.text.indexOf(term)
-            if (at < 0) {
-              matched = false
-              break
-            }
-            let occurrences = 0
-            let from = 0
-            for (;;) {
-              const hit = normalized.text.indexOf(term, from)
-              if (hit < 0) break
-              occurrences += 1
-              from = hit + 1
-            }
-            score += occurrences
-            if (firstAt < 0 || at < firstAt) {
-              firstAt = at
-              firstLength = term.length
-            }
-          }
-          if (!matched) continue
+          if (!terms.every(term => normalized.text.includes(term))) continue
+          const positions = terms.flatMap(term => findAll(normalized.text, term)
+            .map(at => ({ at, length: term.length })))
+          if (terms.length > 1) positions.sort((a, b) => a.at - b.at)
+          let score = positions.length
 
-          const titleNorm = normalize(entry.title)
-          if (terms.every((term) => titleNorm.includes(term))) score += 4
+          if (titleMatch) score += 4
           if (normalized.text.includes(terms.join(''))) score += 2
 
-          const span = originalSpan(text, normalized, firstAt, firstLength)
-          const exact = text.slice(span.start, span.end).trim() || text.slice(0, 120)
-          results.push({
-            unitId: unit.id,
-            resourceId: entry.resourceId,
-            score,
-            snippet: snippetAround(text, normalized, firstAt, firstLength),
-            locator: locatorOf(unit, exact)
-          })
+          let sentenceEnd = 0
+          const boundary = /[。！？!?；;\n]|\.(?=\s|$)/g
+          for (const { at, length } of positions) {
+            const span = originalSpan(text, normalized, at, length)
+            if (span.start < sentenceEnd) continue
+            boundary.lastIndex = span.end
+            sentenceEnd = boundary.exec(text) ? boundary.lastIndex : text.length
+            const prefix = text.slice(Math.max(0, span.start - 40), span.start).split(boundary).pop() ?? ''
+            const start = span.start - prefix.length
+            const end = Math.min(sentenceEnd, span.end + 40)
+            const snippet = text.slice(start, end).trim()
+            // A repeated word alone cannot identify a position on the PDF page.
+            const exact = positions.length > 1 ? snippet : text.slice(span.start, span.end)
+            const hit = {
+              unitId: unit.id, resourceId: entry.resourceId, score, snippet,
+              locator: locatorOf(unit, exact)
+            }
+            matches.push(hit)
+            if (at === positions[0].at) results.push(hit)
+          }
         }
       }
 
       results.sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score
-        const titleA = records.get(a.unitId)?.title ?? ''
-        const titleB = records.get(b.unitId)?.title ?? ''
+        const titleA = entriesById.get(a.resourceId)?.title ?? ''
+        const titleB = entriesById.get(b.resourceId)?.title ?? ''
         if (titleA !== titleB) return titleA.localeCompare(titleB)
         return a.unitId.localeCompare(b.unitId)
       })
 
       return {
         results: results.slice(0, limit),
+        groups: [...new Set(results.map(hit => hit.resourceId))].map(id => byResource.get(id)!),
         incompleteResourceIds,
         failedResourceIds
       }

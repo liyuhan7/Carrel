@@ -4,6 +4,7 @@
 :root {
   /* surfaces */
   --bg-app: #f6f4ef;
+  --text-highlight: #ffeb70;
   --bg-surface: #fcfbf8;
   --bg-paper: #ffffff;
   --bg-pdf-stage: #eae8e2;
@@ -784,6 +785,13 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   padding: 4px 10px;
   border-bottom: 1px solid var(--border-surface);
 }
+.reader-actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 2px;
+  flex-shrink: 0;
+}
 .reader-anno-toggle.is-active {
   background: var(--evidence-soft);
   color: var(--evidence-text);
@@ -1109,23 +1117,52 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 .selection-pop {
   position: fixed;
   z-index: 50;
+}
+.selection-pop,
+.selection-mark-options {
   display: flex;
   padding: 4px;
   gap: 2px;
   border-radius: var(--radius-button);
-  background: var(--ink);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-default);
   box-shadow: var(--shadow-md);
 }
 .selection-pop button {
   height: 26px;
-  padding: 0 9px;
+  padding: 0 6px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-inverse);
+  color: var(--ink);
   font-size: var(--type-control);
 }
-.selection-pop button:hover { background: rgba(255, 255, 255, 0.14); }
+.selection-pop button:hover,
+.selection-marks > button[aria-expanded="true"] { background: var(--brand-soft); }
+.selection-marks { position: relative; }
+.selection-marks > button::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 5px 2px 0;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(135deg);
+}
+.selection-mark-options {
+  position: absolute;
+  right: 100%;
+  top: -5px;
+  width: 88px;
+  flex-direction: column;
+}
+.selection-marks.opens-below > button::before { transform: rotate(45deg); }
+.selection-marks.opens-below .selection-mark-options {
+  right: auto;
+  left: -5px;
+  top: 100%;
+}
 
 /* ---------- AI pane ---------- */
 

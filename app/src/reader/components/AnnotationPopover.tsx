@@ -1,3 +1,4 @@
+import { PALETTE, paletteColor } from '../palette'
 // Popover for an existing annotation: comment, colour, edit,
 // delete, ask AI and send to notes. Also lists overlapping annotations.
 
@@ -8,7 +9,6 @@ import { STATUS_HINT, STATUS_LABEL } from '../annotationResolve'
 import { KIND_LABEL } from './AnnotationSidebar'
 import { DoubtToggle } from './Doubts'
 
-const PALETTE = ['#d9c48f', '#5f6f79', '#6d8272', '#a4685c', '#8a7ba6']
 
 interface PopoverProps {
   x: number
@@ -81,7 +81,7 @@ function AnnotationDetails ({
   return (
     <div className="anno-popover" role="dialog" aria-label="标注详情" style={{ left, top, maxHeight: 'min(58vh, calc(100vh - ' + (top + 12) + 'px))' }}>
       <div className="anno-popover-head">
-        <span className="ann-swatch" style={{ background: annotation.style.color }} />
+        <span className="ann-swatch" style={{ background: paletteColor(annotation.style.color) }} />
         <span className="anno-popover-kind">{KIND_LABEL[annotation.kind]}</span>
         {annotation.doubt && <span className={'doubt-tag is-' + annotation.doubt}>{annotation.doubt === 'open' ? '待解决' : '已解决'}</span>}
         {item.page ? <span className="anno-popover-page">第 {item.page} 页</span> : null}
@@ -127,7 +127,7 @@ function AnnotationDetails ({
               <button
                 key={color}
                 type="button"
-                className={`ann-color${annotation.style.color === color ? ' is-active' : ''}`}
+                className={`ann-color${paletteColor(annotation.style.color) === color ? ' is-active' : ''}`}
                 style={{ background: color }}
                 aria-label={`颜色 ${color}`}
                 title={`标注颜色 ${color}`}

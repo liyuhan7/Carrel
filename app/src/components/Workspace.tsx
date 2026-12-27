@@ -1,3 +1,4 @@
+import { showRelationEntries } from './relationVisibility'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type SyntheticEvent } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useResume } from '../navigation/useResume'
@@ -68,7 +69,7 @@ export function Workspace () {
   const studioOpen = studioCourse !== undefined
 
   const relationCount = useMemo(() => {
-    if (!file) return 0
+    if (!showRelationEntries || !file) return 0
     const rel = relationsForDocument(file.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
     return rel.sessions.length + rel.notes.length
   }, [file, files, sessions, messages, notes, annotations, resources, anchors, links])
@@ -177,14 +178,14 @@ export function Workspace () {
           >
             学习工坊
           </button>
-          <button
+          {showRelationEntries && <button
             type="button"
             className={`btn btn-ghost btn-small ws-rel-btn${relationsOpen ? ' is-active' : ''}`}
             onClick={() => setRelationsOpen((v) => !v)}
           >
             关联脉络
             {relationCount > 0 ? <span className="ws-rel-count">{relationCount}</span> : null}
-          </button>
+          </button>}
           <button type="button" className="btn btn-ghost btn-small" onClick={resetLayout}>
             重置布局
           </button>
@@ -249,7 +250,7 @@ export function Workspace () {
           />
         </Panel>
       </PanelGroup>
-      <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />
+      {showRelationEntries && <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />}
       {studioOpen ? (
         <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioCourse(undefined) }}>
           <StudyStudio

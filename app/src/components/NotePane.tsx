@@ -1,3 +1,4 @@
+import { showRelationEntries } from './relationVisibility'
 import { useMemo } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
@@ -34,7 +35,7 @@ export function NotePane ({ collapsed, canCollapse = true, onExpand, onCollapse 
   const noteCourse = note?.courseId ? courses.find((item) => item.id === note.courseId) : null
   const courseMismatch = Boolean(fileCourse && noteCourse && fileCourse.id !== noteCourse.id)
   const linkedFileNote = useMemo(() => {
-    if (!activeFile || !note) return null
+    if (!showRelationEntries || !activeFile || !note) return null
     const rel = relationsForDocument(activeFile.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
     const hit = rel.notes.find((entry) => entry.note.id !== note?.id)
     return hit?.note ?? null

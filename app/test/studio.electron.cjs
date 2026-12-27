@@ -2,24 +2,29 @@
 if (!require('./electronProfile.cjs')(__filename)) return
 const { app, BrowserWindow } = require('electron')
 const { build } = require('esbuild')
+const { writeFileSync } = require('node:fs')
+const { join } = require('node:path')
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, backgroundThrottling: false } })
-  await win.loadURL('about:blank')
+  // Use the same local-file context as the app so crypto.randomUUID is available.
+  const page = join(app.getPath('userData'), 'studio-test.html')
+  writeFileSync(page, '<!doctype html><body></body>')
+  await win.loadFile(page)
   const { outputFiles } = await build({
     stdin: { contents: [
       "import { createElement } from 'react'",
       "import { createRoot } from 'react-dom/client'",
       "import { StudyStudio } from './src/studio/StudyStudio.tsx'",
       "import { useStore, textCache } from './src/store.ts'",
-      '(' + check.toString() + ')(createRoot,createElement,StudyStudio,useStore,textCache)'
+      'window.studioChecks = (' + check.toString() + ')(createRoot,createElement,StudyStudio,useStore,textCache)'
     ].join('\n'), resolveDir: process.cwd() },
     plugins: [{ name: 'asset-url', setup (builder) {
       builder.onLoad({ filter: /\.mjs$/ }, args => args.suffix === '?url' ? { contents: args.path, loader: 'text' } : undefined)
     } }],
     loader: { '.css': 'empty' }, jsx: 'automatic', bundle: true, write: false
   })
-  await win.webContents.executeJavaScript(outputFiles[0].text)
+  await win.webContents.executeJavaScript(outputFiles[0].text + '\nwindow.studioChecks')
   console.log('Studio checks passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })
@@ -223,10 +228,13 @@ async function check (createRoot, h, Studio, store, cache) {
 
   // Unmounting StudyStudio while quiz generation is in flight cancels the active request.
   await click(button('自测题库'))
+  // The readiness test above set all question counts to zero.
+  await click(el('.studio-stepper button:last-child'))
   const beforeCancel = cancelled
+  const beforeGenerate = requests.length
   await click(el('.studio-blank-actions .btn-primary'))
   const genReq = requests.at(-1)
-  expect(genReq && el('.studio-gen-actions .btn-primary')?.disabled, 'Quiz generation should be in flight')
+  expect(requests.length === beforeGenerate + 1 && el('.studio-gen-actions .btn-primary')?.disabled, 'Quiz generation should be in flight')
   root.unmount()
   await wait(50)
   expect(cancelled === beforeCancel + 1, 'Unmounting StudyStudio left quiz generation running')

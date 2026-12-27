@@ -1,10 +1,10 @@
-import { flattenMessageUiToMarkdown } from '../lib/intelligentUi'
 // "插入来源" entry for notes: supports Reader (selection/page/annotations),
 // AI Chat answers (conversation link), and Note-to-Note interlinking.
 
 import { useEffect, useRef, useState } from 'react'
 import { textCache, useStore } from '../store'
 import { truncate } from '../lib/format'
+import { flattenMessageUiToMarkdown } from '../lib/intelligentUi'
 import { useNoteUi, type CaptureSourceInput } from './ui'
 import { stripCiteMarkers } from './capture'
 import { annotationCapture } from './readerCapture'

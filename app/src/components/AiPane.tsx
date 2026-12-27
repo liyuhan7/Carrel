@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { currentDraft } from '../courses/questionDrafts'
 import { citationIndex } from '../lib/citations'
 import { jumpCitation } from '../evidence/jump'
@@ -9,7 +9,7 @@ import { textCache, useStore } from '../store'
 import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage, supportsReasoning, supportsTools } from '../lib/providers'
 import { isPdfMode } from '../lib/office'
-import { flattenMessageUiToMarkdown } from '../lib/intelligentUi'
+import { flattenMessageUiToMarkdown, prepareMessageUiForNote } from '../lib/intelligentUi'
 import { allocateBudget, completedHistory, estimateSourceFootprint, questionTarget } from '../lib/contextEngine'
 import { MessageContent } from './chat/MessageContent'
 import { Popover, PopoverSubmenu } from './Popover'
@@ -129,6 +129,9 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const subCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const forceScrollBottomRef = useRef(false)
+  const prevSessionIdRef = useRef(workspace.activeSessionId)
+  const prevUserCountRef = useRef(0)
 
   const cancelSubClose = () => {
     if (subCloseTimer.current) {
@@ -165,6 +168,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const thread = workspace.activeSessionId
     ? messages.filter((message) => message.sessionId === workspace.activeSessionId)
     : []
+  const questions = new Map(thread.filter(m => m.role === 'user').map(m => [m.id, m.content]))
   const last = thread[thread.length - 1]
   const latestReceiptMsg = [...thread].reverse().find((m) => m.role === 'assistant' && m.contextReceipt)
   const latestReceipt = latestReceiptMsg?.contextReceipt
@@ -224,17 +228,38 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
     area.style.height = `${Math.min(150, area.scrollHeight)}px`
   }, [input, collapsed])
 
+  const userCount = thread.reduce((count, m) => count + (m.role === 'user' ? 1 : 0), 0)
+
   useEffect(() => {
     const list = listRef.current
     if (!list) return
+    const sameSession = prevSessionIdRef.current === workspace.activeSessionId
+    const sentNewQuestion = sameSession && userCount > prevUserCountRef.current
+    prevSessionIdRef.current = workspace.activeSessionId
+    prevUserCountRef.current = userCount
+    if (forceScrollBottomRef.current || sentNewQuestion) {
+      forceScrollBottomRef.current = false
+      list.scrollTop = list.scrollHeight
+      return
+    }
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160
     if (nearBottom) list.scrollTop = list.scrollHeight
-  }, [last?.content, thread.length])
+  }, [last?.id, last?.content, thread.length, userCount, workspace.activeSessionId])
 
   const send = () => {
     if (!draft || !input.trim() || streaming) return
+    forceScrollBottomRef.current = true
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
     void sendQuestion(input, draft)
   }
+
+  const askFromCard = useCallback((text: string) => {
+    if (!activeFile || blocked || useStore.getState().streaming) return false
+    forceScrollBottomRef.current = true
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+    void useStore.getState().sendQuestion(text)
+    return true
+  }, [activeFile, blocked])
 
   if (collapsed) {
     return (
@@ -354,7 +379,11 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
         ) : (
           thread.map((message) => (
             <Fragment key={message.id}>
-              <Message message={message} />
+              <Message
+                message={message}
+                question={enableSmartUi && message.questionMessageId ? questions.get(message.questionMessageId) : undefined}
+                onAsk={askFromCard}
+              />
               {activeSession?.contextResetAfterId === message.id ? (
                 <div className="ctx-reset-divider">
                   <span>以下开启新上下文</span>
@@ -832,7 +861,15 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   )
 }
 
-const Message = memo(function Message ({ message }: { message: ChatMessage }) {
+const Message = memo(function Message ({
+  message,
+  question,
+  onAsk
+}: {
+  message: ChatMessage
+  question?: string
+  onAsk: (text: string) => boolean
+}) {
   // >>> integration:note-capture-editing
   const [selectedText, setSelectedText] = useState('')
   const [traceOpen, setTraceOpen] = useState(false)
@@ -879,7 +916,7 @@ const Message = memo(function Message ({ message }: { message: ChatMessage }) {
   }
 
   const startDraft = async (raw: string, summarize = false, forceExcerpt?: boolean) => {
-    const text = stripCiteLines(flattenMessageUiToMarkdown(raw, message.cardProgress)).trim()
+    const text = prepareMessageUiForNote(stripCiteLines(raw)).trim()
     if (!text) {
       notify('先选择回答中的一段内容', 'error')
       return
@@ -951,16 +988,17 @@ const Message = memo(function Message ({ message }: { message: ChatMessage }) {
         >
           <MessageContent
             content={message.content}
+            question={message.status === 'done' && !message.smartUiDisabled ? question : undefined}
             isUser={isUser}
             policy={policy}
             progress={message.cardProgress}
             onProgress={(i, next) => saveProgress(message.id, i, next)}
-            onAsk={busy ? undefined : text => void useStore.getState().sendQuestion(text)}
+            onAsk={busy ? undefined : onAsk}
             isStreaming={message.status === 'streaming'}
             citations={citations}
             docRegistry={docRegistry}
             index={index}
-            onCaptureMarkdown={!isUser && message.status === 'done' ? (mdText) => void startDraft(mdText, false, true) : undefined}
+            onCaptureCard={!isUser && message.status === 'done' ? (fence) => void startDraft(fence, false, true) : undefined}
           />
         </div>
       ) : message.status === 'streaming' ? (

@@ -12,6 +12,10 @@ import type { CaptureDraft } from './contracts'
 import { activeRoute, authReady, routeOf } from '../lib/providers'
 import { renderNoteMarkdown } from '../lib/markdownDoc'
 import { resolveNoteImageUrl } from './noteImageCache'
+import { IntelligentUiWidget } from '../components/chat/IntelligentUiWidgets'
+import type { IntelligentUiBlock } from '../lib/intelligentUi'
+import type { CardProgress } from '../lib/learningCards'
+import '../components/chat/intelligentUi.css'
 import './noteReader.css'
 import { useNoteUi } from './ui'
 import './notes.css'
@@ -241,11 +245,16 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
   )
 }
 
+function DraftPreviewCard ({ spec }: { spec: Exclude<IntelligentUiBlock, { type: 'prompt-form' }> }) {
+  const [progress, setProgress] = useState<CardProgress | undefined>(undefined)
+  return <IntelligentUiWidget spec={spec} mode="note" progress={progress} onProgress={setProgress} />
+}
+
 // Render exactly the Markdown the command will commit. Link ids are pending
 // until confirmation, so preview links are intentionally inert.
 function DraftPreview ({ markdown }: { markdown: string }) {
   const root = useRef<HTMLDivElement>(null)
-  const html = useMemo(() => renderNoteMarkdown(markdown).blocks.map(block => block.html).join(''), [markdown])
+  const blocks = useMemo(() => renderNoteMarkdown(markdown).blocks, [markdown])
   useEffect(() => {
     const content = root.current
     if (!content) return
@@ -260,11 +269,25 @@ function DraftPreview ({ markdown }: { markdown: string }) {
         else image.replaceWith(document.createTextNode(image.alt + '（图片缺失）'))
       })
     }
-  }, [html])
+  }, [blocks])
   return (
-    <div ref={root} aria-label="插入预览" tabIndex={0} className="answer-output note-preview note-reader"
-      onClick={event => event.preventDefault()}
-      dangerouslySetInnerHTML={{ __html: html || '<p class="hint">草稿为空，请切换到 Markdown 源码编辑。</p>' }} />
+    <div
+      ref={root}
+      aria-label="插入预览"
+      tabIndex={0}
+      className="answer-output note-preview note-reader"
+      onClick={(event) => {
+        if ((event.target as Element).closest('a')) event.preventDefault()
+      }}
+    >
+      {blocks.length === 0 ? (
+        <p className="hint">草稿为空，请切换到 Markdown 源码编辑。</p>
+      ) : blocks.map((block) => (
+        block.uiSpec
+          ? <DraftPreviewCard key={block.from} spec={block.uiSpec} />
+          : <div key={block.from} dangerouslySetInnerHTML={{ __html: block.html }} />
+      ))}
+    </div>
   )
 }
 

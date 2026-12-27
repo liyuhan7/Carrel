@@ -6,6 +6,10 @@ import { originsByOffset, readingCue } from './recall'
 import { markdownHeadingId, renderNoteMarkdown } from '../lib/markdownDoc'
 import { resolveNoteImageUrl } from './noteImageCache'
 import { sourceStatus, type SourceStatusInput } from './sourceStatus'
+import { IntelligentUiWidget } from '../components/chat/IntelligentUiWidgets'
+import type { IntelligentUiBlock } from '../lib/intelligentUi'
+import type { CardProgress } from '../lib/learningCards'
+import '../components/chat/intelligentUi.css'
 import './noteReader.css'
 
 export interface NoteReaderHandle {
@@ -16,6 +20,20 @@ export interface NoteReaderHandle {
 const ReadingContent = memo(function ReadingContent ({ html }: { html: string }) {
   return <div dangerouslySetInnerHTML={{ __html: html }} />
 })
+
+function ReadingCard ({ spec, statusInput }: {
+  spec: Exclude<IntelligentUiBlock, { type: 'prompt-form' }>
+  statusInput: SourceStatusInput
+}) {
+  const [progress, setProgress] = useState<CardProgress | undefined>(undefined)
+  const noteEnv = useMemo(() => ({
+    csref: (id: string) => {
+      const view = sourceStatus(id, statusInput)
+      return { status: view.status, title: view.title }
+    }
+  }), [statusInput])
+  return <IntelligentUiWidget spec={spec} mode="note" noteEnv={noteEnv} progress={progress} onProgress={setProgress} />
+}
 
 interface NoteReaderProps {
   noteId: string
@@ -193,7 +211,11 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
                   {hidden ? (marker === '答案' ? '查看答案' : '揭晓这一段') : '重新遮住'}
                 </button>
               )}
-              <div hidden={hidden}><ReadingContent html={block.html} /></div>
+              <div hidden={hidden}>
+                {block.uiSpec
+                  ? <ReadingCard spec={block.uiSpec} statusInput={statusInput} />
+                  : <ReadingContent html={block.html} />}
+              </div>
             </div>
           )
         })}

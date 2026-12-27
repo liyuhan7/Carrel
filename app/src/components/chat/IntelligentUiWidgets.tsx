@@ -11,7 +11,7 @@ import {
   type StepsBlock,
   type TabsBlock
 } from '../../lib/intelligentUi'
-import { RichBlock, RichInline, CaptureCardButton, type RenderContext } from './CardContent'
+import { CaptureCardButton, RichBlock, RichInline, type RenderContext } from './CardContent'
 import { LearningWidget, type Interaction } from './LearningWidget'
 import { IconDisclosure } from '../Icons'
 
@@ -23,7 +23,7 @@ function CalloutWidget ({ spec, ctx }: { spec: CalloutBlock; ctx: RenderContext 
       <div className="iui-callout-head">
         <span className="iui-badge">{CALLOUT_VARIANT_LABEL[spec.variant]}</span>
         <strong className="iui-title"><RichInline text={spec.title} ctx={ctx} /></strong>
-        <CaptureCardButton spec={spec} onCapture={ctx.onCaptureMarkdown} />
+        <CaptureCardButton spec={spec} onCapture={ctx.onCaptureCard} />
       </div>
       {spec.body ? <RichBlock text={spec.body} ctx={ctx} /> : null}
       {spec.bullets?.length ? (
@@ -38,113 +38,57 @@ function CalloutWidget ({ spec, ctx }: { spec: CalloutBlock; ctx: RenderContext 
 }
 
 function ComparisonWidget ({ spec, ctx }: { spec: ComparisonBlock; ctx: RenderContext }) {
-  const [mode, setMode] = useState<'table' | 'cards'>(spec.subjects.length >= 4 ? 'cards' : 'table')
-  const [onlyDiff, setOnlyDiff] = useState(false)
   const [focusedSubject, setFocusedSubject] = useState<number | null>(null)
-
-  const highlightedCount = spec.rows.filter((row) => row.highlight).length
-  const canFilterDiff = highlightedCount > 0 && highlightedCount < spec.rows.length
-  const visibleRows = onlyDiff && canFilterDiff ? spec.rows.filter((row) => row.highlight) : spec.rows
 
   return (
     <section className="iui-card iui-comparison" aria-label={spec.title || '概念对比'}>
       <div className="iui-head">
         <strong className="iui-title">{spec.title || '概念对比'}</strong>
-        <div className="iui-controls">
-          {canFilterDiff ? (
-            <button
-              type="button"
-              className={`iui-chip-btn${onlyDiff ? ' is-active' : ''}`}
-              aria-pressed={onlyDiff}
-              onClick={() => setOnlyDiff((v) => !v)}
-            >
-              仅看差异
-            </button>
-          ) : null}
-          <div className="iui-seg" role="group" aria-label="切换视图">
-            <button
-              type="button"
-              className={`iui-seg-btn${mode === 'table' ? ' is-active' : ''}`}
-              aria-pressed={mode === 'table'}
-              onClick={() => setMode('table')}
-            >
-              表格
-            </button>
-            <button
-              type="button"
-              className={`iui-seg-btn${mode === 'cards' ? ' is-active' : ''}`}
-              aria-pressed={mode === 'cards'}
-              onClick={() => setMode('cards')}
-            >
-              卡片
-            </button>
-          </div>
-          <CaptureCardButton spec={spec} onCapture={ctx.onCaptureMarkdown} />
-        </div>
+        <CaptureCardButton spec={spec} onCapture={ctx.onCaptureCard} />
       </div>
 
-      {mode === 'table' ? (
-        <div className="md-table-wrap iui-table-wrap">
-          <table className="iui-table">
-            <thead>
-              <tr>
-                <th scope="col">维度</th>
-                {spec.subjects.map((subject, idx) => (
-                  <th
-                    key={idx}
-                    scope="col"
-                    className={focusedSubject === idx ? 'is-focused' : undefined}
+      <div className="md-table-wrap iui-table-wrap">
+        <table className="iui-table">
+          <thead>
+            <tr>
+              <th scope="col">维度</th>
+              {spec.subjects.map((subject, idx) => (
+                <th
+                  key={idx}
+                  scope="col"
+                  className={focusedSubject === idx ? 'is-focused' : undefined}
+                >
+                  <button
+                    type="button"
+                    className="iui-col-focus"
+                    aria-pressed={focusedSubject === idx}
+                    onClick={() => setFocusedSubject((cur) => (cur === idx ? null : idx))}
                   >
-                    <button
-                      type="button"
-                      className="iui-col-focus"
-                      aria-pressed={focusedSubject === idx}
-                      onClick={() => setFocusedSubject((cur) => (cur === idx ? null : idx))}
-                    >
-                      <RichInline text={subject} ctx={ctx} />
-                    </button>
-                  </th>
+                    <RichInline text={subject} ctx={ctx} />
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {spec.rows.map((row, rIdx) => (
+              <tr key={rIdx} className={row.highlight ? 'is-highlight' : undefined}>
+                <th scope="row">
+                  <RichInline text={row.dimension} ctx={ctx} />
+                </th>
+                {row.values.map((val, cIdx) => (
+                  <td
+                    key={cIdx}
+                    className={focusedSubject === cIdx ? 'is-focused' : focusedSubject !== null ? 'is-dimmed' : undefined}
+                  >
+                    <RichInline text={val} ctx={ctx} />
+                  </td>
                 ))}
               </tr>
-            </thead>
-            <tbody>
-              {visibleRows.map((row, rIdx) => (
-                <tr key={rIdx} className={row.highlight ? 'is-highlight' : undefined}>
-                  <th scope="row">
-                    <RichInline text={row.dimension} ctx={ctx} />
-                  </th>
-                  {row.values.map((val, cIdx) => (
-                    <td
-                      key={cIdx}
-                      className={focusedSubject === cIdx ? 'is-focused' : focusedSubject !== null ? 'is-dimmed' : undefined}
-                    >
-                      <RichInline text={val} ctx={ctx} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="iui-compare-cards">
-          {visibleRows.map((row, rIdx) => (
-            <div key={rIdx} className={`iui-compare-row-card${row.highlight ? ' is-highlight' : ''}`}>
-              <div className="iui-compare-dim">
-                <RichInline text={row.dimension} ctx={ctx} />
-              </div>
-              <dl className="iui-compare-dl">
-                {spec.subjects.map((subject, cIdx) => (
-                  <div key={cIdx} className="iui-compare-pair">
-                    <dt><RichInline text={subject} ctx={ctx} /></dt>
-                    <dd><RichInline text={row.values[cIdx] ?? '—'} ctx={ctx} /></dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {spec.takeaway ? (
         <div className="iui-takeaway">
@@ -197,7 +141,7 @@ function StepsWidget ({ spec, ctx }: { spec: StepsBlock; ctx: RenderContext }) {
           <button type="button" className="iui-chip-btn" onClick={toggleAll}>
             {allOpen ? '仅看首步' : '全部展开'}
           </button>
-          <CaptureCardButton spec={spec} onCapture={ctx.onCaptureMarkdown} />
+          <CaptureCardButton spec={spec} onCapture={ctx.onCaptureCard} />
         </div>
       </div>
       <ol className="iui-step-list">
@@ -259,12 +203,10 @@ function TabsWidget ({ spec, ctx }: { spec: TabsBlock; ctx: RenderContext }) {
 
   return (
     <section className="iui-card iui-tabs" aria-label={spec.title || '多视角解析'}>
-      {spec.title || ctx.onCaptureMarkdown ? (
+      {spec.title || ctx.onCaptureCard ? (
         <div className="iui-head">
           <strong className="iui-title">{spec.title || '多视角解析'}</strong>
-          <div className="iui-controls">
-            <CaptureCardButton spec={spec} onCapture={ctx.onCaptureMarkdown} />
-          </div>
+          <CaptureCardButton spec={spec} onCapture={ctx.onCaptureCard} />
         </div>
       ) : null}
       <div className="iui-tab-bar" role="tablist" aria-label={spec.title || '切换视角'}>
@@ -306,21 +248,28 @@ export function PendingUiCard ({ uiType }: { uiType: IntelligentUiType | null })
   )
 }
 
+const EMPTY_CITATIONS: Citation[] = []
+const EMPTY_REGISTRY: DocManifestEntry[] = []
+
 export function IntelligentUiWidget ({
   spec,
-  citations,
-  docRegistry,
+  mode = 'chat',
+  citations = EMPTY_CITATIONS,
+  docRegistry = EMPTY_REGISTRY,
   index,
-  onCaptureMarkdown,
+  noteEnv,
+  onCaptureCard,
   ...interaction
 }: Interaction & {
   spec: IntelligentUiBlock
-  citations: Citation[]
-  docRegistry: DocManifestEntry[]
-  index: CitationIndex
-  onCaptureMarkdown?: (markdown: string) => void
+  mode?: 'chat' | 'note'
+  citations?: Citation[]
+  docRegistry?: DocManifestEntry[]
+  index?: CitationIndex
+  noteEnv?: Record<string, unknown>
+  onCaptureCard?: (fence: string) => void
 }) {
-  const ctx: RenderContext = { citations, docRegistry, index, onCaptureMarkdown }
+  const ctx: RenderContext = { mode, citations, docRegistry, index, noteEnv, onCaptureCard }
   switch (spec.type) {
     case 'callout':
       return <CalloutWidget spec={spec} ctx={ctx} />

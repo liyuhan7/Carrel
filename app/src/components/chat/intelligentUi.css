@@ -21,32 +21,51 @@
   background: var(--bg-paper);
 }
 
-.msg-body table {
+.msg-body .md-table-wrap > table,
+.wysiwyg-prose .iui-card .md-table-wrap > table,
+.note-reader .iui-card .md-table-wrap > table {
+  display: table;
   width: 100%;
+  max-width: none;
+  margin: 0;
+  table-layout: auto;
+  overflow: visible;
   border-collapse: collapse;
   font-size: var(--type-body);
   line-height: 1.55;
 }
 
-.msg-body th,
-.msg-body td {
+.msg-body .md-table-wrap th,
+.msg-body .md-table-wrap td,
+.wysiwyg-prose .iui-card .md-table-wrap th,
+.wysiwyg-prose .iui-card .md-table-wrap td,
+.note-reader .iui-card .md-table-wrap th,
+.note-reader .iui-card .md-table-wrap td {
   padding: 8px 11px;
+  border: 0;
+  border-bottom: 1px solid var(--divider);
+  background: transparent;
   text-align: left;
   vertical-align: top;
-  border-bottom: 1px solid var(--divider);
 }
 
-.msg-body thead th {
+.msg-body .md-table-wrap thead th,
+.wysiwyg-prose .iui-card .md-table-wrap thead th,
+.note-reader .iui-card .md-table-wrap thead th {
   background: var(--bg-inset);
   color: var(--text-primary);
   font-weight: 600;
   font-size: var(--type-control);
-  border-bottom-color: var(--border-default);
+  border-bottom: 1px solid var(--border-default);
   white-space: nowrap;
 }
 
-.msg-body tbody tr:last-child th,
-.msg-body tbody tr:last-child td {
+.msg-body .md-table-wrap tbody tr:last-child th,
+.msg-body .md-table-wrap tbody tr:last-child td,
+.wysiwyg-prose .iui-card .md-table-wrap tbody tr:last-child th,
+.wysiwyg-prose .iui-card .md-table-wrap tbody tr:last-child td,
+.note-reader .iui-card .md-table-wrap tbody tr:last-child th,
+.note-reader .iui-card .md-table-wrap tbody tr:last-child td {
   border-bottom: 0;
 }
 
@@ -182,6 +201,7 @@
   border-color: transparent;
   color: var(--brand-strong);
   background: transparent;
+  white-space: nowrap;
 }
 
 .iui-seg {
@@ -301,20 +321,30 @@
   border-radius: 0 !important;
 }
 
-.iui-table tbody th {
+.msg-body .iui-table tbody th,
+.wysiwyg-prose .iui-table tbody th,
+.note-reader .iui-table tbody th {
   font-weight: 600;
   color: var(--text-primary);
   background: rgba(250, 248, 243, 0.55);
   width: 24%;
 }
 
-.iui-table tr.is-highlight th,
-.iui-table tr.is-highlight td {
+.msg-body .iui-table tr.is-highlight th,
+.msg-body .iui-table tr.is-highlight td,
+.wysiwyg-prose .iui-table tr.is-highlight th,
+.wysiwyg-prose .iui-table tr.is-highlight td,
+.note-reader .iui-table tr.is-highlight th,
+.note-reader .iui-table tr.is-highlight td {
   background: rgba(244, 238, 225, 0.38);
 }
 
-.iui-table td.is-focused,
-.iui-table th.is-focused {
+.msg-body .iui-table td.is-focused,
+.msg-body .iui-table th.is-focused,
+.wysiwyg-prose .iui-table td.is-focused,
+.wysiwyg-prose .iui-table th.is-focused,
+.note-reader .iui-table td.is-focused,
+.note-reader .iui-table th.is-focused {
   background: rgba(233, 238, 232, 0.65);
 }
 
@@ -336,57 +366,6 @@
   color: var(--brand-primary);
 }
 
-.iui-compare-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-}
-
-.iui-compare-row-card {
-  padding: 10px 12px;
-  border: 1px solid var(--border-surface);
-  border-radius: var(--radius-button);
-  background: var(--bg-surface);
-}
-
-.iui-compare-row-card.is-highlight {
-  border-color: var(--evidence-border);
-  background: rgba(244, 238, 225, 0.32);
-}
-
-.iui-compare-dim {
-  font-size: var(--type-control);
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 6px;
-}
-
-.iui-compare-dl {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.iui-compare-pair {
-  display: grid;
-  grid-template-columns: minmax(72px, 32%) 1fr;
-  gap: 8px;
-  font-size: var(--type-body);
-  line-height: 1.55;
-}
-
-.iui-compare-pair dt {
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-
-.iui-compare-pair dd {
-  margin: 0;
-  color: var(--text-primary);
-}
-
 .iui-takeaway {
   padding: 9px 14px;
   border-top: 1px solid var(--divider);
@@ -398,19 +377,45 @@
 
 /* ---------- 3. Steps widget ---------- */
 
+.msg-body ol.iui-step-list,
+.wysiwyg-prose .iui-card ol.iui-step-list,
+.note-reader .iui-card ol.iui-step-list,
 .iui-step-list {
   list-style: none;
-  margin: 0 !important;
-  padding: 6px 10px 10px !important;
+  margin: 0;
+  padding: 6px 10px 10px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+.msg-body .iui-step-item,
+.wysiwyg-prose .iui-card .iui-step-item,
+.note-reader .iui-card .iui-step-item,
 .iui-step-item {
+  margin: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-button);
   transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+
+.iui-card a.ref-link {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  margin: 0 2px;
+  padding: 0 6px;
+  border: 1px solid var(--evidence-border);
+  border-radius: 4px;
+  background: var(--evidence-soft);
+  color: var(--evidence-text);
+  font-size: var(--type-meta);
+  text-decoration: none;
+  vertical-align: 1px;
+}
+
+.iui-card a.ref-link:hover {
+  background: var(--evidence-hover);
 }
 
 .iui-step-item.is-open {

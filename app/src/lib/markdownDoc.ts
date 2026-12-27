@@ -7,6 +7,7 @@ import taskLists from 'markdown-it-task-lists'
 import katex from 'katex'
 import DOMPurify from 'dompurify'
 import { highlightCodeHtml } from './highlight.ts'
+import { parseIntelligentUiBlock, type IntelligentUiBlock } from './intelligentUi.ts'
 
 export interface HeadingItem {
   id: string
@@ -244,13 +245,24 @@ export function renderNoteMarkdown (raw: string) {
   const tokens = noteMd.parse(raw, env)
   const offsets = [0]
   for (const newline of raw.matchAll(/\n/g)) offsets.push(newline.index + 1)
-  const blocks = []
+  const blocks: Array<{ from: number; to: number; html: string; uiSpec?: Exclude<IntelligentUiBlock, { type: 'prompt-form' }> }> = []
   let start = 0
   for (let i = 0; i < tokens.length; i++) {
     if (tokens[i].level !== 0 || tokens[i].nesting === 1) continue
     const first = tokens[start]
     const from = offsets[first.map?.[0] ?? 0]
     const to = first.map ? offsets[first.map[1]] ?? raw.length : raw.length
+    if (i === start && first.type === 'fence') {
+      const lang = first.info.trim().split(/\s+/)[0] ?? ''
+      if (/^(?:carrel-ui|ui)$/i.test(lang)) {
+        const spec = parseIntelligentUiBlock(first.content)
+        if (spec && spec.type !== 'prompt-form') {
+          blocks.push({ from, to, html: '', uiSpec: spec })
+          start = i + 1
+          continue
+        }
+      }
+    }
     const html = sanitizeMarkdown(noteMd.renderer.render(tokens.slice(start, i + 1), noteMd.options, env))
     blocks.push({ from, to, html })
     start = i + 1

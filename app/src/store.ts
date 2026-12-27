@@ -1,6 +1,3 @@
-import { flattenMessageUiToMarkdown } from './lib/intelligentUi'
-import type { CardPolicy } from './lib/cardPolicy'
-import type { CardProgress } from './lib/learningCards'
 import { create } from 'zustand'
 import { createStateSaver, type SaveStatus } from './lib/stateSaver'
 import { matchesRewriteTarget } from './notes/rewrite'
@@ -38,6 +35,9 @@ import { isOfficeDocument, isPdfMode } from './lib/office'
 import { hasAnswerBody, locateQuote, parseAnswerMulti, stripCiteLines } from './lib/verify'
 import { demoAnswer } from './lib/demoAnswer'
 import { assembleContext, buildCompactionPrompt, completedHistory, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
+import { flattenMessageUiToMarkdown, prepareMessageUiForNote } from './lib/intelligentUi'
+import type { CardPolicy } from './lib/cardPolicy'
+import type { CardProgress } from './lib/learningCards'
 import { uid } from './lib/format'
 import type {
   AnchorService, LinkService, NavigationService, Resource, ResourceRef, ResourceRegistry,
@@ -1844,7 +1844,7 @@ export const useStore = create<Store>((set, get) => {
       if (!message) return
       if (!get().notes.some(note => note.id === targetId)) return
       const session = get().sessions.find((item) => item.id === message.sessionId)
-      const rawBody = stripCiteLines(flattenMessageUiToMarkdown(message.content, message.cardProgress)).trim()
+      const rawBody = prepareMessageUiForNote(stripCiteLines(message.content)).trim()
       if (!hasAnswerBody(rawBody)) return
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       void (async () => {
@@ -2347,6 +2347,7 @@ export const useStore = create<Store>((set, get) => {
         id: uid(),
         role: 'assistant',
         questionMessageId: userMessage.id,
+        smartUiDisabled: assembled.cards.limit === 0 || undefined,
         originAnnotationId,
         content: '',
         createdAt: Date.now(),

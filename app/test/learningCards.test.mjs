@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { answerStream } from '../electron/ai.cjs'
 import { cards } from './cards.fixture.mjs'
+import { questionDeck, learningMarkdown } from '../src/lib/learningCards.ts'
 import { cardPolicy, cardPrompt } from '../src/lib/cardPolicy.ts'
 import { flattenMessageUiToMarkdown, parseIntelligentUiBlock, parseMessageSegments } from '../src/lib/intelligentUi.ts'
 import { compileCurve, evaluateExperiment } from '../src/lib/experiment.ts'
@@ -46,6 +47,25 @@ test('ordinary questions share the full catalogue, including short and context-d
   assert.equal(parseMessageSegments(answer, true, original.cards)[0].spec.type, 'timeline')
   assert.equal(flattenMessageUiToMarkdown(answer, undefined, original.cards), answer)
   assert.equal(original.messages.filter(m => m.role === 'user').length, 1)
+})
+
+test('numbered Q&A becomes a review deck without losing paragraphs or citations', () => {
+  const content = '**问答整理**\n\n**Q1：删除要确认吗？**  \n可以撤销。[[c1]]\n\n**Q2：如何恢复？**\n先点撤销。\n\n再检查。[[c2]]'
+  const deck = questionDeck(content)
+  assert.equal(deck.view, 'list')
+  assert.deepEqual(deck.cards, [
+    { front:'删除要确认吗？', back:'可以撤销。[[c1]]' },
+    { front:'如何恢复？', back:'先点撤销。\n\n再检查。[[c2]]' }
+  ])
+  assert.match(learningMarkdown(deck), /\*\*答案\*\* 可以撤销。\[\[c1\]\]/)
+  assert.equal(questionDeck('问题1：甲\n答：乙\n问题2：丙\n答：丁').cards[1].back, '丁')
+  assert.equal(parse(deck).view, 'list')
+  assert.match(cardPrompt(cardPolicy('整理一下问答', true)), /"view":"list"/)
+  for (const text of ['Q1：只有一问？\n答', 'Q1: 一季度\n20%\nQ2: 二季度\n30%',
+    'Q1：甲？\n乙\nQ2：丙？', content.replace('Q2', 'Q3'), '以下是示例\n' + content,
+    '~~~text\n' + content + '\n~~~', content + '\n' + block(cards[0])]) {
+    assert.equal(questionDeck(text), undefined)
+  }
 })
 
 test('diagram references and prompt choices survive Markdown conversion', () => {

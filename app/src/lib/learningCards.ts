@@ -14,9 +14,31 @@ const tradeoffs = z.object({
 })
 const checklist = z.object({ type: z.literal('checklist'), title: text, items: z.array(point).min(1).max(30) })
 const flashcards = z.object({
-  type: z.literal('flashcards'), title: text,
+  type: z.literal('flashcards'), title: text, view: z.enum(['list', 'flip']).optional(),
   cards: z.array(z.object({ front: text, back: text })).min(1).max(20)
 })
+
+// Recognize complete numbered Q&A only. Keep the stored Markdown untouched.
+export function questionDeck (markdown: string) {
+  const raw = markdown.trim()
+  if (/^\s*(?:`{3,}|~{3,})/m.test(raw)) return
+  const headings = [...raw.matchAll(/^(?:#{1,6}[ \t]+)?(?:\*\*)?(?:Q|问题?)[ \t]*(\d+)[ \t]*[：:.、][ \t]*(.+)$/gim)]
+  if (headings.length < 2 || headings.length > 20) return
+  const prefix = raw.slice(0, headings[0].index).trim()
+  const title = prefix.replace(/^#{1,6}\s+/, '').replace(/^\*\*(.+)\*\*$/, '$1')
+  if (title && (!/问答|问题汇总|常见问题|FAQ|Q\s*&\s*A/i.test(title) || title.length > 60 || title.includes('\n'))) return
+  const cards = []
+  for (const [i, h] of headings.entries()) {
+    if (Number(h[1]) !== i + 1) return
+    const front = h[2].trim().replace(/^\*\*(.+)\*\*$/, '$1').replace(/\*\*$/, '').trim()
+    const answer = raw.slice(h.index + h[0].length, headings[i + 1]?.index).trim()
+    const label = answer.match(/^(?:\*\*)?(?:A|答|答案)[ \t]*(\d*)[ \t]*[：:](?:\*\*)?\s*/i)
+    if (!title && !label && !/[?？]$/.test(front)) return
+    if (label?.[1] && Number(label[1]) !== i + 1) return
+    cards.push({ front, back: answer.slice(label?.[0].length ?? 0) })
+  }
+  return flashcards.safeParse({ type: 'flashcards', title: title || '问答整理', view: 'list', cards }).data
+}
 const quiz = z.object({
   type: z.literal('quiz'), title: text, questions: z.array(z.object({
     question: text, options: z.array(text).min(2).max(6), answer: z.number().int().nonnegative(),
@@ -62,6 +84,7 @@ export interface CardProgress {
   answers?: (number | null)[]
   values?: number[]
   choice?: number
+  submitted?: boolean
 }
 export type LearningProgress = Record<number, CardProgress>
 

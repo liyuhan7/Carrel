@@ -390,3 +390,87 @@ export function flattenMessageUiToMarkdown (raw: string, progress?: LearningProg
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
+
+const SKIP_TEXT_KEYS = new Set([
+  'type', 'variant', 'kind', 'mode', 'view', 'origin', 'id', 'expression', 'latex', 'symbol', 'defaultExpanded'
+])
+
+function mapCardStrings (value: unknown, transform: (text: string) => string, parentType?: string): unknown {
+  if (typeof value === 'string') return transform(value)
+  if (Array.isArray(value)) return value.map((item) => mapCardStrings(item, transform, parentType))
+  if (!value || typeof value !== 'object') return value
+  const record = value as Record<string, unknown>
+  const currentType = typeof record.type === 'string' ? record.type : parentType
+  const next: Record<string, unknown> = {}
+  for (const [key, val] of Object.entries(record)) {
+    if (SKIP_TEXT_KEYS.has(key)) {
+      next[key] = val
+    } else if (currentType === 'diagram' && (key === 'label' || key === 'from')) {
+      next[key] = val
+    } else {
+      next[key] = mapCardStrings(val, transform, currentType)
+    }
+  }
+  return next
+}
+
+/**
+ * Prepares assistant content for note capture: keeps valid non-`prompt-form`
+ * `carrel-ui` cards as fenced blocks, drops `prompt-form`, and applies
+ * `transformText` to prose segments and card prose fields while leaving
+ * ordinary code blocks untouched.
+ */
+export function transformMessageForNoteCapture (
+  raw: string,
+  transformText: (part: string) => string
+): string {
+  const lines = raw.split(/\r?\n/)
+  const fences = scanFences(lines)
+  if (fences.length === 0) return transformText(raw).trim()
+
+  const out: string[] = []
+  let cursor = 0
+  for (const block of fences) {
+    if (block.startLine > cursor) {
+      out.push(transformText(lines.slice(cursor, block.startLine).join('\n')))
+    }
+    const langToken = block.info.split(/\s+/)[0] ?? ''
+    if (UI_FENCE_LANG.test(langToken)) {
+      const spec = parseIntelligentUiBlock(block.body)
+      if (spec) {
+        if (spec.type !== 'prompt-form') {
+          const transformed = mapCardStrings(spec, transformText)
+          const checked = intelligentUiBlockSchema.safeParse(transformed)
+          if (checked.success) {
+            out.push('```carrel-ui\n' + JSON.stringify(checked.data) + '\n```')
+          } else if (spec.type === 'chart' && spec.origin === '资料') {
+            const relaxed = intelligentUiBlockSchema.safeParse({
+              ...(transformed as Record<string, unknown>),
+              origin: '示例数据',
+              source: undefined
+            })
+            out.push(relaxed.success
+              ? '```carrel-ui\n' + JSON.stringify(relaxed.data) + '\n```'
+              : transformText(intelligentUiToMarkdown(spec)))
+          } else {
+            out.push(transformText(intelligentUiToMarkdown(spec)))
+          }
+        }
+      } else {
+        const fallback = readableFallback(block.body)
+        if (fallback) out.push(transformText(fallback))
+      }
+    } else {
+      out.push(block.raw)
+    }
+    cursor = block.endLine + 1
+  }
+  if (cursor < lines.length) {
+    out.push(transformText(lines.slice(cursor).join('\n')))
+  }
+  return out.filter((part) => part.trim().length > 0).join('\n\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+export function prepareMessageUiForNote (raw: string): string {
+  return transformMessageForNoteCapture(raw, (text) => text)
+}

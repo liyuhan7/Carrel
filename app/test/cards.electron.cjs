@@ -16,6 +16,8 @@ app.whenReady().then(async () => {
     stdin: { resolveDir: process.cwd(), loader: 'tsx', contents: [
       "import { createRoot } from 'react-dom/client'",
       "import { AiPane } from './src/components/AiPane'",
+      "import { WysiwygEditor } from './src/notes/WysiwygEditor'",
+      "import { NoteReader } from './src/notes/NoteReader'",
       "import { useStore, textCache } from './src/store'",
       "import { useNoteUi } from './src/notes/ui'",
       "import { cardPolicy } from './src/lib/cardPolicy.ts'",
@@ -25,6 +27,7 @@ app.whenReady().then(async () => {
       "cards[10].layers[1][0].source = '[[c3]]'",
       "document.body.className = 'app'",
       'window.store = useStore; window.notes = useNoteUi; window.cardPolicy = cardPolicy',
+      "window.mountNoteCard = (md) => { const host = document.createElement('div'); host.id='note-host'; document.body.appendChild(host); window.noteMd = md; window.openedRefs = []; const emptyStatus = { links:{}, anchors:{}, resources:{}, files:[], notes:[], refs:[] }; createRoot(host).render(<div><WysiwygEditor noteId='n1' markdown={md} statusInput={emptyStatus} onChangeMarkdown={v => window.noteMd = v} onOpenRef={id => window.openedRefs.push(id)} onRequestRewrite={()=>{}} onRequestInsertSource={()=>{}} onRequestPickImage={()=>{}} onNotify={()=>{}} /><NoteReader noteId='n1' body={md} statusInput={emptyStatus} onOpenRef={id => window.openedRefs.push(id)} onEdit={()=>{}} /></div>) }",
       'window.cs = { probe: async () => ({hash:"v1"}), saveState: async state => window.saved = JSON.parse(JSON.stringify(state)) }',
       "const messages = cards.map((card,i) => ({id:String(i),sessionId:'s',fileId:'a',role:'assistant',status:'done',providerName:'Carrel',createdAt:i,reasoning:'不可展示',content:'\x60\x60\x60carrel-ui\\n'+JSON.stringify(card)+'\\n\x60\x60\x60'}))",
       "const quote='两点之间的欧氏距离'; textCache.set('a',[quote+' 金属活字印刷 视线定位']); messages[2].citations=[{citeId:'c1',verified:true,page:1,fileId:'a',quote}]",
@@ -58,6 +61,8 @@ app.whenReady().then(async () => {
     require('node:fs').writeFileSync(require('node:path').join(process.env.CARREL_CARD_SHOTS, name + '.png'), image.toPNG())
   }
   assert.equal(await run("return document.querySelectorAll('.learn').length"), 12)
+  assert.equal(await run("return document.querySelectorAll('.iui-card-action').length"), 11)
+  assert.equal(await run("return document.querySelector('.learn-prompt-form .iui-card-action')"), null)
   assert.doesNotMatch(await run('return document.body.textContent'), /不可展示|思考过程|carrel-ui/)
   await shoot(0, 'timeline')
   assert.equal(await run("return getComputedStyle(document.querySelector('.event .cite')).display"), 'inline-flex')
@@ -66,30 +71,35 @@ app.whenReady().then(async () => {
   await click('.learn-timeline .learn-link')
   assert.equal(await run("return document.querySelectorAll('.event.active').length"), 3)
   await shoot(1, 'tradeoffs')
-  await click('.learn-side summary')
-  assert.equal(await run("return document.querySelector('.learn-side details').open"), true)
-  await shoot(1, 'tradeoffs-open')
-  await click('.learn-pros-cons .iui-seg-btn', 2)
-  assert.equal(await run("return document.querySelectorAll('.learn-side:not([hidden])').length"), 1)
-  await click('.learn-pros-cons .iui-seg-btn')
+  assert.equal(await run("return document.querySelector('.learn-pros-cons .learn-filters')"), null)
+  assert.equal(await run("return document.querySelectorAll('.learn-pros-cons .learn-side').length"), 2)
+  assert.equal(await run("return getComputedStyle(document.querySelector('.learn-side-list')).listStyleType"), 'none')
+  assert.match(await run("return document.querySelector('.learn-pros-cons').innerText"), /优势[\s\S]*把常用命令存成脚本[\s\S]*局限[\s\S]*用户需要记住命令名和参数[\s\S]*常用操作放在界面上/)
   await run("document.querySelectorAll('.learn-graph g')[1].dispatchEvent(new MouseEvent('click',{bubbles:true}))")
   assert.equal(await run("return document.querySelectorAll('.learn-graph path.lit').length"), 2)
   await shoot(10, 'diagram')
   await click('.learn-diagram .cite')
   assert.equal(await run('return store.getState().focusQuote?.quote'), '视线定位')
-  await run('window.asked=[];store.setState({sendQuestion:q=>asked.push(q)})')
+  await run("window.asked=[];store.setState({sendQuestion:q=>asked.push(q)});document.querySelector('.chat').scrollTop=0")
   await click('.learn-prompt-form .learn-symbols button')
   assert.match(await run("return document.querySelector('.learn-prompt-form').innerText"), /放大可选区域/)
   await click('.learn-prompt-form .learn-symbols button', 1)
   assert.deepEqual(await run('return asked'), [])
   await shoot(11, 'followup')
+  const expectedFollowup = await run("return document.querySelector('.learn-followup span').innerText")
   await click('.learn-followup button')
-  assert.deepEqual(await run('return asked'), [await run("return document.querySelector('.learn-followup span').innerText")])
+  assert.deepEqual(await run('return asked'), [expectedFollowup])
+  assert.equal(await run("const c=document.querySelector('.chat'); return c.scrollHeight - c.scrollTop - c.clientHeight < 4"), true)
+  assert.equal(await run("return document.querySelector('.learn-followup button')"), null)
+  assert.match(await run("return document.querySelector('.learn-followup-done').innerText"), /已发送/)
+  assert.equal(await run("return [...document.querySelectorAll('.learn-prompt-form .learn-symbols button')].every(b=>b.disabled)"), true)
+  await click('.learn-prompt-form .learn-symbols button', 2)
+  assert.equal(await run("return document.querySelector('.learn-prompt-form .learn-symbols button[aria-pressed=true]').innerText"), '误触发')
   await click('.learn-task .cite')
   assert.equal(await run('return store.getState().focusQuote?.quote'), '两点之间的欧氏距离')
   await click('.learn-task input')
   await click('.learn-checklist .iui-card-action')
-  assert.match(await run('return notes.getState().draft.content'), /- \[x\].*\[\[c1\]\]/)
+  assert.match(await run('return notes.getState().draft.content'), /```carrel-ui[\s\S]*"type":"checklist"/)
   await run('notes.getState().closeDraft()')
   await shoot(2, 'tasks')
   await click('.learn-flip')
@@ -113,6 +123,7 @@ app.whenReady().then(async () => {
   assert.equal(await run("return document.querySelectorAll('.learn-chart svg path').length"), 1)
   await click('.learn-chart .iui-seg-btn', 2)
   assert.equal(await run("return document.querySelectorAll('.learn-chart tbody tr').length"), 3)
+  assert.deepEqual(await run("const t=document.querySelector('.learn-chart table'),w=t.parentElement; return [getComputedStyle(t).display, t.getBoundingClientRect().width >= w.clientWidth - 2]"), ['table', true])
   await shoot(6,'table')
   await click('.learn-chart .iui-seg-btn', 0)
   await shoot(6, 'chart')
@@ -126,15 +137,12 @@ app.whenReady().then(async () => {
   await shoot(8, 'softmax')
   await shoot(9, 'descent')
   await click('.learn-simulator .learn-actions button', 1)
-  await click('.learn-simulator .iui-card-action')
-  assert.match(await run('return notes.getState().draft.content'), /标准差 σ = 2/)
-  await run('notes.getState().closeDraft()')
   assert.ok(await run('return store.getState().flushState()'))
   await run('store.setState({messages:[]})')
   await wait(50)
   await run('store.setState({messages:saved.messages})')
   await wait(80)
-  assert.deepEqual(await run("return [document.querySelector('.learn-task input').checked,document.querySelector('.learn-deck').innerText.includes('正则化'),document.querySelector('.learn-quiz').innerText.includes('答对 1 / 2'),document.querySelectorAll('input[type=range]')[1].value]"), [true,true,true,'2'])
+  assert.deepEqual(await run("return [document.querySelector('.learn-task input').checked,document.querySelector('.learn-deck').innerText.includes('正则化'),document.querySelector('.learn-quiz').innerText.includes('答对 1 / 2'),document.querySelectorAll('input[type=range]')[1].value,document.querySelector('.learn-followup button')===null,document.querySelector('.learn-prompt-form .learn-symbols button').disabled]"), [true,true,true,'2',true,true])
   for (const width of [320, 640]) {
     win.setContentSize(width, 900)
     await wait(100)
@@ -161,6 +169,80 @@ app.whenReady().then(async () => {
   assert.equal(message.reasoning, undefined)
   assert.equal(message.content.match(/carrel-ui/g).length, 2)
   assert.match(message.content, /- \[ \] 手算/)
+  const recap = '**问答整理**\n\n**Q1：如何确定目标？**  \n通过视线定位。[[c3]]\n\n**Q2：如何确认？**\n捏合手指。'
+  await run(`const user = {id:'q',sessionId:'s',fileId:'a',role:'user',content:'整理一下问答'}
+    const answer = {...saved.messages[10],questionMessageId:'q',content:${JSON.stringify(recap)}}
+    store.setState({messages:[user,answer]})`)
+  await wait(100)
+  assert.equal(await run("return document.querySelectorAll('.learn-qa .learn-choice').length"), 2)
+  await click('.learn-qa .cite')
+  assert.equal(await run('return store.getState().focusQuote?.quote'), '视线定位')
+  await click('.learn-flashcards .learn-link')
+  assert.equal(await run("return document.querySelectorAll('.learn-qa .iui-rich').length"), 2)
+  await click('.learn-flashcards .iui-seg-btn', 1)
+  await click('.learn-flip')
+  assert.match(await run("return document.querySelector('.learn-face').innerText"), /通过视线定位/)
+  await run("store.getState().setEnableSmartUi(false)")
+  await wait(80)
+  assert.equal(await run("return document.querySelector('.learn')"), null)
+  await run(`const [q,a]=store.getState().messages
+    store.setState({messages:[{...q,content:'只用文字整理问答'},a]})
+    store.getState().setEnableSmartUi(true)`)
+  await wait(80)
+  assert.equal(await run("return document.querySelector('.learn')"), null)
+  assert.equal(await run('return store.getState().messages[1].content'), recap)
+  const stepsCard = '```carrel-ui\n' + JSON.stringify({ type: 'steps', title: '两步验证', steps: [{ title: '第一步', detail: '内容一' }, { title: '第二步', detail: '内容二' }] }) + '\n```'
+  const cmpCard = '```carrel-ui\n' + JSON.stringify({ type: 'comparison', title: '两种交互隔阂', subjects: ['执行隔阂', '评估隔阂'], rows: [{ dimension: '目标', values: ['删去重复句', '删去重复句'] }, { dimension: '卡在哪里', values: ['不知道怎么做', '不确定做成了没'], highlight: true }], takeaway: '对照排查。' }) + '\n```'
+  await run(`store.setState({messages:[{id:'st',sessionId:'s',fileId:'a',role:'assistant',status:'done',providerName:'Carrel',createdAt:1,content:${JSON.stringify(stepsCard + '\n\n' + cmpCard)}}]})`)
+  await wait(80)
+  assert.equal(await run("return getComputedStyle(document.querySelector('.iui-step-list')).listStyleType"), 'none')
+  assert.equal(await run("return document.querySelector('.iui-comparison .iui-controls')"), null)
+  assert.deepEqual(await run("const t=document.querySelector('.iui-table'),w=t.parentElement; return [getComputedStyle(t).display, t.getBoundingClientRect().width >= w.clientWidth - 2]"), ['table', true])
+  const noteCardMd = '前文。\n\n```carrel-ui\n' + JSON.stringify({
+    type: 'pros-cons', title: '原卡片标题', proLabel: '收益', conLabel: '代价',
+    pros: [{ title: '减少误删', detail: '关键步骤可二次确认 [〔1〕](csref:link-1)' }],
+    cons: [{ title: '打断思路', detail: '高频操作里显得繁琐' }],
+    takeaway: '按风险分级。'
+  }) + '\n```'
+  await run(`window.mountNoteCard(${JSON.stringify(noteCardMd)})`)
+  await wait(120)
+  assert.equal(await run("return document.querySelectorAll('#note-host .learn-pros-cons').length"), 2)
+  await run("document.querySelector('#note-host .wysiwyg-card-stage a[data-ref]').click()")
+  assert.deepEqual(await run('return window.openedRefs'), ['link-1'])
+  await run("document.querySelector('#note-host .wysiwyg-card-bar button').click()")
+  await wait(80)
+  await run(`const ta = document.querySelector('#note-host .wysiwyg-card-textarea')
+    ta.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    ta.focus()
+    ta.setSelectionRange(3, 3)`)
+  assert.equal(await run("return document.activeElement?.className"), 'wysiwyg-card-textarea')
+  assert.notEqual(await run("const pm=document.querySelector('#note-host .ProseMirror'); pm.classList.add('ProseMirror-hideselection'); return getComputedStyle(document.querySelector('#note-host .wysiwyg-card-textarea')).caretColor"), 'rgba(0, 0, 0, 0)')
+  assert.equal(await run("return document.querySelector('#note-host .wysiwyg-card-block').getAttribute('contenteditable')"), null)
+  assert.match(await run("return document.querySelector('#note-host .wysiwyg-card-textarea').value"), /标题：原卡片标题/)
+  assert.doesNotMatch(await run("return document.querySelector('#note-host .wysiwyg-card-textarea').value"), /"type"/)
+  await run(`const ta = document.querySelector('#note-host .wysiwyg-card-textarea')
+    const next = ta.value.replace('原卡片标题', '已改写标题')
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, next)
+    ta.dispatchEvent(new Event('input', { bubbles: true }))`)
+  await wait(40)
+  await run("document.querySelector('#note-host .wysiwyg-card-editor-right .btn-primary').click()")
+  await wait(80)
+  assert.match(await run("return document.querySelector('#note-host .wysiwyg-card-stage').innerText"), /已改写标题/)
+  assert.match(await run('return window.noteMd'), /已改写标题/)
+  await run("document.querySelectorAll('#note-host .wysiwyg-card-bar button')[1].click()")
+  await wait(80)
+  assert.match(await run("return document.querySelector('#note-host .wysiwyg-card-convert-preview').innerText"), /已改写标题/)
+  assert.match(await run('return window.noteMd'), /```carrel-ui/)
+  await run("document.querySelector('#note-host .wysiwyg-card-convert .btn-primary').click()")
+  await wait(80)
+  assert.equal(await run("return document.querySelector('#note-host .wysiwyg-card-block')"), null)
+  assert.match(await run('return window.noteMd'), /已改写标题/)
+  assert.doesNotMatch(await run('return window.noteMd'), /```carrel-ui/)
+  assert.match(await run("return document.querySelector('#note-host .wysiwyg-convert-undo').innerText"), /撤回/)
+  await run("document.querySelector('#note-host .wysiwyg-convert-undo-btn').click()")
+  await wait(80)
+  assert.equal(await run("return document.querySelectorAll('#note-host .wysiwyg-card-block').length"), 1)
+  assert.match(await run('return window.noteMd'), /```carrel-ui/)
   console.log('Chat learning cards passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })

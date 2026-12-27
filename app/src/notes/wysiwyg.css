@@ -606,3 +606,209 @@
 .wysiwyg-block-flash {
   animation: wysiwyg-flash 1.5s ease-out;
 }
+
+/* Carrel UI card node */
+.wysiwyg-card-block {
+  margin: 12px 0 14px;
+}
+
+.wysiwyg-card-block.is-selected .iui-card {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.wysiwyg-card-stage {
+  position: relative;
+}
+
+.wysiwyg-card-bar {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: rgba(252, 251, 248, 0.94);
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast);
+}
+
+.wysiwyg-card-stage:hover .wysiwyg-card-bar,
+.wysiwyg-card-stage:focus-within .wysiwyg-card-bar,
+.wysiwyg-card-block.is-selected .wysiwyg-card-bar {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.wysiwyg-card-bar button {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--type-meta);
+  cursor: pointer;
+}
+
+.wysiwyg-card-bar button:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.wysiwyg-card-bar button.is-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.wysiwyg-card-editor,
+.wysiwyg-card-convert {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+}
+
+.wysiwyg-card-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--type-control);
+  color: var(--brand-strong);
+}
+
+.wysiwyg-card-textarea {
+  width: 100%;
+  min-height: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-button);
+  background: var(--bg-paper);
+  color: var(--text-primary);
+  caret-color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: var(--type-body);
+  line-height: 1.6;
+  resize: vertical;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.wysiwyg-card-convert-preview {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-button);
+  background: var(--bg-paper);
+  font-size: var(--type-body);
+  line-height: 1.65;
+}
+
+.wysiwyg-card-convert-preview > :first-child { margin-top: 0; }
+.wysiwyg-card-convert-preview > :last-child { margin-bottom: 0; }
+
+.wysiwyg-convert-undo {
+  position: sticky;
+  top: 6px;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 6px 10px 6px 12px;
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-panel);
+  font-size: var(--type-control);
+  color: var(--text-primary);
+}
+
+.wysiwyg-convert-undo-btn {
+  padding: 2px 10px;
+  border: 1px solid var(--brand-border);
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-size: var(--type-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wysiwyg-convert-undo-btn:hover {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: var(--text-inverse);
+}
+
+.wysiwyg-convert-undo-close {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wysiwyg-convert-undo-close:hover {
+  color: var(--text-primary);
+}
+
+.wysiwyg-card-textarea:focus {
+  outline: 2px solid var(--brand-soft);
+  border-color: var(--brand-primary);
+}
+
+/* Keep caret and selection visible inside node-view editors during NodeSelection. */
+.ProseMirror.ProseMirror-hideselection .wysiwyg-card-textarea,
+.ProseMirror.ProseMirror-hideselection .wysiwyg-math-textarea,
+.ProseMirror.ProseMirror-hideselection .wysiwyg-math-input {
+  caret-color: var(--text-primary);
+}
+
+.ProseMirror.ProseMirror-hideselection .wysiwyg-card-textarea::selection,
+.ProseMirror.ProseMirror-hideselection .wysiwyg-math-textarea::selection,
+.ProseMirror.ProseMirror-hideselection .wysiwyg-math-input::selection {
+  background: rgba(79, 104, 88, 0.24);
+}
+
+.wysiwyg-card-error {
+  margin: 0;
+  font-size: var(--type-meta);
+  color: var(--danger-text);
+}
+
+.wysiwyg-card-editor-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wysiwyg-card-editor-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.wysiwyg-card-invalid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-button);
+  color: var(--text-tertiary);
+  font-size: var(--type-support);
+}

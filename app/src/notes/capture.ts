@@ -3,7 +3,7 @@
 
 import type { CapturePlacement, NoteBlock, NoteSourceCandidate, WritingPosition } from './contracts'
 import { placementFromPosition } from './placement.ts'
-import { flattenMessageUiToMarkdown } from '../lib/intelligentUi.ts'
+import { flattenMessageUiToMarkdown, transformMessageForNoteCapture } from '../lib/intelligentUi.ts'
 import { stripCiteLines } from '../lib/verify.ts'
 
 export interface CaptureSource {
@@ -86,27 +86,26 @@ export function buildAnswerCaptureMarkdown (input: {
   docKeyToResourceId?: Record<string, string | undefined>
 }): string {
   // Draft text (including model output) cannot supply its own internal links.
-  const cleaned = outsideCode(stripCiteLines(flattenMessageUiToMarkdown(input.content)), part => part
+  const selected = input.candidates.filter((candidate) => candidate.selected)
+  const rewriteInline = (text: string) => outsideCode(text, part => part
     .replace(/\[([^\]\n]*)\]\(csref:[^)]+\)/gi, '$1')
     .replace(/\\\((.+?)\\\)/g, (_, latex: string) => '$' + latex.trim() + '$')
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, latex: string) => '$$\n' + latex.trim() + '\n$$')
-  ).trim()
-  if (!cleaned) return ''
+    .replace(MARKER, (match, marker: string) => {
+      // Resolve against all original candidates before filtering. Deselecting A
+      // must never move its inline marker onto B just because they share a page.
+      const matches = input.candidates.filter(candidate => matchesMarker(candidate, marker, input.docKeyToResourceId))
+      const source = matches.length === 1 ? matches[0] : undefined
+      if (!source?.selected || source.selector.type !== 'document-text') return ''
+      const page = source.selector.page
+      const title = /d\d+/i.test(marker) ? input.resourceTitles?.[source.resourceId] : undefined
+      const label = source.citationNumber ? '〔' + source.citationNumber + '〕'
+        : (title ? shortTitle(title) + ' · ' : '') + '第 ' + page + ' 页'
+      return (match.startsWith('[') ? '' : ' ') + chip(label, selected.indexOf(source))
+    })
+  )
 
-  const selected = input.candidates.filter((candidate) => candidate.selected)
-  const withInline = outsideCode(cleaned, part => part.replace(MARKER, (match, marker: string) => {
-    // Resolve against all original candidates before filtering. Deselecting A
-    // must never move its inline marker onto B just because they share a page.
-    const matches = input.candidates.filter(candidate => matchesMarker(candidate, marker, input.docKeyToResourceId))
-    const source = matches.length === 1 ? matches[0] : undefined
-    if (!source?.selected || source.selector.type !== 'document-text') return ''
-    const page = source.selector.page
-    const title = /d\d+/i.test(marker) ? input.resourceTitles?.[source.resourceId] : undefined
-    const label = source.citationNumber ? '〔' + source.citationNumber + '〕'
-      : (title ? shortTitle(title) + ' · ' : '') + '第 ' + page + ' 页'
-    return (match.startsWith('[') ? '' : ' ') + chip(label, selected.indexOf(source))
-  })).trim()
-
+  const withInline = transformMessageForNoteCapture(stripCiteLines(input.content), rewriteInline).trim()
   if (!withInline) return ''
   const footer = sourceGroups(selected).map(group => group.map((index, position) => {
     const { selector, resourceId, citationNumber } = selected[index]

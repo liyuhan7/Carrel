@@ -129,3 +129,7 @@ export function renderAnswerInline (
 export function renderNote (body: string, env?: Record<string, unknown>): string {
   return md.render(body, env)
 }
+
+export function renderNoteInline (body: string, env?: Record<string, unknown>): string {
+  return md.renderInline(body, env)
+}

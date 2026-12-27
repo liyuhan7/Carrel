@@ -1,5 +1,5 @@
-import { IconArrowLeft, IconArrowRight, IconArrowUp, IconChevronRight, IconMinus, IconPlus, IconRefresh } from '../Icons'
 import { useState } from 'react'
+import { IconArrowLeft, IconArrowRight, IconArrowUp, IconCheck, IconChevronRight, IconMinus, IconPlus, IconRefresh } from '../Icons'
 import type { CardProgress, LearningCard } from '../../lib/learningCards'
 import { stripInlineMarkers } from '../../lib/verify'
 import { CaptureCardButton, RichBlock, RichInline, type RenderContext } from './CardContent'
@@ -9,7 +9,7 @@ import './learning.css'
 export interface Interaction {
   progress?: CardProgress
   onProgress: (progress: CardProgress) => void
-  onAsk?: (text: string) => void
+  onAsk?: (text: string) => void | boolean
 }
 type Props<T extends LearningCard['type']> = { spec: Extract<LearningCard, { type: T }>; ctx: RenderContext }
 
@@ -38,24 +38,34 @@ function Timeline ({ spec, ctx }: Props<'timeline'>) {
 }
 
 function Tradeoffs ({ spec, ctx }: Props<'pros-cons'>) {
-  const [view, setView] = useState(0)
-  const labels = ['全部', spec.proLabel || '支持', spec.conLabel || '反对']
+  const sides = [
+    { kind: 'pro' as const, label: spec.proLabel || '支持', points: spec.pros, icon: <IconPlus size={12} /> },
+    { kind: 'con' as const, label: spec.conLabel || '反对', points: spec.cons, icon: <IconMinus size={12} /> }
+  ]
   return <>
-    <div className="learn-filters">{labels.map((label, i) =>
-      <button key={i} className={'iui-seg-btn' + (i === view ? ' is-active' : '')} aria-pressed={view === i}
-        onClick={() => setView(i)}>{i === 1 ? <IconPlus /> : i === 2 ? <IconMinus /> : null}{label}</button>)}</div>
     <div className="learn-sides">
-      {[spec.pros, spec.cons].map((side, i) => <div className="learn-side" role="group" aria-label={labels[i + 1]} hidden={!!view && view !== i + 1} key={i}>
-        {side.map((point, j) => {
-          const title = <>{i ? <IconMinus /> : <IconPlus />}<RichInline text={point.title} ctx={ctx} /></>
-          return point.detail
-            ? <details key={j}><summary>{title}<IconChevronRight /></summary>
-                <RichBlock text={point.detail} ctx={ctx} /></details>
-            : <div key={j}>{title}</div>
-        })}
-      </div>)}
+      {sides.map((side) => (
+        <div className={`learn-side is-${side.kind}`} role="group" aria-label={side.label} key={side.kind}>
+          <div className="learn-side-head">
+            <span className="learn-side-badge" aria-hidden="true">{side.icon}</span>
+            <span className="learn-side-label">{side.label}</span>
+          </div>
+          <ul className="learn-side-list">
+            {side.points.map((point, j) => (
+              <li className="learn-point" key={j}>
+                <div className="learn-point-title"><RichInline text={point.title} ctx={ctx} /></div>
+                {point.detail ? <div className="learn-point-detail"><RichBlock text={point.detail} ctx={ctx} /></div> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </div>
-    {spec.takeaway && <RichBlock text={spec.takeaway} ctx={ctx} />}
+    {spec.takeaway ? (
+      <div className="learn-takeaway">
+        <RichBlock text={spec.takeaway} ctx={ctx} />
+      </div>
+    ) : null}
   </>
 }
 
@@ -104,18 +114,37 @@ function Diagram ({ spec, ctx }: Props<'diagram'>) {
 
 function PromptForm ({ spec, ctx, progress, onProgress, onAsk }: Props<'prompt-form'> & Interaction) {
   const choice = progress?.choice
+  const submitted = Boolean(progress?.submitted)
   const option = choice == null ? undefined : spec.options[choice]
   const question = option?.question
+  const submit = () => {
+    if (submitted || !question || !onAsk || choice == null) return
+    if (onAsk(question) === false) return
+    onProgress({ choice, submitted: true })
+  }
   return <>
-    <div className="learn-symbols">{spec.options.map((o, i) =>
-      <button key={o.label} aria-pressed={choice === i} onClick={() => onProgress({ choice: i })}>{o.label}</button>)}</div>
+    <div className={`learn-symbols${submitted ? ' is-locked' : ''}`}>{spec.options.map((o, i) =>
+      <button
+        key={o.label}
+        type="button"
+        disabled={submitted}
+        aria-pressed={choice === i}
+        onClick={() => { if (!submitted) onProgress({ choice: i }) }}
+      >{o.label}</button>)}</div>
     {option?.result && <div key={choice} className="learn-reveal" role="status">
       <RichBlock text={option.result} ctx={ctx} />
     </div>}
-    {question && <div className="learn-followup">
+    {question && <div className={`learn-followup${submitted ? ' is-submitted' : ''}`}>
       <span>{question}</span>
-      <button title="发送追问" aria-label={'发送追问：' + question} disabled={!onAsk}
-        onClick={() => onAsk?.(question)}><IconArrowUp /></button>
+      {submitted ? (
+        <span className="learn-followup-done" role="status" aria-label="已发送追问">
+          <IconCheck size={14} />
+          <span>已发送</span>
+        </span>
+      ) : (
+        <button type="button" title="发送追问" aria-label={'发送追问：' + question} disabled={!onAsk}
+          onClick={submit}><IconArrowUp /></button>
+      )}
     </div>}
   </>
 }
@@ -145,6 +174,40 @@ function Checklist ({ spec, ctx, progress, onProgress }: Props<'checklist'> & In
     <button className="learn-link" aria-pressed={pending} onClick={() => setPending(!pending)}>
       {pending ? '显示全部' : '只看未完成'}
     </button>
+  </>
+}
+
+function QuestionDeck (props: Props<'flashcards'> & Interaction) {
+  const { spec, ctx } = props
+  const [flip, setFlip] = useState(false)
+  const [open, setOpen] = useState([0])
+  const all = open.length === spec.cards.length
+  return <>
+    <div className="learn-meter">
+      <div className="iui-seg">
+        {['问答', '翻卡复习'].map((label, i) => <button key={label}
+          className={'iui-seg-btn' + (flip === !!i ? ' is-active' : '')}
+          aria-pressed={flip === !!i} onClick={() => setFlip(!!i)}>{label}</button>)}
+      </div>
+      {!flip && <button className="learn-link" onClick={() => setOpen(all ? [] : spec.cards.map((_, i) => i))}>
+        {all ? '全部收起' : '全部展开'}
+      </button>}
+    </div>
+    {flip ? <Flashcards {...props} /> : <div className="learn-qa">
+      {spec.cards.map((c, i) => {
+        const expanded = open.includes(i)
+        return <div key={i}>
+          <div className="learn-choice">
+            <button aria-expanded={expanded} aria-label={stripInlineMarkers(c.front)}
+              onClick={() => setOpen(expanded ? open.filter(n => n !== i) : [...open, i])} />
+            <span>{i + 1}</span>
+            <RichInline text={c.front} ctx={ctx} />
+            <IconChevronRight />
+          </div>
+          {expanded && <RichBlock text={c.back} ctx={ctx} />}
+        </div>
+      })}
+    </div>}
   </>
 }
 
@@ -229,8 +292,8 @@ function Quiz ({ spec, ctx, progress, onProgress, onAsk }: Props<'quiz'> & Inter
       <strong>{correct ? '回答正确' : '正确答案是 ' + String.fromCharCode(65 + q.answer)}</strong>
       {q.feedback?.[choice] && <RichBlock text={q.feedback[choice]} ctx={ctx} />}
       <RichBlock text={q.explanation} ctx={ctx} />
-      {!correct && <button className="learn-link" disabled={!onAsk}
-        onClick={() => onAsk?.(stripInlineMarkers('关于“' + q.question + '”，我选了“' + q.options[choice] +
+      {!correct && onAsk && <button className="learn-link"
+        onClick={() => onAsk(stripInlineMarkers('关于“' + q.question + '”，我选了“' + q.options[choice] +
           '”，正确答案是“' + q.options[q.answer] + '”。请解释我错在哪里。'))}>追问错因</button>}
     </div>}
     <div className="learn-actions">
@@ -251,7 +314,9 @@ export function LearningWidget ({ spec, ctx, ...interaction }: { spec: LearningC
       case 'prompt-form': return <PromptForm spec={spec} ctx={ctx} {...interaction} />
       case 'pros-cons': return <Tradeoffs spec={spec} ctx={ctx} />
       case 'checklist': return <Checklist spec={spec} ctx={ctx} {...interaction} />
-      case 'flashcards': return <Flashcards spec={spec} ctx={ctx} {...interaction} />
+      case 'flashcards': return spec.view === 'list'
+        ? <QuestionDeck spec={spec} ctx={ctx} {...interaction} />
+        : <Flashcards spec={spec} ctx={ctx} {...interaction} />
       case 'quiz': return <Quiz spec={spec} ctx={ctx} {...interaction} />
       case 'formula': return <Formula spec={spec} ctx={ctx} />
       case 'chart': return <Chart spec={spec} ctx={ctx} />
@@ -261,7 +326,7 @@ export function LearningWidget ({ spec, ctx, ...interaction }: { spec: LearningC
   return <section className={'iui-card learn learn-' + spec.type} aria-label={spec.title}>
     <div className="iui-head">
       <strong className="iui-title"><RichInline text={spec.title} ctx={ctx} /></strong>
-      <CaptureCardButton spec={spec} progress={interaction.progress} onCapture={ctx.onCaptureMarkdown} />
+      <CaptureCardButton spec={spec} onCapture={ctx.onCaptureCard} />
     </div>
     <div className="learn-content">{body()}</div>
   </section>

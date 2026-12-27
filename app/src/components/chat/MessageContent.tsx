@@ -1,12 +1,12 @@
-import type { LearningProgress, CardProgress } from '../../lib/learningCards'
-import type { CardPolicy } from '../../lib/cardPolicy'
 import { memo, useMemo, useState } from 'react'
 import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/github.css'
 import type { Citation, DocManifestEntry } from '../../types'
 import type { citationIndex } from '../../lib/citations'
+import { cardPolicy, type CardPolicy } from '../../lib/cardPolicy'
 import { highlightCodeHtml, normalizeCodeLanguage } from '../../lib/highlight'
 import { parseMessageSegments } from '../../lib/intelligentUi'
+import { questionDeck, type LearningProgress, type CardProgress } from '../../lib/learningCards'
 import { renderAnswer } from '../../lib/markdown'
 import { stripCiteLines } from '../../lib/verify'
 import { IntelligentUiWidget, PendingUiCard } from './IntelligentUiWidgets'
@@ -63,30 +63,35 @@ function MarkdownSegment ({
 
 export const MessageContent = memo(function MessageContent ({
   content,
-  isUser, policy, progress, onProgress, onAsk,
+  isUser, question, policy, progress, onProgress, onAsk,
   isStreaming,
   citations,
   docRegistry,
   index,
-  onCaptureMarkdown
+  onCaptureCard
 }: {
   content: string
   isUser: boolean
+  question?: string
   policy?: CardPolicy
   progress?: LearningProgress
   onProgress: (i: number, value: CardProgress) => void
-  onAsk?: (text: string) => void
+  onAsk?: (text: string) => void | boolean
   isStreaming: boolean
   citations: Citation[]
   docRegistry: DocManifestEntry[]
   index: CitationIndex
-  onCaptureMarkdown?: (markdown: string) => void
+  onCaptureCard?: (fence: string) => void
 }) {
   const cleaned = useMemo(() => stripCiteLines(content), [content])
-  const segments = useMemo(
-    () => (isUser ? [{ kind: 'markdown' as const, content: cleaned }] : parseMessageSegments(cleaned, isStreaming, policy)),
-    [cleaned, isUser, isStreaming, policy]
-  )
+  const segments = useMemo(() => {
+    if (isUser) return [{ kind: 'markdown' as const, content: cleaned }]
+    if (!isStreaming && question && cardPolicy(question, true).limit) {
+      const spec = questionDeck(cleaned)
+      if (spec) return [{ kind: 'ui' as const, spec }]
+    }
+    return parseMessageSegments(cleaned, isStreaming, policy)
+  }, [cleaned, isUser, isStreaming, policy, question])
   let ordinal = 0
 
   return (
@@ -120,7 +125,7 @@ export const MessageContent = memo(function MessageContent ({
             citations={citations}
             docRegistry={docRegistry}
             index={index}
-            onCaptureMarkdown={isStreaming ? undefined : onCaptureMarkdown}
+            onCaptureCard={isStreaming ? undefined : onCaptureCard}
           />
         )
       })}

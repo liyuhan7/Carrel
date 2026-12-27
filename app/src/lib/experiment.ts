@@ -102,7 +102,7 @@ export const chartSchema = z.object({
   unit: label.optional(), axis: label.optional(),
   origin: z.enum(['资料','用户输入','计算结果','示例数据']).catch('示例数据'), source: z.string().optional()
 }).refine(c => c.series.every(s => s.values.length === c.labels.length && s.values.some(v => v !== null)) &&
-  (c.origin !== '资料' || /\[\[(?:c|(?:D\d+:)?p)\d+\]\]/i.test(c.source ?? '')))
+  (c.origin !== '资料' || /\[\[(?:c|(?:D\d+:)?p)\d+\]\]|\[[^\]]+\]\(csref:[^)\s]+\)/i.test(c.source ?? '')))
 export type Series = { label: string; values: (number | null)[] }
 export const displayValue = (v: number | null) => v == null || !Number.isFinite(v) ? '—' : String(+v.toPrecision(5))
 

@@ -245,6 +245,7 @@ export interface ChatMessage {
   /** Web pages consulted while answering. */
   webSources?: WebSource[]
   cardProgress?: import('./lib/learningCards').LearningProgress
+  smartUiDisabled?: boolean
 }
 
 // ─── provider configuration ────────────────────────────────────────────────

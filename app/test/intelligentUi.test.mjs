@@ -6,6 +6,9 @@ import {
   parseIntelligentUiBlock,
   parseMessageSegments
 } from '../src/lib/intelligentUi.ts'
+import { cardToPlainText, isNoteCard, plainTextToCard } from '../src/lib/cardPlainText.ts'
+import { docToMarkdown, markdownToEditorHtml } from '../src/notes/markdownCodec.ts'
+import { cards as learningFixtureCards } from './cards.fixture.mjs'
 import { citationIndex } from '../src/lib/citations.ts'
 import { hasAnswerBody, parseAnswerMulti } from '../src/lib/verify.ts'
 import { renderAnswer, renderAnswerInline } from '../src/lib/markdown.ts'
@@ -173,9 +176,11 @@ test('citations inside carrel-ui blocks integrate with verification, indexing, c
     ],
     resourceTitles: { 'res-doc': '人机交互.pdf' }
   })
-  assert.ok(!captured.includes('carrel-ui'))
+  assert.match(captured, /```carrel-ui/)
   assert.match(captured, /\[〔1〕\]\(csref:NEW1\)/)
   assert.match(captured, /\[〔2〕\]\(csref:NEW2\)/)
+  const capturedCard = parseMessageSegments(captured).find((s) => s.kind === 'ui')
+  assert.equal(capturedCard?.kind === 'ui' && capturedCard.spec.type, 'comparison')
 
   const compacted = microCompactTurn({ id: 'a1', role: 'assistant', content: raw })
   assert.ok(!compacted.includes('@cite'))
@@ -241,4 +246,62 @@ test('intelligentUiToMarkdown produces readable fallback for tabs', () => {
   assert.match(md, /\*\*理解梯度下降\*\*/)
   assert.match(md, /\*\*直觉\*\*/)
   assert.match(md, /\*\*公式\*\*/)
+})
+
+test('cardPlainText round-trips all 13 note card types and markdownCodec preserves carrel-ui nodes', () => {
+  const coreCards = [
+    parseIntelligentUiBlock(JSON.stringify({
+      type: 'callout', variant: 'pitfall', title: '易错提醒', body: '注意边界条件。', bullets: ['条目一', '条目二']
+    })),
+    parseIntelligentUiBlock(JSON.stringify({
+      type: 'comparison', title: '两种隔阂', subjects: ['执行隔阂', '评估隔阂'],
+      rows: [{ dimension: '目标', values: ['删去重复句', '删去重复句'] }, { dimension: '卡点', values: ['不知道怎么做', '不确定做成了没'], highlight: true }],
+      takeaway: '先定位隔阂再改界面。'
+    })),
+    parseIntelligentUiBlock(JSON.stringify({
+      type: 'steps', title: '两步验证',
+      steps: [{ title: '第一步', summary: '列出条件', detail: '设 $n > 0$。' }, { title: '第二步', detail: '得出结论。' }]
+    })),
+    parseIntelligentUiBlock(JSON.stringify({
+      type: 'tabs', title: '多视角',
+      tabs: [{ label: '直觉', content: '先看直觉。' }, { label: '公式', content: '$E=mc^2$' }]
+    }))
+  ]
+  const allNoteCards = [
+    ...coreCards,
+    ...learningFixtureCards.map((c) => parseIntelligentUiBlock(JSON.stringify(c)))
+  ].filter((c) => c && isNoteCard(c))
+
+  assert.equal(new Set(allNoteCards.map((c) => c.type)).size, 13)
+
+  for (const spec of allNoteCards) {
+    const plain = cardToPlainText(spec)
+    assert.ok(!plain.includes('"type"'), `${spec.type} plain text should not expose JSON`)
+    const restored = plainTextToCard(spec.type, plain)
+    assert.equal(restored.ok, true, `${spec.type} failed round-trip: ${!restored.ok ? restored.error : ''}`)
+    if (restored.ok) {
+      assert.deepEqual(restored.spec, spec, `${spec.type} round-trip mismatch`)
+    }
+  }
+
+  const bad = plainTextToCard('callout', '样式：核心结论\n标题：')
+  assert.equal(bad.ok, false)
+
+  const promptForm = learningFixtureCards.find((c) => c.type === 'prompt-form')
+  const mixed = [
+    '正文结论。',
+    '```carrel-ui\n' + JSON.stringify(coreCards[0]) + '\n```',
+    '```carrel-ui\n' + JSON.stringify(promptForm) + '\n```'
+  ].join('\n\n')
+  const captured = buildAnswerCaptureMarkdown({ content: mixed, candidates: [] })
+  assert.match(captured, /"type":"callout"/)
+  assert.doesNotMatch(captured, /"type":"prompt-form"/)
+
+  const html = markdownToEditorHtml(captured)
+  assert.match(html, /data-carrel-ui="/)
+  const rawCard = JSON.stringify(coreCards[0])
+  assert.equal(
+    docToMarkdown({ type: 'doc', content: [{ type: 'carrelUi', attrs: { raw: rawCard } }] }),
+    '```carrel-ui\n' + rawCard + '\n```'
+  )
 })

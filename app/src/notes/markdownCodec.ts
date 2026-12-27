@@ -4,6 +4,7 @@
 
 import MarkdownIt from 'markdown-it'
 import type { Node as EditorNode } from '@tiptap/pm/model'
+import { parseIntelligentUiBlock } from '../lib/intelligentUi.ts'
 
 export interface ProseNode {
   type: string
@@ -143,6 +144,21 @@ mdParser.inline.ruler.after('escape', 'math_inline', (state, silent) => {
 
 mdParser.renderer.rules.math_inline = (tokens, idx) => {
   return `<span data-math-inline="${escapeAttr(tokens[idx].content)}"></span>`
+}
+
+const defaultFence = mdParser.renderer.rules.fence ??
+  ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
+
+mdParser.renderer.rules.fence = (tokens, idx, options, env, self) => {
+  const token = tokens[idx]
+  const lang = token.info.trim().split(/\s+/)[0] ?? ''
+  if (/^(?:carrel-ui|ui)$/i.test(lang)) {
+    const spec = parseIntelligentUiBlock(token.content)
+    if (spec && spec.type !== 'prompt-form') {
+      return `<div data-carrel-ui="${escapeAttr(JSON.stringify(spec))}"></div>\n`
+    }
+  }
+  return defaultFence(tokens, idx, options, env, self)
 }
 
 // Convert markdown-it `- [ ]` / `- [x]` list items into TipTap taskList HTML structure
@@ -288,6 +304,10 @@ function serializeBlock (node: ProseNode, indent = ''): string {
     case 'mathBlock': {
       const latex = String(node.attrs?.latex ?? '').trim()
       return `$$\n${latex}\n$$`
+    }
+    case 'carrelUi': {
+      const raw = String(node.attrs?.raw ?? '').trim()
+      return raw ? `\`\`\`carrel-ui\n${raw}\n\`\`\`` : ''
     }
     case 'image': {
       return serializeImage(node)

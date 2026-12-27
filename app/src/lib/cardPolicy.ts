@@ -25,6 +25,7 @@ const catalogue = [
   '概念关联、因果链、流程分支或汇合用 diagram，2–6 层，每层 1–3 个节点。label 唯一且最多12字，首层以外 from 列出上一层相连的 label，节点引用放 detail 或 source。',
   '仅在后续解法取决于用户条件或有明显不同的深入方向时，偶尔在回答末尾用一张 prompt-form。给出 2–5 个具体选项，各含本地结果 result 或可直接发出的完整追问 question，也可兼有。不要例行邀约，不在简单问答后追加。引用只放 result。',
   '推导或操作用 steps，仅在明确询问答题方法时列作答步骤。任务用 checklist，主动回忆用 flashcards，要求练习时用 quiz（默认 1–2 题，answer 从 0 计，正文不提前给答案）。',
+  '整理多轮问答、常见问题或复习问答时，优先输出一张 flashcards，增加字段 "view":"list"。每个问题放 front，对应答案和引用放 back，不再重复列出 Q1、Q2。仅有一问时正常直答。',
   '符号拆解用 formula（latex 和 symbol 不加美元符号，反斜杠按 JSON 转义）。数值用 chart（bar 或 line，值与标签等长，缺失填 null）。origin 取资料、用户输入、计算结果或示例数据，资料须在 source 中引用，不编造实测数据。',
   '参数实验用 simulator，1–3 个参数。仅用 x、参数、pi、e、显式 +-*/^ 和 exp log log2 sqrt abs sin cos tan min max。特殊 mode 省略 domain 和 curves，softmax 需 scores 数组与正温度参数，descent 固定 f(x)=x²/2，参数依次为学习率（0 到 3）、初始值。',
   '每张卡片用独立的 \x60\x60\x60carrel-ui 围栏，内含一个合法 JSON 对象，另起一行用 \x60\x60\x60 闭合。只展示知识和用户任务，正文不介绍或复述卡片。引用 [[c1]] 放在详情、解析或 source，@cite 统一放在所有围栏后。',

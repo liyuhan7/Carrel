@@ -146,6 +146,19 @@ test('new cards support incremental rendering, note conversion, citations and st
   assert.match(buildCompactionPrompt({turns:[turn],docNames:[]}).prompt,/我的选择：A/)
 })
 
+test('a single-layer diagram cannot interrupt streaming, completion or a later card', () => {
+  const invalid = { type: 'diagram', title: '输入流程', layers: [[{ label: '输入', detail: '数据采集' }]] }
+  const raw = ['保留正文', block(invalid), block(cards[2])].join('\n')
+  assert.equal(parse(invalid), null)
+  for (const streaming of [true, false]) {
+    assert.deepEqual(parseMessageSegments(raw, streaming).map(s => s.kind), ['markdown', 'ui'])
+  }
+  const text = flattenMessageUiToMarkdown(raw)
+  assert.match(text, /保留正文/)
+  assert.match(text, /欧氏距离/)
+  assert.doesNotMatch(text, /layers|carrel-ui/)
+})
+
 test('invalid data cannot become a chart, quiz or runnable expression', () => {
   const malformed = block({type:'timeline',summary:'可以保留的内容。',events:[]})
   assert.equal(flattenMessageUiToMarkdown(malformed),'可以保留的内容。')

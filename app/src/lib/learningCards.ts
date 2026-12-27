@@ -60,6 +60,8 @@ const diagram = z.object({
     from: z.array(nodeLabel).max(3).default([])
   })).min(1).max(3)).min(2).max(6)
 }).refine(({ layers }) => {
+  // Array length errors do not stop Zod from running this refinement.
+  if (layers.length < 2) return false
   const nodes = layers.flat()
   return new Set(nodes.map(n => n.label)).size === nodes.length &&
     layers.every((row, i) => row.every(({ from, label }) => i === 0

@@ -205,6 +205,10 @@ function resolveMessage(
   )
   // A deleted or edited-away message is not silently re-pointed to another one.
   if (!unit) return { anchorId: anchor.id, status: 'orphaned' }
+  // A saved quiz answer, checklist or experiment may differ from the initial card.
+  if (selector.cardRevision && selector.cardRevision === unit.cardRevision) {
+    return { anchorId: anchor.id, status: 'ok', selector }
+  }
   if (!selector.quote?.exact) return { anchorId: anchor.id, status: 'ok', selector }
   if (matchQuote(unit.text, selector.quote).length) {
     return { anchorId: anchor.id, status: 'ok', selector }

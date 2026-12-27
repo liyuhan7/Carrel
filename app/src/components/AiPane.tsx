@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { currentDraft } from '../courses/questionDrafts'
 import { citationIndex } from '../lib/citations'
 import { jumpCitation } from '../evidence/jump'
@@ -9,12 +9,13 @@ import { textCache, useStore } from '../store'
 import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage, supportsReasoning, supportsTools } from '../lib/providers'
 import { isPdfMode } from '../lib/office'
-import { renderAnswer } from '../lib/markdown'
+import { flattenMessageUiToMarkdown, prepareMessageUiForNote } from '../lib/intelligentUi'
 import { allocateBudget, completedHistory, estimateSourceFootprint, questionTarget } from '../lib/contextEngine'
+import { MessageContent } from './chat/MessageContent'
 import { Popover, PopoverSubmenu } from './Popover'
 import {
   IconArrowUp, IconCheck, IconChevronRight, IconClose, IconDisclosure, IconExternalLink,
-  IconGlobe, IconImage, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
+  IconGlobe, IconImage, IconLayoutCards, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
 } from './Icons'
 import { courseNameOf } from './CourseSelect'
 import { MoveToCourseDialog } from './MoveToCourseDialog'
@@ -108,6 +109,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const setAutoCompact = useStore((s) => s.setAutoCompact)
   const setEnableStudyTools = useStore((s) => s.setEnableStudyTools)
   const setEnableWebSearch = useStore((s) => s.setEnableWebSearch)
+  const setEnableSmartUi = useStore((s) => s.setEnableSmartUi)
   const setReasoningEffort = useStore((s) => s.setReasoningEffort)
   const setContextScope = useStore((s) => s.setContextScope)
   const setActiveModel = useStore((s) => s.setActiveModel)
@@ -127,6 +129,9 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const subCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const forceScrollBottomRef = useRef(false)
+  const prevSessionIdRef = useRef(workspace.activeSessionId)
+  const prevUserCountRef = useRef(0)
 
   const cancelSubClose = () => {
     if (subCloseTimer.current) {
@@ -163,6 +168,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const thread = workspace.activeSessionId
     ? messages.filter((message) => message.sessionId === workspace.activeSessionId)
     : []
+  const questions = new Map(thread.filter(m => m.role === 'user').map(m => [m.id, m.content]))
   const last = thread[thread.length - 1]
   const latestReceiptMsg = [...thread].reverse().find((m) => m.role === 'assistant' && m.contextReceipt)
   const latestReceipt = latestReceiptMsg?.contextReceipt
@@ -171,6 +177,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const autoCompact = workspace.autoCompact ?? false
   const enableStudyTools = workspace.enableStudyTools ?? true
   const enableWebSearch = workspace.enableWebSearch ?? true
+  const enableSmartUi = workspace.enableSmartUi ?? true
   const reasoningEffort: ReasoningEffort = workspace.reasoningEffort ?? 'auto'
   const modelSupportsTools = Boolean(active && active.connection.protocol !== 'demo' && supportsTools(active.model))
   const modelSupportsWebSearch = Boolean(active && active.connection.protocol !== 'demo')
@@ -221,17 +228,37 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
     area.style.height = `${Math.min(150, area.scrollHeight)}px`
   }, [input, collapsed])
 
+  const userCount = thread.reduce((count, m) => count + (m.role === 'user' ? 1 : 0), 0)
+
   useEffect(() => {
     const list = listRef.current
     if (!list) return
+    const sameSession = prevSessionIdRef.current === workspace.activeSessionId
+    const sentNewQuestion = sameSession && userCount > prevUserCountRef.current
+    prevSessionIdRef.current = workspace.activeSessionId
+    prevUserCountRef.current = userCount
+    if (forceScrollBottomRef.current || sentNewQuestion) {
+      forceScrollBottomRef.current = false
+      list.scrollTop = list.scrollHeight
+      return
+    }
     const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160
     if (nearBottom) list.scrollTop = list.scrollHeight
-  }, [last?.content, last?.reasoning, thread.length])
+  }, [last?.id, last?.content, thread.length, userCount, workspace.activeSessionId])
 
   const send = () => {
     if (!draft || !input.trim() || streaming) return
+    forceScrollBottomRef.current = true
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
     void sendQuestion(input, draft)
   }
+
+  const askFromCard = useCallback(async (text: string) => {
+    if (!activeFile || blocked || useStore.getState().streaming) return false
+    forceScrollBottomRef.current = true
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+    return (await useStore.getState().sendQuestion(text)) === true
+  }, [activeFile, blocked])
 
   if (collapsed) {
     return (
@@ -351,7 +378,11 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
         ) : (
           thread.map((message) => (
             <Fragment key={message.id}>
-              <Message message={message} />
+              <Message
+                message={message}
+                question={enableSmartUi && message.questionMessageId ? questions.get(message.questionMessageId) : undefined}
+                onAsk={askFromCard}
+              />
               {activeSession?.contextResetAfterId === message.id ? (
                 <div className="ctx-reset-divider">
                   <span>以下开启新上下文</span>
@@ -593,6 +624,18 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
                     <span className="cmenu-right-check">{enableWebSearch && modelSupportsWebSearch ? <IconCheck size={14} /> : null}</span>
                   </button>
 
+                  <button
+                    type="button"
+                    disabled={!modelSupportsWebSearch}
+                    className={`cmenu-row${enableSmartUi && modelSupportsWebSearch ? ' is-selected' : ''}`}
+                    onMouseEnter={scheduleSubClose}
+                    onClick={() => setEnableSmartUi(!enableSmartUi)}
+                  >
+                    <span className="cmenu-icon"><IconLayoutCards /></span>
+                    <span className="cmenu-label">智能卡片</span>
+                    <span className="cmenu-right-check">{enableSmartUi && modelSupportsWebSearch ? <IconCheck size={14} /> : null}</span>
+                  </button>
+
                   {(selection?.pageContext || selection?.draft?.kind !== 'region') && isPdfMode(activeFile) && supportsImage(active?.model) ? (
                     <button
                       type="button"
@@ -817,11 +860,18 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   )
 }
 
-function Message ({ message }: { message: ChatMessage }) {
+const Message = memo(function Message ({
+  message,
+  question,
+  onAsk
+}: {
+  message: ChatMessage
+  question?: string
+  onAsk: (text: string) => Promise<boolean>
+}) {
   // >>> integration:note-capture-editing
   const [selectedText, setSelectedText] = useState('')
   const [traceOpen, setTraceOpen] = useState(false)
-  const [reasoningOpen, setReasoningOpen] = useState(false)
   const [webSourcesOpen, setWebSourcesOpen] = useState(false)
   // <<< integration:note-capture-editing
   const notify = useStore((s) => s.notify)
@@ -838,6 +888,8 @@ function Message ({ message }: { message: ChatMessage }) {
   // <<< integration:unified-content-index
 
   const isUser = message.role === 'user'
+  const policy = useStore(s => s.streaming?.messageId === message.id ? s.streaming.cards : undefined)
+  const saveProgress = useStore(s => s.saveCardProgress)
   const busy = useStore(s => Boolean(s.streaming))
   const empty = !isUser && message.status === 'done' && !hasAnswerBody(message.content)
   const retryable = message.status === 'error' || message.status === 'stopped' || empty
@@ -845,7 +897,10 @@ function Message ({ message }: { message: ChatMessage }) {
   const docRegistry = message.docRegistry ?? []
   const toolTrace = message.toolTrace ?? []
   const webSources = message.webSources ?? []
-  const index = citationIndex(message.content, citations, docRegistry, message.fileId)
+  const index = useMemo(
+    () => citationIndex(message.content, citations, docRegistry, message.fileId),
+    [message.content, citations, docRegistry, message.fileId]
+  )
   const { unverified } = index
   const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     const marker = (event.target as HTMLElement).closest<HTMLElement>('button.cite')?.dataset.marker
@@ -859,16 +914,17 @@ function Message ({ message }: { message: ChatMessage }) {
     setSelectedText(selection?.rangeCount ? selectedAnswerMarkdown(root, selection.getRangeAt(0)) : '')
   }
 
-  const startDraft = async (raw: string, summarize = false) => {
-    const text = stripCiteLines(raw).trim()
+  const startDraft = async (raw: string, summarize = false, forceExcerpt?: boolean) => {
+    const text = prepareMessageUiForNote(stripCiteLines(raw)).trim()
     if (!text) {
       notify('先选择回答中的一段内容', 'error')
       return
     }
+    const isExcerpt = forceExcerpt ?? Boolean(selectedText)
     const state = useStore.getState()
     const targetId = captureTargetNoteId(state.notes, state.workspace.activeNoteId) ?? ''
     const { candidates, docKeyToResourceId, resourceTitles } = await answerSources(
-      message, text, Boolean(selectedText), state.files, state.ensureResource,
+      message, text, isExcerpt, state.files, state.ensureResource,
       state.sessions.find(session => session.id === message.sessionId)?.title
     )
     useNoteUi.getState().openDraft({
@@ -876,7 +932,7 @@ function Message ({ message }: { message: ChatMessage }) {
       targetNoteId: targetId,
       content: text,
       summarize,
-      excerpt: Boolean(selectedText),
+      excerpt: isExcerpt,
       placement: capturePlacement(state.notePositions[targetId], state.noteBlocks[targetId] ?? []),
       sourceCandidates: candidates,
       resourceTitles,
@@ -893,20 +949,6 @@ function Message ({ message }: { message: ChatMessage }) {
         {isUser ? null : <span className="msg-who">{`${message.providerName ?? 'AI'}${message.model ? ` · ${message.model}` : ''}`}</span>}
         {message.contextLabel ? <span className="msg-context">{message.contextLabel}</span> : null}
       </div>
-      {!isUser && message.reasoning ? (
-        <div className="reasoning-box">
-          <button
-            type="button"
-            className="reasoning-toggle"
-            aria-expanded={reasoningOpen}
-            onClick={() => setReasoningOpen((v) => !v)}
-          >
-            <span>{message.status === 'streaming' && !message.content ? '正在思考…' : '思考过程'}</span>
-            <IconDisclosure size={14} expanded={reasoningOpen} />
-          </button>
-          {reasoningOpen ? <div className="reasoning-body">{message.reasoning}</div> : null}
-        </div>
-      ) : null}
       {!isUser && toolTrace.length > 0 ? (
         <div className="tool-trace">
           <button
@@ -942,8 +984,22 @@ function Message ({ message }: { message: ChatMessage }) {
           onMouseUp={event => captureRange(event.currentTarget)}
           onKeyUp={event => { if (event.shiftKey) captureRange(event.currentTarget) }}
           // <<< integration:note-capture-editing
-          dangerouslySetInnerHTML={{ __html: renderAnswer(message.content, citations, docRegistry, index) }}
-        />
+        >
+          <MessageContent
+            content={message.content}
+            question={message.status === 'done' && !message.smartUiDisabled ? question : undefined}
+            isUser={isUser}
+            policy={policy}
+            progress={message.cardProgress}
+            onProgress={(i, next) => saveProgress(message.id, i, next)}
+            onAsk={busy ? undefined : onAsk}
+            isStreaming={message.status === 'streaming'}
+            citations={citations}
+            docRegistry={docRegistry}
+            index={index}
+            onCaptureCard={!isUser && message.status === 'done' ? (fence) => void startDraft(fence, false, true) : undefined}
+          />
+        </div>
       ) : message.status === 'streaming' ? (
         <div className="msg-body msg-thinking">
           {toolTrace.some((t) => t.status === 'running')
@@ -1049,8 +1105,8 @@ function Message ({ message }: { message: ChatMessage }) {
             type="button"
             className="link"
             onClick={() => {
-              void navigator.clipboard.writeText(stripCiteMarkers(message.content))
-              notify('已复制回答')
+              void navigator.clipboard.writeText(stripCiteMarkers(flattenMessageUiToMarkdown(message.content, message.cardProgress)))
+                .then(() => notify('已复制回答'), () => notify('复制失败，请重试', 'error'))
             }}
           >
             复制
@@ -1062,7 +1118,7 @@ function Message ({ message }: { message: ChatMessage }) {
     </div>
     // <<< integration:unified-content-index
   )
-}
+})
 
 function MessageBacklinks ({ messageId }: { messageId: string }) {
   const files = useStore((s) => s.files)

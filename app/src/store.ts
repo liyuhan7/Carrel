@@ -35,6 +35,9 @@ import { isOfficeDocument, isPdfMode } from './lib/office'
 import { hasAnswerBody, locateQuote, parseAnswerMulti, stripCiteLines } from './lib/verify'
 import { demoAnswer } from './lib/demoAnswer'
 import { assembleContext, buildCompactionPrompt, completedHistory, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
+import { flattenMessageUiToMarkdown, prepareMessageUiForNote } from './lib/intelligentUi'
+import type { CardPolicy } from './lib/cardPolicy'
+import type { CardProgress } from './lib/learningCards'
 import { uid } from './lib/format'
 import type {
   AnchorService, LinkService, NavigationService, Resource, ResourceRef, ResourceRegistry,
@@ -60,6 +63,7 @@ import {
 } from './notes/capture'
 import { useNoteUi } from './notes/ui'
 import { answerSources } from './notes/answerSources'
+import { cardAnswerRevision } from './index/units'
 import { closeNoteTab, openNoteTab, restoreNoteTabs } from './notes/tabs'
 import type {
   InsertCaptureCommand, InsertCaptureResult, NoteBlock, NoteSourceCandidate, WritingPosition
@@ -118,7 +122,7 @@ interface Store extends PersistedState {
   } | null
   focusQuote: { fileId: string; page: number; quote: string; nonce: number; rects?: Rect[] } | null
   toasts: Toast[]
-  streaming: { reqId: string; messageId: string; sessionId: string } | null
+  streaming: { reqId: string; messageId: string; sessionId: string; cards?: CardPolicy } | null
   composerFocus: number
   /** Unsent text lives for this app run only and is excluded from snapshot(). */
   questionDrafts: QuestionDrafts
@@ -231,6 +235,9 @@ interface Store extends PersistedState {
   setAutoCompact: (value: boolean) => void
   setEnableStudyTools: (value: boolean) => void
   setEnableWebSearch: (value: boolean) => void
+  saveCardProgress: (id: string, ordinal: number, progress: CardProgress) => void
+  saveNoteCardProgress: (noteId: string, key: string, progress: CardProgress) => void
+  setEnableSmartUi: (value: boolean) => void
   setReasoningEffort: (value: ReasoningEffort) => void
   // Study Studio
   quizzes: QuizSet[]
@@ -278,7 +285,7 @@ interface Store extends PersistedState {
   startRewrite: (target: RewriteTarget, instruction: string) => Promise<void>
   cancelRewrite: () => void
 
-  sendQuestion: (question: string, draft?: QuestionDraft) => Promise<void>
+  sendQuestion: (question: string, draft?: QuestionDraft) => Promise<true | void>
   retryQuestion: (messageId: string) => void
   stopAnswer: (reqId: string) => void
   handleAIEvent: (event: AIEvent) => void
@@ -586,6 +593,7 @@ export const useStore = create<Store>((set, get) => {
       autoCompact: false,
       enableStudyTools: true,
       enableWebSearch: true,
+      enableSmartUi: true,
       reasoningEffort: 'auto',
       activeSessionId: null
     },
@@ -1838,7 +1846,7 @@ export const useStore = create<Store>((set, get) => {
       if (!message) return
       if (!get().notes.some(note => note.id === targetId)) return
       const session = get().sessions.find((item) => item.id === message.sessionId)
-      const rawBody = stripCiteLines(message.content).trim()
+      const rawBody = prepareMessageUiForNote(stripCiteLines(message.content)).trim()
       if (!hasAnswerBody(rawBody)) return
       const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
       void (async () => {
@@ -2167,7 +2175,7 @@ export const useStore = create<Store>((set, get) => {
       set({ rewrite: null })
     },
 
-    sendQuestion: async (question, draft) => {
+    sendQuestion: async (question, draft): Promise<true | void> => {
       const state = get()
       const file = state.files.find((f) => f.id === state.workspace.activeTab)
       if (!file) {
@@ -2296,6 +2304,7 @@ export const useStore = create<Store>((set, get) => {
         enableStudyTools: state.workspace.enableStudyTools ?? true,
         webSearchCapable,
         enableWebSearch: state.workspace.enableWebSearch ?? true,
+        enableSmartUi: state.workspace.enableSmartUi ?? true,
         isDemo: connection.protocol === 'demo',
         hasImage: Boolean(image)
       })
@@ -2340,6 +2349,7 @@ export const useStore = create<Store>((set, get) => {
         id: uid(),
         role: 'assistant',
         questionMessageId: userMessage.id,
+        smartUiDisabled: assembled.cards.limit === 0 || undefined,
         originAnnotationId,
         content: '',
         createdAt: Date.now(),
@@ -2373,6 +2383,7 @@ export const useStore = create<Store>((set, get) => {
           questionTarget(latest.workspace, latest.selection).page !== page ||
           latest.workspace.attachPageImage !== state.workspace.attachPageImage ||
           latest.workspace.enableWebSearch !== state.workspace.enableWebSearch ||
+          latest.workspace.enableSmartUi !== state.workspace.enableSmartUi ||
           latest.workspace.enableStudyTools !== state.workspace.enableStudyTools ||
           latest.sessions.find((item) => item.id === session.id) !== current ||
           scopedNotes.some((note) => !latest.notes.some((n) => n.id === note.id && n.body === note.body))) {
@@ -2399,7 +2410,7 @@ export const useStore = create<Store>((set, get) => {
         workspace,
         questionDrafts,
         messages: [...s.messages, userMessage, assistant],
-        streaming: { reqId, messageId: assistant.id, sessionId: session.id },
+        streaming: { reqId, messageId: assistant.id, sessionId: session.id, cards: assembled.cards },
         selection: selectedAnnotationId && !draft && selection ? { ...selection, sessionId: session.id } : null
       }))
       persist()
@@ -2452,6 +2463,7 @@ export const useStore = create<Store>((set, get) => {
         }
       }
       // <<< integration:course-reading-annotation
+      return true
     },
 
     retryQuestion: (messageId) => {
@@ -2556,14 +2568,6 @@ export const useStore = create<Store>((set, get) => {
         return
       }
 
-      if (event.type === 'reasoning') {
-        const delta = event.delta || ''
-        set((s) => ({
-          messages: s.messages.map((m) => (m.id === streaming.messageId ? { ...m, reasoning: (m.reasoning || '') + delta } : m))
-        }))
-        return
-      }
-
       if (event.type === 'delta') {
         const delta = event.delta || ''
         set((s) => ({
@@ -2588,7 +2592,7 @@ export const useStore = create<Store>((set, get) => {
           pages: textCache.get(entry.fileId) ?? []
         }))
         const raw = event.text ?? message?.content ?? ''
-        const parsed = parseAnswerMulti(raw, multiDocs, fallbackFileId)
+        const parsed = parseAnswerMulti(streaming.cards ? flattenMessageUiToMarkdown(raw, undefined, streaming.cards) : raw, multiDocs, fallbackFileId)
         const empty = !hasAnswerBody(parsed.content)
         if (!event.stopped && !empty && message?.questionMessageId) {
           const question = state.messages.find(m => m.id === message.questionMessageId)
@@ -2601,7 +2605,6 @@ export const useStore = create<Store>((set, get) => {
               ? {
                   ...m,
                   content: empty ? '' : parsed.content,
-                  reasoning: event.reasoning || m.reasoning,
                   citations: parsed.citations,
                   usage: event.usage ?? m.usage,
                   webSources: event.webSources?.length ? event.webSources : m.webSources,
@@ -2624,7 +2627,7 @@ export const useStore = create<Store>((set, get) => {
           streaming: null,
           messages: s.messages.map((m) =>
             m.id === streaming.messageId
-              ? { ...m, status: 'error', error: event.message || '请求失败', content: m.content || '' }
+              ? { ...m, status: 'error', error: event.message || '请求失败', content: streaming.cards ? flattenMessageUiToMarkdown(m.content, undefined, streaming.cards) : m.content }
               : m
           )
         }))
@@ -2676,6 +2679,8 @@ export const useStore = create<Store>((set, get) => {
     },
 
     createMessageLink: async (fromNoteId, sessionId, messageId, quote) => {
+      const message = get().messages.find(m => m.id === messageId && m.sessionId === sessionId)
+      const cardRevision = message && cardAnswerRevision(message.content)
       const fromNote = get().notes.find((n) => n.id === fromNoteId)
       const session = get().sessions.find((s) => s.id === sessionId)
       if (!fromNote || !session) throw new Error('目标会话或笔记不存在')
@@ -2696,7 +2701,7 @@ export const useStore = create<Store>((set, get) => {
           id: uid(),
           resourceId: convRes.id,
           revision: convRes.revision,
-          selector: { type: 'message', messageId, quote: { exact: quote.slice(0, 140) } },
+          selector: { type: 'message', messageId, cardRevision, quote: { exact: quote.slice(0, 140) } },
           snapshot: { text: quote.slice(0, 140), label: `${session.title} · 回答` }
         }, tx)
         linkService.createLink({
@@ -2759,6 +2764,30 @@ export const useStore = create<Store>((set, get) => {
 
     setEnableWebSearch: (value) => {
       set((s) => ({ workspace: { ...s.workspace, enableWebSearch: value } }))
+      persist()
+    },
+
+    saveNoteCardProgress: (noteId, key, progress) => {
+      set(s => ({
+        notes: s.notes.map(note => note.id === noteId
+          ? { ...note, cardProgress: { ...note.cardProgress, [key]: progress } }
+          : note)
+      }))
+      // Progress belongs to the note, without editing its Markdown or undo stack.
+      persist(true)
+    },
+
+    saveCardProgress: (id, ordinal, progress) => {
+      set(s => ({
+        messages: s.messages.map(m => m.id === id
+          ? { ...m, cardProgress: { ...m.cardProgress, [ordinal]: progress } }
+          : m)
+      }))
+      persist()
+    },
+
+    setEnableSmartUi: (value) => {
+      set((s) => ({ workspace: { ...s.workspace, enableSmartUi: value } }))
       persist()
     },
 
@@ -2841,7 +2870,7 @@ export const useStore = create<Store>((set, get) => {
         } else {
           const { system, prompt } = buildCompactionPrompt({
             previousSummary,
-            turns: toCompact.map((m) => ({ id: m.id, role: m.role, content: m.content, status: m.status })),
+            turns: toCompact,
             docNames
           })
           summaryText = (await get().runStudioAI(system, prompt)).trim()

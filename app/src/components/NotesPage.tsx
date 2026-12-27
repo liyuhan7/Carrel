@@ -12,7 +12,9 @@ import { courseNameOf } from './CourseSelect'
 import { NoteModuleHost } from '../notes/NoteModuleHost'
 // <<< integration:note-capture-editing
 
-const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
+import { flattenMessageUiToMarkdown } from '../lib/intelligentUi'
+
+const plain = (body: string) => flattenMessageUiToMarkdown(body).replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
 
 export function NotesPage () {
   const notes = useStore((s) => s.notes)

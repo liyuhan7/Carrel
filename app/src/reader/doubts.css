@@ -1,6 +1,6 @@
 .doubt-page {
   white-space: nowrap; color: #835019; font-weight: 550; font-size: 12px;
-  padding: 3px 5px; border-radius: 5px;
+  padding: 3px 5px; border: 0; border-radius: 5px; background: transparent;
 }
 .doubt-page:hover { background: #f4e8d5; }
 .app .reader-foot { flex-wrap: wrap; height: auto; min-height: 32px; flex-basis: auto; padding-block: 3px; gap: 3px 10px; }

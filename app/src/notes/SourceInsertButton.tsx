@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { textCache, useStore } from '../store'
 import { truncate } from '../lib/format'
+import { flattenMessageUiToMarkdown } from '../lib/intelligentUi'
 import { useNoteUi, type CaptureSourceInput } from './ui'
 import { stripCiteMarkers } from './capture'
 import { annotationCapture } from './readerCapture'
@@ -219,13 +220,14 @@ export function SourceInsertButton ({
               ) : (
                 recentAnswers.map((msg) => {
                   const sess = sessions.find((s) => s.id === msg.sessionId)
-                  const clean = stripCiteMarkers(msg.content)
+                  const content = flattenMessageUiToMarkdown(msg.content, msg.cardProgress)
+                  const clean = stripCiteMarkers(content)
                   return (
                     <button
                       key={msg.id}
                       type="button"
                       className="menu-item"
-                      onClick={() => void linkMessage(msg.sessionId, msg.id, msg.content)}
+                      onClick={() => void linkMessage(msg.sessionId, msg.id, content)}
                     >
                       <span className="menu-name">{sess?.title || 'AI 会话'}</span>
                       <span className="menu-meta">{truncate(clean, 44)}</span>

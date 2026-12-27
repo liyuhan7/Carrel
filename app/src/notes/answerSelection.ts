@@ -45,6 +45,7 @@ export function selectedAnswerMarkdown (root: HTMLElement, range: Range): string
     if (!(node instanceof HTMLElement)) return ''
     const tag = node.tagName
     if (tag === 'BUTTON') return node.classList.contains('cite') ? node.dataset.marker ?? '' : ''
+    if (node.classList.contains('learn-math') && node.dataset.latex) return '$$\n' + node.dataset.latex + '\n$$\n\n'
     if (tag === 'BR') return '  \n'
     if (tag === 'HR') return '---\n\n'
     if (tag === 'EQ' || tag === 'EQN') {

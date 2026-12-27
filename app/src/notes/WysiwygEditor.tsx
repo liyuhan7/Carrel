@@ -14,6 +14,7 @@ import {
 } from 'react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import { EditorState } from '@tiptap/pm/state'
+import { CardNoteId } from './cardProgress'
 import { ActionDialog } from '../components/ActionDialog'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -23,7 +24,7 @@ import Highlight from '@tiptap/extension-highlight'
 import Link from '@tiptap/extension-link'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import 'katex/dist/katex.min.css'
-import { CsRefNode, MathBlockNode, MathInlineNode, NoteImageNode } from './editorNodes'
+import { CarrelUiNode, CsRefNode, MathBlockNode, MathInlineNode, NoteImageNode } from './editorNodes'
 import { docToMarkdown, editorBlockPosition, looksLikeMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
 import { saveBlobToNoteAsset } from './noteImageCache'
 import type { SourceStatusInput } from './sourceStatus'
@@ -147,7 +148,14 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   const [bubble, setBubble] = useState<BubbleState | null>(null)
   const [linkDraft, setLinkDraft] = useState<{ url: string; error?: string } | null>(null)
   const [inTable, setInTable] = useState(false)
+  const [convertUndo, setConvertUndo] = useState<string | null>(null)
   const [, setMetaTick] = useState(0)
+
+  useEffect(() => {
+    if (!convertUndo) return
+    const timer = setTimeout(() => setConvertUndo(null), 10000)
+    return () => clearTimeout(timer)
+  }, [convertUndo])
   const onLinkNoteLatest = useRef(onLinkNote)
   onLinkNoteLatest.current = onLinkNote
 
@@ -385,6 +393,11 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       }),
       MathInlineNode,
       MathBlockNode,
+      CarrelUiNode.configure({
+        onOpenRef: (id) => onOpenRefLatest.current(id),
+        getStatusInput: () => statusInputRef.current,
+        onCardConverted: (title) => setConvertUndo(title)
+      }),
       NoteImageNode.configure({ onOpenRef: id => onOpenRefLatest.current(id) })
     ],
     content: markdownToEditorHtml(markdown),
@@ -488,6 +501,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     },
     onUpdate: ({ editor: ed }) => {
       if (syncingRef.current || ed.isDestroyed) return
+      setConvertUndo(null)
       const nextMd = docToMarkdown(ed.getJSON() as ProseNode)
       if (nextMd !== lastEmittedRef.current) {
         lastEmittedRef.current = nextMd
@@ -536,6 +550,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         setWiki(null)
         setBubble(null)
         setInTable(false)
+        setConvertUndo(null)
         if (hostRef.current) hostRef.current.scrollTop = 0
       }
     } finally {
@@ -661,7 +676,33 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         </div>
       ) : null}
 
-      <EditorContent editor={editor} />
+      {convertUndo && editor ? (
+        <div className="wysiwyg-convert-undo" role="status" aria-live="polite">
+          <span>已将「{convertUndo}」转为正文</span>
+          <button
+            type="button"
+            className="wysiwyg-convert-undo-btn"
+            onClick={() => {
+              editor.chain().focus().undo().run()
+              setConvertUndo(null)
+            }}
+          >
+            撤回
+          </button>
+          <button
+            type="button"
+            className="wysiwyg-convert-undo-close"
+            aria-label="关闭提示"
+            onClick={() => setConvertUndo(null)}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+
+      <CardNoteId.Provider value={noteId}>
+        <EditorContent editor={editor} />
+      </CardNoteId.Provider>
 
       {linkDraft && editor && (
         <ActionDialog

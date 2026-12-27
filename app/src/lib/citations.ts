@@ -1,4 +1,5 @@
 import type { Citation, DocManifestEntry } from '../types'
+import { flattenMessageUiToMarkdown } from './intelligentUi.ts'
 
 export const INLINE_MARKER = /\[\[\s*(?:(c\d+)|(?:(D\d+)\s*[:：]\s*)?p\s*(\d+))\s*\]\]/gi
 
@@ -64,8 +65,9 @@ export function citationIndex (
     if (!numbers.has(c)) numbers.set(c, ordered.push(c))
   }
   let unverified = 0
-  // Code examples are rendered literally and do not consume numbers.
-  const prose = content.replace(/(`+|~{3,})[\s\S]*?\1/g, '')
+  // Code examples are rendered literally and do not consume numbers, while
+  // validated Intelligent UI blocks participate in citation ordering as prose.
+  const prose = flattenMessageUiToMarkdown(content).replace(/(`+|~{3,})[\s\S]*?\1/g, '')
   for (const [marker] of prose.matchAll(INLINE_MARKER)) {
     const { citation } = resolve(marker)
     if (citation) add(citation)

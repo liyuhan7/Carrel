@@ -318,3 +318,13 @@ export function IconImage (props: IconProps) {
     </Svg>
   )
 }
+
+export function IconLayoutCards (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.5" y="2.8" width="11" height="4.2" rx="1.2" />
+      <rect x="2.5" y="9" width="4.7" height="4.2" rx="1.2" />
+      <rect x="8.8" y="9" width="4.7" height="4.2" rx="1.2" />
+    </Svg>
+  )
+}

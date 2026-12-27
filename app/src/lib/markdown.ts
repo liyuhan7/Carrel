@@ -3,9 +3,19 @@ import texmath from 'markdown-it-texmath'
 import katex from 'katex'
 import type { Citation, DocManifestEntry } from '../types'
 import { citationIndex, INLINE_MARKER, type CitationTarget } from './citations.ts'
+import { highlightCodeHtml, normalizeCodeLanguage } from './highlight.ts'
 import { stripCiteLines } from './verify.ts'
 
-export const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
+export const md = new MarkdownIt({
+  html: false,
+  linkify: true,
+  breaks: true,
+  highlight: (str: string, lang: string): string => {
+    const normalized = normalizeCodeLanguage(lang)
+    const classAttr = normalized ? ` class="language-${escapeHtml(normalized)}"` : ''
+    return `<pre class="hljs"><code${classAttr}>${highlightCodeHtml(str, normalized)}</code></pre>`
+  }
+})
 
 md.use(texmath, {
   engine: katex,
@@ -82,6 +92,18 @@ md.renderer.rules.text = (tokens, idx, options, env, self) => {
   })
 }
 
+const defaultTableOpen = md.renderer.rules.table_open ??
+  ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
+
+const defaultTableClose = md.renderer.rules.table_close ??
+  ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
+
+md.renderer.rules.table_open = (tokens, idx, options, env, self) =>
+  `<div class="md-table-wrap">${defaultTableOpen(tokens, idx, options, env, self)}`
+
+md.renderer.rules.table_close = (tokens, idx, options, env, self) =>
+  `${defaultTableClose(tokens, idx, options, env, self)}</div>`
+
 export function renderAnswer (
   text: string,
   citations: Citation[] = [],
@@ -93,6 +115,21 @@ export function renderAnswer (
   })
 }
 
+export function renderAnswerInline (
+  text: string,
+  citations: Citation[] = [],
+  docRegistry: DocManifestEntry[] = [],
+  index = citationIndex(text, citations, docRegistry)
+): string {
+  return md.renderInline(stripCiteLines(text), {
+    answerChip: (marker: string) => chip(marker, index.resolve(marker), docRegistry)
+  })
+}
+
 export function renderNote (body: string, env?: Record<string, unknown>): string {
   return md.render(body, env)
+}
+
+export function renderNoteInline (body: string, env?: Record<string, unknown>): string {
+  return md.renderInline(body, env)
 }

@@ -3,6 +3,7 @@
 // 2. MathInlineNode — `$latex$` live KaTeX inline formula with inline editor
 // 3. MathBlockNode  — `$$latex$$` live KaTeX display formula with inline editor
 // 4. NoteImageNode  — `![alt](note-asset:id)` local-first image resolved from userData/note-assets
+// 5. CarrelUiNode   — `carrel-ui` interactive card with plain-text editor
 
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { AnnotationSource, AnnotationSources } from './AnnotationSource'
@@ -14,6 +15,13 @@ import katex from 'katex'
 import { resolveNoteImageUrl } from './noteImageCache'
 import type { SourceStatusInput } from './sourceStatus'
 import { sourceStatus } from './sourceStatus'
+import { IntelligentUiWidget } from '../components/chat/IntelligentUiWidgets'
+import { intelligentUiToMarkdown, parseIntelligentUiBlock } from '../lib/intelligentUi'
+import { CARD_TYPE_LABEL, cardToPlainText, isNoteCard, plainTextToCard } from '../lib/cardPlainText'
+import { CardNoteId, useNoteCardProgress } from './cardProgress'
+import { renderNoteMarkdown } from '../lib/markdownDoc'
+import { markdownToEditorHtml } from './markdownCodec'
+import '../components/chat/intelligentUi.css'
 
 // ─── 1. CsRefNode (Atomic Source Chip) ────────────────────────────────────
 
@@ -396,5 +404,258 @@ export const NoteImageNode = Image.extend<import('@tiptap/extension-image').Imag
 
   addNodeView () {
     return ReactNodeViewRenderer(NoteImageView)
+  }
+})
+
+// ─── 5. CarrelUiNode (```carrel-ui Interactive Note Card) ────────────────
+
+export interface CarrelUiOptions extends CsRefOptions {
+  onCardConverted?: (title: string) => void
+}
+
+function CarrelUiView ({ node, updateAttributes, deleteNode, selected, editor, getPos, extension }: NodeViewProps) {
+  const raw = String(node.attrs.raw ?? '')
+  const spec = useMemo(() => {
+    const parsed = parseIntelligentUiBlock(raw)
+    return parsed && isNoteCard(parsed) ? parsed : null
+  }, [raw])
+  const opts = extension.options as CarrelUiOptions
+  const statusInput = opts.getStatusInput()
+  const noteEnv = useMemo(() => ({
+    csref: (id: string) => {
+      const view = sourceStatus(id, statusInput)
+      return { status: view.status, title: view.title }
+    }
+  }), [statusInput])
+  const noteId = useContext(CardNoteId)
+  const position = getPos()
+  let occurrence = 0
+  if (position != null) editor.state.doc.nodesBetween(0, position, item => {
+    if (item.type.name === 'carrelUi' && item.attrs.raw === raw) occurrence++
+  })
+  const { progress, setProgress } = useNoteCardProgress(noteId, raw, occurrence)
+  const [mode, setMode] = useState<'view' | 'edit' | 'convert'>('view')
+  const [draftText, setDraftText] = useState('')
+  const [error, setError] = useState('')
+  const areaRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (mode !== 'edit') return
+    requestAnimationFrame(() => {
+      const el = areaRef.current
+      if (!el) return
+      el.focus()
+      el.style.height = 'auto'
+      el.style.height = `${Math.min(420, Math.max(120, el.scrollHeight))}px`
+    })
+  }, [mode])
+
+  const convertMarkdown = useMemo(() => {
+    if (mode !== 'convert' || !spec) return ''
+    return intelligentUiToMarkdown(spec, progress)
+  }, [mode, spec, progress])
+
+  const convertPreviewHtml = useMemo(() => {
+    if (!convertMarkdown) return ''
+    return renderNoteMarkdown(convertMarkdown).blocks.map((block) => block.html).join('')
+  }, [convertMarkdown])
+
+  const startEdit = () => {
+    if (!spec) return
+    setDraftText(cardToPlainText(spec))
+    setError('')
+    setMode('edit')
+  }
+
+  const commitEdit = () => {
+    if (!spec) return
+    const result = plainTextToCard(spec.type, draftText)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    updateAttributes({ raw: JSON.stringify(result.spec) })
+    setMode('view')
+    setError('')
+  }
+
+  const openConvertPreview = () => {
+    if (!spec) return
+    setError('')
+    setMode('convert')
+  }
+
+  const confirmConvertToPlain = () => {
+    if (!spec || !convertMarkdown) return
+    const html = markdownToEditorHtml(convertMarkdown)
+    const pos = typeof getPos === 'function' ? getPos() : undefined
+    if (typeof pos === 'number') {
+      const label = ('title' in spec && spec.title) ? spec.title : CARD_TYPE_LABEL[spec.type]
+      editor.chain().focus().insertContentAt({ from: pos, to: pos + node.nodeSize }, html).run()
+      opts.onCardConverted?.(label)
+    }
+  }
+
+  if (!spec) {
+    return (
+      <NodeViewWrapper className="wysiwyg-card-block" contentEditable={false}>
+        <div className="wysiwyg-card-invalid">
+          <span>卡片数据无法解析</span>
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => deleteNode()}>删除</button>
+        </div>
+      </NodeViewWrapper>
+    )
+  }
+
+  return (
+    <NodeViewWrapper
+      className={`wysiwyg-card-block${selected ? ' is-selected' : ''}${mode !== 'view' ? ' is-editing' : ''}`}
+      contentEditable={mode === 'edit' ? undefined : false}
+    >
+      {mode === 'edit' ? (
+        <div
+          className="wysiwyg-card-editor"
+          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="wysiwyg-card-editor-head" contentEditable={false}>
+            <strong>编辑 · {CARD_TYPE_LABEL[spec.type]}</strong>
+          </div>
+          <div className="wysiwyg-card-editor-body">
+            <textarea
+              ref={areaRef}
+              className="wysiwyg-card-textarea"
+              aria-label={`编辑${CARD_TYPE_LABEL[spec.type]}`}
+              value={draftText}
+              onChange={(e) => {
+                setDraftText(e.target.value)
+                if (error) setError('')
+                e.target.style.height = 'auto'
+                e.target.style.height = `${Math.min(420, Math.max(120, e.target.scrollHeight))}px`
+              }}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                  e.preventDefault()
+                  commitEdit()
+                } else if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setMode('view')
+                  setError('')
+                }
+              }}
+            />
+          </div>
+          {error ? <p className="wysiwyg-card-error" role="alert" contentEditable={false}>{error}</p> : null}
+          <div className="wysiwyg-card-editor-actions" contentEditable={false}>
+            <button type="button" className="btn btn-ghost btn-small" onClick={openConvertPreview}>
+              转为正文
+            </button>
+            <div className="wysiwyg-card-editor-right">
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => { setMode('view'); setError('') }}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary btn-small" onClick={commitEdit}>
+                完成
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : mode === 'convert' ? (
+        <div
+          className="wysiwyg-card-convert"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="wysiwyg-card-editor-head">
+            <strong>转为正文预览 · {CARD_TYPE_LABEL[spec.type]}</strong>
+          </div>
+          <div
+            className="wysiwyg-card-convert-preview note-reader"
+            aria-label="转为正文预览"
+            onClick={(event) => {
+              if ((event.target as Element).closest('a')) event.preventDefault()
+            }}
+            dangerouslySetInnerHTML={{ __html: convertPreviewHtml }}
+          />
+          <div className="wysiwyg-card-editor-actions">
+            <div className="wysiwyg-card-editor-right">
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => setMode('view')}>
+                取消
+              </button>
+              <button type="button" className="btn btn-primary btn-small" onClick={confirmConvertToPlain}>
+                确认转为正文
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div
+          className="wysiwyg-card-stage"
+          onClick={(event) => {
+            const link = (event.target as Element).closest<HTMLAnchorElement>('a[data-ref]')
+            if (!link) return
+            event.preventDefault()
+            event.stopPropagation()
+            if (link.dataset.ref) opts.onOpenRef(link.dataset.ref)
+          }}
+        >
+          <div className="wysiwyg-card-bar">
+            <button type="button" onClick={startEdit}>编辑</button>
+            <button type="button" onClick={openConvertPreview}>转为正文</button>
+            <button type="button" className="is-danger" onClick={() => deleteNode()}>删除</button>
+          </div>
+          <IntelligentUiWidget
+            spec={spec}
+            mode="note"
+            noteEnv={noteEnv}
+            progress={progress}
+            onProgress={setProgress}
+          />
+        </div>
+      )}
+    </NodeViewWrapper>
+  )
+}
+
+export const CarrelUiNode = Node.create<CarrelUiOptions>({
+  name: 'carrelUi',
+  group: 'block',
+  atom: true,
+  selectable: true,
+
+  addOptions () {
+    return {
+      onOpenRef: () => {},
+      getStatusInput: () => ({ links: {}, anchors: {}, resources: {}, notes: [], files: [], refs: [] }),
+      onCardConverted: undefined
+    }
+  },
+
+  addAttributes () {
+    return {
+      raw: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-carrel-ui') || ''
+      }
+    }
+  },
+
+  parseHTML () {
+    return [{ tag: 'div[data-carrel-ui]' }]
+  },
+
+  renderHTML ({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-carrel-ui': HTMLAttributes.raw })]
+  },
+
+  addNodeView () {
+    return ReactNodeViewRenderer(CarrelUiView, {
+      stopEvent: ({ event }) => {
+        const target = event.target instanceof Element ? event.target : null
+        return Boolean(target?.closest('.wysiwyg-card-editor, .wysiwyg-card-convert, textarea, input, button, select, a[data-ref]'))
+      },
+      ignoreMutation: () => true
+    })
   }
 })

@@ -103,7 +103,7 @@ export function createContentIndex(options: ContentIndexOptions = {}): ContentIn
   const normalizedOf = (unit: ContentUnit): NormalizedText => {
     const cached = normalCache.get(unit.id)
     if (cached) return cached.normalized
-    const normalized = normalizeText(unit.text)
+    const normalized = normalizeText(unit.searchText ?? unit.text)
     normalCache.set(unit.id, { normalized })
     return normalized
   }
@@ -132,7 +132,7 @@ export function createContentIndex(options: ContentIndexOptions = {}): ContentIn
           resourceId,
           resourceKind: meta.kind,
           title: meta.title,
-          text: unit.text,
+          text: unit.searchText ?? unit.text,
           revision,
           indexedAt
         })
@@ -227,7 +227,8 @@ export function createContentIndex(options: ContentIndexOptions = {}): ContentIn
           continue
         }
         for (const unit of unitsByResource.get(entry.resourceId) ?? []) {
-          if (!unit.text) continue
+          const text = unit.searchText ?? unit.text
+          if (!text) continue
           const normalized = normalizedOf(unit)
           let score = 0
           let firstAt = -1
@@ -259,13 +260,13 @@ export function createContentIndex(options: ContentIndexOptions = {}): ContentIn
           if (terms.every((term) => titleNorm.includes(term))) score += 4
           if (normalized.text.includes(terms.join(''))) score += 2
 
-          const span = originalSpan(unit.text, normalized, firstAt, firstLength)
-          const exact = unit.text.slice(span.start, span.end).trim() || unit.text.slice(0, 120)
+          const span = originalSpan(text, normalized, firstAt, firstLength)
+          const exact = text.slice(span.start, span.end).trim() || text.slice(0, 120)
           results.push({
             unitId: unit.id,
             resourceId: entry.resourceId,
             score,
-            snippet: snippetAround(unit.text, normalized, firstAt, firstLength),
+            snippet: snippetAround(text, normalized, firstAt, firstLength),
             locator: locatorOf(unit, exact)
           })
         }

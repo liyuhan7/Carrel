@@ -202,7 +202,8 @@ test('assembleContext includes web search guidance without leaking meta-rules', 
     enableWebSearch: false
   })
   assert.equal(off.webSearchEnabled, false)
-  assert.ok(off.system.includes('只依据'))
+  assert.match(off.system, /可自然补充通用知识/)
+  assert.doesNotMatch(off.system, /联网搜索工具|资料不足时直接说明/)
 
   // Custom / discovered models without static catalog capabilities still support tools.
   const customConn = {

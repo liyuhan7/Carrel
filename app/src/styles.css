@@ -1472,40 +1472,6 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   color: var(--bg-surface);
 }
 
-.reasoning-box {
-  margin-bottom: 2px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--surface-2);
-  padding: 5px 9px;
-  max-width: 70ch;
-}
-.reasoning-toggle {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  font-size: var(--type-meta);
-  color: var(--muted);
-  cursor: pointer;
-}
-.reasoning-toggle:hover { color: var(--ink); }
-.reasoning-body {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border-default);
-  font-size: var(--type-support);
-  line-height: 1.6;
-  color: var(--muted);
-  white-space: pre-wrap;
-  max-height: 220px;
-  overflow: auto;
-}
-
 .ctx-pop { display: flex; flex-direction: column; gap: 8px; padding: 2px 4px; }
 .ctx-cap-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--type-meta); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ctx-mode-pill { padding: 1px 6px; border-radius: 999px; font-size: var(--type-meta); background: var(--brand-soft); color: var(--accent); font-weight: 500; }

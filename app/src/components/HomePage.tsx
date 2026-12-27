@@ -4,6 +4,7 @@ import { homeReading } from '../reader/homeReading'
 import { readingProgress } from '../reader/readingProgress'
 import type { FileRec, Session } from '../types'
 import { formatTime, greeting } from '../lib/format'
+import { flattenMessageUiToMarkdown } from '../lib/intelligentUi'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { PendingDoubts } from '../reader/components/Doubts'
@@ -16,7 +17,7 @@ import '../pages-polish.css'
 
 const RECENT_NOTE_LIMIT = 3
 
-const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
+const plain = (body: string) => flattenMessageUiToMarkdown(body).replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
 
 function ReadingCard ({ file, action }: { file: FileRec; action: string }) {
   const course = useStore(s => courseNameOf(file.courseId, s.courses))

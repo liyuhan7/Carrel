@@ -1,0 +1,476 @@
+// Pure, DOM-free protocol, Zod schema validation, streaming block parser, and
+// Markdown fallback converter for Carrel's chat Intelligent UI blocks.
+import { learningMarkdown, learningSchemas, type CardProgress, type LearningProgress } from './learningCards.ts'
+import type { CardPolicy } from './cardPolicy.ts'
+import { z } from 'zod'
+
+const nonEmptyText = z.string().trim().min(1)
+const optionalText = z.string().trim().optional().transform((v) => (v && v.length > 0 ? v : undefined))
+
+export const calloutBlockSchema = z.object({
+  type: z.literal('callout'),
+  variant: z.enum(['summary', 'definition', 'pitfall', 'tip']).catch('summary'),
+  title: nonEmptyText,
+  body: optionalText,
+  bullets: z.array(nonEmptyText).max(8).optional()
+}).refine((item) => Boolean(item.body || (item.bullets && item.bullets.length > 0)), {
+  message: 'Callout requires body or bullets'
+})
+
+const comparisonRowSchema = z.object({
+  dimension: nonEmptyText,
+  values: z.array(z.string().trim()).min(2).max(4),
+  highlight: z.boolean().optional()
+})
+
+export const comparisonBlockSchema = z.object({
+  type: z.literal('comparison'),
+  title: optionalText,
+  subjects: z.array(nonEmptyText).min(2).max(4),
+  rows: z.array(comparisonRowSchema).min(1).max(12),
+  takeaway: optionalText
+}).transform((data) => ({
+  ...data,
+  rows: data.rows.map((row) => ({
+    ...row,
+    values: data.subjects.map((_, idx) => row.values[idx]?.trim() || '—')
+  }))
+}))
+
+const stepItemSchema = z.object({
+  title: nonEmptyText,
+  summary: optionalText,
+  detail: nonEmptyText
+})
+
+export const stepsBlockSchema = z.object({
+  type: z.literal('steps'),
+  title: optionalText,
+  steps: z.array(stepItemSchema).min(2).max(10),
+  defaultExpanded: z.enum(['first', 'all']).optional()
+})
+
+const tabItemSchema = z.object({
+  label: nonEmptyText,
+  content: nonEmptyText
+})
+
+export const tabsBlockSchema = z.object({
+  type: z.literal('tabs'),
+  title: optionalText,
+  tabs: z.array(tabItemSchema).min(2).max(6)
+})
+
+export const intelligentUiBlockSchema = z.discriminatedUnion('type', [
+  calloutBlockSchema,
+  comparisonBlockSchema,
+  stepsBlockSchema,
+  tabsBlockSchema,
+  ...learningSchemas
+])
+
+export type CalloutBlock = z.infer<typeof calloutBlockSchema>
+export type ComparisonBlock = z.infer<typeof comparisonBlockSchema>
+export type StepsBlock = z.infer<typeof stepsBlockSchema>
+export type TabsBlock = z.infer<typeof tabsBlockSchema>
+export type IntelligentUiBlock = z.infer<typeof intelligentUiBlockSchema>
+export type IntelligentUiType = IntelligentUiBlock['type']
+
+export type MessageSegment =
+  | { kind: 'markdown'; content: string }
+  | { kind: 'code'; language: string; code: string; closed: boolean }
+  | { kind: 'ui'; spec: IntelligentUiBlock }
+  | { kind: 'ui-pending'; uiType: IntelligentUiType | null }
+
+export const CALLOUT_VARIANT_LABEL: Record<CalloutBlock['variant'], string> = {
+  summary: '核心结论',
+  definition: '概念定义',
+  pitfall: '易错点',
+  tip: '学习提示'
+}
+
+export const PENDING_UI_LABEL: Record<IntelligentUiType, string> = {
+  callout: '正在整理要点卡片…',
+  comparison: '正在整理概念对比…',
+  steps: '正在整理分步推导…',
+  tabs: '正在整理多视角解析…',
+  timeline: '正在梳理时间线…',
+  diagram: '正在梳理关系…',
+  'prompt-form': '正在整理选项…',
+  'pros-cons': '正在整理观点…',
+  checklist: '正在整理清单…',
+  flashcards: '正在制作记忆卡…',
+  quiz: '正在准备题目…',
+  formula: '正在整理公式…',
+  chart: '正在整理数据…',
+  simulator: '正在准备实验…'
+}
+
+const UI_FENCE_LANG = /^(?:carrel-ui|ui)$/i
+const FENCE_OPEN = /^[ \t]{0,3}(`{3,}|~{3,})([^\n]*)$/
+
+function stripTrailingCommas (raw: string): string {
+  return raw.replace(/,\s*([}\]])/g, '$1')
+}
+
+function tryJsonParse (raw: string): unknown {
+  const trimmed = raw.trim().replace(/^\uFEFF/, '')
+  if (!trimmed) return null
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    // Rescue minor trailing commas often emitted by LLMs.
+    try {
+      return JSON.parse(stripTrailingCommas(trimmed))
+    } catch {
+      return null
+    }
+  }
+}
+
+export function parseIntelligentUiBlock (raw: string): IntelligentUiBlock | null {
+  const parsed = tryJsonParse(raw)
+  if (!parsed || typeof parsed !== 'object') return null
+  const result = intelligentUiBlockSchema.safeParse(parsed)
+  return result.success ? result.data : null
+}
+
+export function detectPendingUiType (raw: string): IntelligentUiType | null {
+  const match = raw.match(/"type"\s*:\s*"([a-z-]+)"/)
+  return match && Object.hasOwn(PENDING_UI_LABEL, match[1]) ? match[1] as IntelligentUiType : null
+}
+
+function escapeTableCell (value: string): string {
+  return value.replace(/\|/g, '\\|').replace(/\r?\n+/g, ' ').trim()
+}
+
+/** Converts a validated Intelligent UI block into clean, citation-preserving Markdown. */
+export function intelligentUiToMarkdown (spec: IntelligentUiBlock, state?: CardProgress): string {
+  switch (spec.type) {
+    case 'callout': {
+      const label = CALLOUT_VARIANT_LABEL[spec.variant]
+      const lines: string[] = [`> **${label} · ${spec.title}**`]
+      if (spec.body) {
+        lines.push('>')
+        for (const line of spec.body.split(/\r?\n/)) {
+          lines.push(line.trim() ? `> ${line}` : '>')
+        }
+      }
+      if (spec.bullets?.length) {
+        lines.push('>')
+        for (const bullet of spec.bullets) {
+          lines.push(`> - ${bullet}`)
+        }
+      }
+      return lines.join('\n')
+    }
+
+    case 'comparison': {
+      const parts: string[] = []
+      if (spec.title) parts.push(`**${spec.title}**`)
+      const header = ['维度', ...spec.subjects].map(escapeTableCell)
+      const divider = header.map(() => '---')
+      const rows = spec.rows.map((row) =>
+        [row.dimension, ...row.values].map(escapeTableCell)
+      )
+      parts.push([
+        `| ${header.join(' | ')} |`,
+        `| ${divider.join(' | ')} |`,
+        ...rows.map((cells) => `| ${cells.join(' | ')} |`)
+      ].join('\n'))
+      if (spec.takeaway) parts.push(spec.takeaway)
+      return parts.join('\n\n')
+    }
+
+    case 'steps': {
+      const parts: string[] = []
+      if (spec.title) parts.push(`**${spec.title}**`)
+      const list = spec.steps.map((step, index) => {
+        const heading = step.summary
+          ? `${index + 1}. **${step.title}**：${step.summary}`
+          : `${index + 1}. **${step.title}**`
+        const detail = step.detail
+          .split(/\r?\n/)
+          .map((line) => (line.trim() ? `   ${line}` : ''))
+          .join('\n')
+        return `${heading}\n${detail}`
+      })
+      parts.push(list.join('\n\n'))
+      return parts.join('\n\n')
+    }
+
+    case 'tabs': {
+      const parts: string[] = []
+      if (spec.title) parts.push(`**${spec.title}**`)
+      for (const tab of spec.tabs) {
+        parts.push(`**${tab.label}**\n\n${tab.content}`)
+      }
+      return parts.join('\n\n')
+    }
+    default: return learningMarkdown(spec, state)
+  }
+}
+
+interface RawFenceBlock {
+  startLine: number
+  endLine: number
+  info: string
+  body: string
+  closed: boolean
+  raw: string
+}
+
+function scanFences (lines: string[]): RawFenceBlock[] {
+  const blocks: RawFenceBlock[] = []
+  let open: { startLine: number; char: string; len: number; info: string; bodyLines: string[]; rawLines: string[] } | null = null
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (!open) {
+      const match = line.match(FENCE_OPEN)
+      if (match) {
+        const marker = match[1]
+        const info = match[2].trim()
+        // CommonMark: backtick info strings cannot contain backticks.
+        if (marker[0] === '`' && info.includes('`')) continue
+        open = {
+          startLine: i,
+          char: marker[0],
+          len: marker.length,
+          info,
+          bodyLines: [],
+          rawLines: [line]
+        }
+      }
+      continue
+    }
+
+    open.rawLines.push(line)
+    const closePattern = new RegExp(`^[ \\t]{0,3}${open.char}{${open.len},}[ \\t]*$`)
+    if (closePattern.test(line)) {
+      blocks.push({
+        startLine: open.startLine,
+        endLine: i,
+        info: open.info,
+        body: open.bodyLines.join('\n'),
+        closed: true,
+        raw: open.rawLines.join('\n')
+      })
+      open = null
+    } else {
+      open.bodyLines.push(line)
+    }
+  }
+
+  if (open) {
+    blocks.push({
+      startLine: open.startLine,
+      endLine: lines.length - 1,
+      info: open.info,
+      body: open.bodyLines.join('\n'),
+      closed: false,
+      raw: open.rawLines.join('\n')
+    })
+  }
+
+  return blocks
+}
+
+function readableFallback (body: string) {
+  const trimmed = body.trimStart()
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return body
+  const data = tryJsonParse(body)
+  if (!data || typeof data !== 'object') return ''
+  const fields = ['body', 'detail', 'explanation', 'content', 'takeaway', 'summary']
+  const parts = fields.map(key => (data as Record<string, unknown>)[key])
+    .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
+  return [...new Set(parts)].join('\n\n')
+}
+
+function allowed (spec: IntelligentUiBlock, policy: CardPolicy, count: number) {
+  return count < policy.limit && policy.types.includes(spec.type)
+}
+
+function pushMarkdown (segments: MessageSegment[], text: string) {
+  if (!text.trim()) return
+  const prev = segments.at(-1)
+  if (prev?.kind === 'markdown') {
+    prev.content = `${prev.content}\n\n${text.trim()}`
+  } else {
+    segments.push({ kind: 'markdown', content: text.trim() })
+  }
+}
+
+/** Splits an assistant message into alternating Markdown, code, and Intelligent UI segments. */
+export function parseMessageSegments (raw: string, isStreaming = false, policy?: CardPolicy): MessageSegment[] {
+  if (!raw.trim()) return []
+  const lines = raw.split(/\r?\n/)
+  const fences = scanFences(lines)
+  if (fences.length === 0) return [{ kind: 'markdown', content: raw }]
+
+  const segments: MessageSegment[] = []
+  let count = 0
+  let cursor = 0
+
+  for (const block of fences) {
+    if (block.startLine > cursor) {
+      pushMarkdown(segments, lines.slice(cursor, block.startLine).join('\n'))
+    }
+    const langToken = block.info.split(/\s+/)[0] ?? ''
+    if (UI_FENCE_LANG.test(langToken)) {
+      if (!block.closed && isStreaming) {
+        const uiType = detectPendingUiType(block.body)
+        if (!policy || (count < policy.limit && (!uiType || policy.types.includes(uiType)))) {
+          segments.push({ kind: 'ui-pending', uiType })
+        }
+      } else {
+        const spec = parseIntelligentUiBlock(block.body)
+        if (spec) {
+          if (policy && !allowed(spec, policy, count)) pushMarkdown(segments, intelligentUiToMarkdown(spec))
+          else {
+            count++
+            segments.push({ kind: 'ui', spec })
+          }
+        } else {
+          pushMarkdown(segments, readableFallback(block.body))
+        }
+      }
+    } else {
+      segments.push({
+        kind: 'code',
+        language: langToken,
+        code: block.body,
+        closed: block.closed
+      })
+    }
+    cursor = block.endLine + 1
+  }
+
+  if (cursor < lines.length) {
+    pushMarkdown(segments, lines.slice(cursor).join('\n'))
+  }
+
+  return segments
+}
+
+/**
+ * Replaces valid `carrel-ui` fenced blocks with clean Markdown while keeping
+ * ordinary prose, `@cite` lines, and regular code blocks untouched.
+ */
+export function flattenMessageUiToMarkdown (raw: string, progress?: LearningProgress, keep?: CardPolicy): string {
+  if (!raw || !/(?:carrel-ui|\bui\b)/i.test(raw)) return raw
+  const lines = raw.split(/\r?\n/)
+  const fences = scanFences(lines)
+  const uiBlocks = fences.filter((block) => UI_FENCE_LANG.test(block.info.split(/\s+/)[0] ?? ''))
+  if (uiBlocks.length === 0) return raw
+
+  const out: string[] = []
+  let cursor = 0
+  let ordinal = 0
+  for (const block of uiBlocks) {
+    if (block.startLine > cursor) {
+      out.push(lines.slice(cursor, block.startLine).join('\n'))
+    }
+    const spec = parseIntelligentUiBlock(block.body)
+    if (spec) {
+      if (keep && allowed(spec, keep, ordinal)) {
+        out.push(block.raw)
+        ordinal++
+      } else {
+        out.push(intelligentUiToMarkdown(spec, progress?.[ordinal]))
+        if (!keep) ordinal++
+      }
+    } else {
+      out.push(readableFallback(block.body))
+    }
+    cursor = block.endLine + 1
+  }
+  if (cursor < lines.length) {
+    out.push(lines.slice(cursor).join('\n'))
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+const SKIP_TEXT_KEYS = new Set([
+  'type', 'variant', 'kind', 'mode', 'view', 'origin', 'id', 'expression', 'latex', 'symbol', 'defaultExpanded'
+])
+
+function mapCardStrings (value: unknown, transform: (text: string) => string, parentType?: string): unknown {
+  if (typeof value === 'string') return transform(value)
+  if (Array.isArray(value)) return value.map((item) => mapCardStrings(item, transform, parentType))
+  if (!value || typeof value !== 'object') return value
+  const record = value as Record<string, unknown>
+  const currentType = typeof record.type === 'string' ? record.type : parentType
+  const next: Record<string, unknown> = {}
+  for (const [key, val] of Object.entries(record)) {
+    if (SKIP_TEXT_KEYS.has(key)) {
+      next[key] = val
+    } else if (currentType === 'diagram' && (key === 'label' || key === 'from')) {
+      next[key] = val
+    } else {
+      next[key] = mapCardStrings(val, transform, currentType)
+    }
+  }
+  return next
+}
+
+/**
+ * Prepares assistant content for note capture: keeps valid non-`prompt-form`
+ * `carrel-ui` cards as fenced blocks, drops `prompt-form`, and applies
+ * `transformText` to prose segments and card prose fields while leaving
+ * ordinary code blocks untouched.
+ */
+export function transformMessageForNoteCapture (
+  raw: string,
+  transformText: (part: string) => string
+): string {
+  const lines = raw.split(/\r?\n/)
+  const fences = scanFences(lines)
+  if (fences.length === 0) return transformText(raw).trim()
+
+  const out: string[] = []
+  let cursor = 0
+  for (const block of fences) {
+    if (block.startLine > cursor) {
+      out.push(transformText(lines.slice(cursor, block.startLine).join('\n')))
+    }
+    const langToken = block.info.split(/\s+/)[0] ?? ''
+    if (UI_FENCE_LANG.test(langToken)) {
+      const spec = parseIntelligentUiBlock(block.body)
+      if (spec) {
+        if (spec.type !== 'prompt-form') {
+          const transformed = mapCardStrings(spec, transformText)
+          const checked = intelligentUiBlockSchema.safeParse(transformed)
+          if (checked.success) {
+            out.push('```carrel-ui\n' + JSON.stringify(checked.data) + '\n```')
+          } else if (spec.type === 'chart' && spec.origin === '资料') {
+            const relaxed = intelligentUiBlockSchema.safeParse({
+              ...(transformed as Record<string, unknown>),
+              origin: '示例数据',
+              source: undefined
+            })
+            out.push(relaxed.success
+              ? '```carrel-ui\n' + JSON.stringify(relaxed.data) + '\n```'
+              : transformText(intelligentUiToMarkdown(spec)))
+          } else {
+            out.push(transformText(intelligentUiToMarkdown(spec)))
+          }
+        }
+      } else {
+        const fallback = readableFallback(block.body)
+        if (fallback) out.push(transformText(fallback))
+      }
+    } else {
+      out.push(block.raw)
+    }
+    cursor = block.endLine + 1
+  }
+  if (cursor < lines.length) {
+    out.push(transformText(lines.slice(cursor).join('\n')))
+  }
+  return out.filter((part) => part.trim().length > 0).join('\n\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+export function prepareMessageUiForNote (raw: string): string {
+  return transformMessageForNoteCapture(raw, (text) => text)
+}

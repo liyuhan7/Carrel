@@ -12,7 +12,9 @@ import { useNoteUi } from './ui'
 import './notes.css'
 import { useModalA11y } from '../lib/useModalA11y'
 
-const plain = (body: string) => body.replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
+import { flattenMessageUiToMarkdown } from '../lib/intelligentUi'
+
+const plain = (body: string) => flattenMessageUiToMarkdown(body).replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
 
 export function NoteModuleHost ({ onNewNote = openNewNote }: { onNewNote?: () => void }) {
   const captureSource = useNoteUi((s) => s.captureSource)

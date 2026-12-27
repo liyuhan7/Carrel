@@ -8,7 +8,7 @@ import { resolveNoteImageUrl } from './noteImageCache'
 import { sourceStatus, type SourceStatusInput } from './sourceStatus'
 import { IntelligentUiWidget } from '../components/chat/IntelligentUiWidgets'
 import type { IntelligentUiBlock } from '../lib/intelligentUi'
-import type { CardProgress } from '../lib/learningCards'
+import { useNoteCardProgress } from './cardProgress'
 import '../components/chat/intelligentUi.css'
 import './noteReader.css'
 
@@ -21,11 +21,13 @@ const ReadingContent = memo(function ReadingContent ({ html }: { html: string })
   return <div dangerouslySetInnerHTML={{ __html: html }} />
 })
 
-function ReadingCard ({ spec, statusInput }: {
+function ReadingCard ({ spec, statusInput, noteId, occurrence }: {
+  noteId: string
+  occurrence: number
   spec: Exclude<IntelligentUiBlock, { type: 'prompt-form' }>
   statusInput: SourceStatusInput
 }) {
-  const [progress, setProgress] = useState<CardProgress | undefined>(undefined)
+  const { progress, setProgress } = useNoteCardProgress(noteId, JSON.stringify(spec), occurrence)
   const noteEnv = useMemo(() => ({
     csref: (id: string) => {
       const view = sourceStatus(id, statusInput)
@@ -52,6 +54,16 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
   const [reflect, setReflect] = useState(false)
   const [revealed, setRevealed] = useState<Set<number>>(new Set())
   const { blocks, headings } = useMemo(() => renderNoteMarkdown(body), [body])
+  const occurrences = useMemo(() => {
+    const counts = new Map<string, number>()
+    return blocks.map(({ uiSpec }) => {
+      if (!uiSpec) return 0
+      const raw = JSON.stringify(uiSpec)
+      const count = counts.get(raw) ?? 0
+      counts.set(raw, count + 1)
+      return count
+    })
+  }, [blocks])
   const storedBlocks = useStore(s => s.noteBlocks[noteId])
   const cues = useMemo(() => {
     const origins = originsByOffset(noteId, storedBlocks ?? [], statusInput)
@@ -213,7 +225,7 @@ export const NoteReader = forwardRef<NoteReaderHandle, NoteReaderProps>(function
               )}
               <div hidden={hidden}>
                 {block.uiSpec
-                  ? <ReadingCard spec={block.uiSpec} statusInput={statusInput} />
+                  ? <ReadingCard spec={block.uiSpec} statusInput={statusInput} noteId={noteId} occurrence={occurrences[i]} />
                   : <ReadingContent html={block.html} />}
               </div>
             </div>

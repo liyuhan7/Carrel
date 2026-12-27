@@ -124,6 +124,7 @@ export interface NoteRef {
 
 export interface Note {
   id: string
+  cardProgress?: Record<string, import('./lib/learningCards').CardProgress>
   title: string
   body: string
   refs: NoteRef[]

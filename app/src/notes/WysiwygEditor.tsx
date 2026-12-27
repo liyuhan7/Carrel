@@ -14,6 +14,7 @@ import {
 } from 'react'
 import { useEditor, EditorContent, type Editor } from '@tiptap/react'
 import { EditorState } from '@tiptap/pm/state'
+import { CardNoteId } from './cardProgress'
 import { ActionDialog } from '../components/ActionDialog'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -699,7 +700,9 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         </div>
       ) : null}
 
-      <EditorContent editor={editor} />
+      <CardNoteId.Provider value={noteId}>
+        <EditorContent editor={editor} />
+      </CardNoteId.Provider>
 
       {linkDraft && editor && (
         <ActionDialog

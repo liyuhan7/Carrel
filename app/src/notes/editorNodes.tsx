@@ -18,7 +18,7 @@ import { sourceStatus } from './sourceStatus'
 import { IntelligentUiWidget } from '../components/chat/IntelligentUiWidgets'
 import { intelligentUiToMarkdown, parseIntelligentUiBlock } from '../lib/intelligentUi'
 import { CARD_TYPE_LABEL, cardToPlainText, isNoteCard, plainTextToCard } from '../lib/cardPlainText'
-import type { CardProgress } from '../lib/learningCards'
+import { CardNoteId, useNoteCardProgress } from './cardProgress'
 import { renderNoteMarkdown } from '../lib/markdownDoc'
 import { markdownToEditorHtml } from './markdownCodec'
 import '../components/chat/intelligentUi.css'
@@ -427,7 +427,13 @@ function CarrelUiView ({ node, updateAttributes, deleteNode, selected, editor, g
       return { status: view.status, title: view.title }
     }
   }), [statusInput])
-  const [progress, setProgress] = useState<CardProgress | undefined>(undefined)
+  const noteId = useContext(CardNoteId)
+  const position = getPos()
+  let occurrence = 0
+  if (position != null) editor.state.doc.nodesBetween(0, position, item => {
+    if (item.type.name === 'carrelUi' && item.attrs.raw === raw) occurrence++
+  })
+  const { progress, setProgress } = useNoteCardProgress(noteId, raw, occurrence)
   const [mode, setMode] = useState<'view' | 'edit' | 'convert'>('view')
   const [draftText, setDraftText] = useState('')
   const [error, setError] = useState('')

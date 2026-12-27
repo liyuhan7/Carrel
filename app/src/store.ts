@@ -236,6 +236,7 @@ interface Store extends PersistedState {
   setEnableStudyTools: (value: boolean) => void
   setEnableWebSearch: (value: boolean) => void
   saveCardProgress: (id: string, ordinal: number, progress: CardProgress) => void
+  saveNoteCardProgress: (noteId: string, key: string, progress: CardProgress) => void
   setEnableSmartUi: (value: boolean) => void
   setReasoningEffort: (value: ReasoningEffort) => void
   // Study Studio
@@ -2764,6 +2765,16 @@ export const useStore = create<Store>((set, get) => {
     setEnableWebSearch: (value) => {
       set((s) => ({ workspace: { ...s.workspace, enableWebSearch: value } }))
       persist()
+    },
+
+    saveNoteCardProgress: (noteId, key, progress) => {
+      set(s => ({
+        notes: s.notes.map(note => note.id === noteId
+          ? { ...note, cardProgress: { ...note.cardProgress, [key]: progress } }
+          : note)
+      }))
+      // Progress belongs to the note, without editing its Markdown or undo stack.
+      persist(true)
     },
 
     saveCardProgress: (id, ordinal, progress) => {

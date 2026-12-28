@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import { createContentIndex } from '../src/index/contentIndex.ts'
 import { planLegacyRefMigration } from '../src/index/migrate.ts'
+import { migrateLegacyRefs } from '../src/index/migrationRuntime.ts'
 import { createRelationIndex } from '../src/index/relations.ts'
 import { createAnchorResolver } from '../src/index/resolver.ts'
 import { planResourceSync, resourceIdFor } from '../src/index/resources.ts'
@@ -678,6 +679,28 @@ test('NoteRef migration creates a quote link with a snapshot and is idempotent',
   // Original data is preserved.
   assert.equal(legacyNote.refs.length, 1)
   assert.equal(legacyNote.refs[0].quote, QUOTE)
+})
+
+test('reused anchors do not restart migration and autosave on every index sync', async () => {
+  const files = [fileRecord]
+  const notes = [legacyNote]
+  const plan = planLegacyRefMigration({ resources: {}, anchors: {}, links: {}, files, notes })
+  const link = plan.linkInputs[0]
+  // createOrReuse may use either endpoint from an earlier capture under a
+  // different id, even though the migration allocated deterministic ids.
+  const anchors = {
+    previousNote: { ...plan.anchors[link.fromAnchorId], id: 'previousNote' },
+    previousQuote: { ...plan.anchors[link.toAnchorId], id: 'previousQuote' }
+  }
+  for (const id of [link.id, legacyNote.refs[0].id]) {
+    const links = { [id]: { ...link, id, fromAnchorId: 'previousNote', toAnchorId: 'previousQuote' } }
+    const unchanged = await migrateLegacyRefs({
+      resources: plan.resources, anchors, links, files, notes,
+      transactions: { run: () => assert.fail('completed migration must not request a write') }
+    })
+    assert.deepEqual(unchanged.anchors, anchors)
+    assert.deepEqual(unchanged.links, links)
+  }
 })
 
 test('NoteRef migration keeps snapshots when the file is gone and skips empty quotes', () => {

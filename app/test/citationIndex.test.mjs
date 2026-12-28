@@ -2,14 +2,76 @@ import { previewPosition } from '../src/evidence/previewPosition.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { parseAnswerMulti, parseAnswer } from '../src/lib/verify.ts'
-import { citationGroups, citationIndex } from '../src/lib/citations.ts'
-import { renderAnswer } from '../src/lib/markdown.ts'
+import { citationGroups, citationIndex, messageCitationIndex } from '../src/lib/citations.ts'
+import { renderAnswer, renderAnswerInline } from '../src/lib/markdown.ts'
 import { locateQuote } from '../src/lib/domPreview.ts'
 
 const docs = [
   { docKey: 'D1', fileId: 'one', fileName: '讲义.pdf', pages: ['第一条依据 第二条依据 第三条依据 a == b'] },
   { docKey: 'D2', fileId: 'two', fileName: '讲义.pdf', pages: ['另一份讲义 a != b'] }
 ]
+
+const cropAnswer = {
+  fileId: 'one', page: 31, withImage: true, role: 'assistant', status: 'done',
+  evidence: { region: true, hash: 'v1', rects: [[.1, .25, .5, .5]] },
+  contextReceipt: { mode: 'selection', fileCount: 1, pagesIncluded: 1 },
+  docRegistry: docs.slice(0, 1), content: '图中比较[[c1]][[C1]][[c2]]', citations: []
+}
+
+test('a single screenshot groups repeated orphan ids from the answer and comparison card without manufacturing text evidence', () => {
+  const prose = '自然标记快 52 秒。[[c4]][[c3]][[c5]][[c7]][[c2]][[c9]]'
+  const rows = [
+    { dimension: '均值', values: ['698 s [[c4]]', '750 s [[c4]]'] },
+    { dimension: '误差', values: ['117 [[c8]][[c6]]', '14 [[c8]]'] },
+    { dimension: '检验', values: ['0.32 [[c5]]', '5.78 [[c7]]'] }
+  ]
+  const card = { type: 'comparison', title: '两种比较', subjects: ['直接', '配对'], rows }
+  const content = [prose, '~~~carrel-ui', JSON.stringify(card), '~~~', '`[[c100]]`'].join('\n')
+  const message = { ...cropAnswer, content }
+  const index = messageCitationIndex(message)
+  assert.deepEqual(index.region, { fileId: 'one', page: 31, box: cropAnswer.evidence.rects[0] })
+  assert.deepEqual(index.ordered, [])
+  assert.equal(index.unverified, 0)
+  assert.equal(index.groupedIds, 8)
+  assert.equal(index.resolve('[[c2]]').citation, undefined)
+  assert.doesNotMatch(renderAnswer(prose, [], docs, index), /button|\[\[c/)
+  assert.equal(renderAnswerInline(rows[2].values[1], [], docs, index).trim(), '5.78')
+  assert.match(renderAnswer('`[[c100]]`', [], docs, index), /<code>\[\[c100\]\]<\/code>/)
+  assert.equal(message.content, content)
+  assert.equal(citationIndex(content, []).unverified, 8)
+})
+
+test('only an actual, locatable single crop can group bare numbers, never explicit page references', () => {
+  for (const patch of [
+    { withImage: false }, { evidence: { region: false } }, { page: 0 }, { evidence: { region: true } },
+    { evidence: { region: true, regionDraft: { selector: { page: 30 } } } },
+    { evidence: { ...cropAnswer.evidence, text: '框内文字' } },
+    { contextReceipt: { ...cropAnswer.contextReceipt, mode: 'full' } },
+    { docRegistry: docs }, { toolTrace: [{ status: 'done' }] }, { webSources: [{}] }
+  ]) {
+    const index = messageCitationIndex({ ...cropAnswer, ...patch })
+    assert.equal(index.unverified, 2)
+    assert.equal(index.groupedIds, 0)
+  }
+  const index = messageCitationIndex({ ...cropAnswer, content: '[[p31]][[P 31]][[D1:p31]][[d1：p31]][[D2:p31]]' })
+  assert.equal(index.unverified, 3)
+})
+
+test('failed text ledgers and mixed answers retain real warnings even when a crop is present', () => {
+  const wrong = parseAnswerMulti('原文[[c1]][[c1]]\n@cite c1 p1 | 并不存在的摘录', docs.slice(0,1))
+  assert.equal(wrong.hasTextLedger, true)
+  const unresolved = messageCitationIndex({ ...cropAnswer, content: wrong.content, citations: wrong.citations,
+    evidence: { ...cropAnswer.evidence, hasTextLedger: wrong.hasTextLedger } })
+  assert.equal(unresolved.unverified, 1)
+  assert.match(renderAnswer(wrong.content, [], [], unresolved), /is-unverified/)
+  assert.equal(parseAnswerMulti('只有图中数据', docs).hasTextLedger, false)
+  const mixed = messageCitationIndex({ ...cropAnswer,
+    citations: [{ page: 31, fileId: 'one', quote: '表格上方文字', verified: true, citeId: 'c1' }] })
+  assert.equal(mixed.region.page, 31)
+  assert.equal(mixed.resolve('[[c1]]').number, 1)
+  assert.equal(mixed.unverified, 1)
+  assert.equal(mixed.groupedIds, 0)
+})
 
 test('shuffled explicit evidence binds exact quotes independent of page and file name', () => {
   const raw = [

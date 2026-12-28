@@ -33,7 +33,7 @@ test('ordinary questions share the full catalogue, including short and context-d
     activeFile: doc, page: 1, scope: 'page', scopedFiles: [], history: [], question
   })
   const original = ask('人机交互发展阶段是什么')
-  const expected = ['callout','comparison','steps','tabs','timeline','pros-cons','checklist','flashcards','quiz','formula','chart','simulator','diagram','prompt-form']
+  const expected = ['callout','comparison','steps','tabs','timeline','pros-cons','checklist','flashcards','quiz','formula','chart','simulator','diagram','prompt-form','algorithm']
   assert.deepEqual(original.cards.types.toSorted(), expected.toSorted())
   for (const question of ['什么是人机交互的发展阶段？','人机交互分为哪几个阶段','HCI 有几个阶段？','这个呢？','考考我','调大它会怎样','翻译这段话','什么是时间线？']) {
     assert.equal(ask(question).system, original.system, question)

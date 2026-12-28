@@ -54,6 +54,30 @@ test('page and selection scopes exclude other documents and notes, even with stu
   assert.equal(full.receipt.noteCount, 1)
 })
 
+test('only a supplied region image gets per-turn visual source guidance, while text still requires exact quotes', () => {
+  const activeFile = { id: 'a', name: 'A.pdf', pages: ['讨论：从下表中可以得出什么结论？'] }
+  const input = {
+    activeFile, page: 1, scope: 'selection', scopedFiles: [activeFile], history: [],
+    selection: { text: '框选区域文字' }, question: '回答这个问题', region: true
+  }
+  const crop = assembleContext({ ...input, hasImage: true })
+  const turn = crop.messages.at(-1).content
+  assert.match(turn, /本次框选截图/)
+  assert.match(turn, /正文和卡片中都不要标 \[\[cN\]\].*@cite/)
+  assert.match(turn, /若另用课件文本，仍须按规则引用对应原文/)
+  assert.ok(turn.includes(activeFile.pages[0]))
+  assert.equal(crop.evidence.text, undefined)
+  assert.match(crop.system, /@cite c1 p8/)
+  assert.match(crop.system, /连续、逐字存在/)
+
+  const text = assembleContext({ ...input, hasImage: false })
+  assert.equal(text.evidence.text, input.selection.text)
+  assert.equal(text.system, crop.system)
+  assert.doesNotMatch(text.messages.at(-1).content, /本次框选截图/)
+  const page = assembleContext({ ...input, scope: 'page', region: false, hasImage: true })
+  assert.doesNotMatch(page.messages.at(-1).content, /本次框选截图/)
+})
+
 test('allocateBudget scales with model contextWindow and clamps extremes', () => {
   const def = allocateBudget(undefined)
   assert.equal(def.contextWindow, 32000)

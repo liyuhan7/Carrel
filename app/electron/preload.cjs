@@ -57,6 +57,12 @@ contextBridge.exposeInMainWorld('cs', {
     return () => ipcRenderer.removeListener('edit:menu', listener)
   },
   chooseEdit: (id, command) => ipcRenderer.send('edit:choose', id, command),
+  onInterruptPrompt: (callback) => {
+    const listener = (_event, id) => callback(id)
+    ipcRenderer.on('app:confirm-interrupt', listener)
+    return () => ipcRenderer.removeListener('app:confirm-interrupt', listener)
+  },
+  resolveInterruptPrompt: (id, choice) => ipcRenderer.send('app:interrupt-decision', id, choice),
   onSaveFailure: (callback) => {
     const listener = (_event, id) => callback(id)
     ipcRenderer.on('app:save-failed', listener)

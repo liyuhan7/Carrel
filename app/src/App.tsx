@@ -61,6 +61,7 @@ export default function App () {
   const [restoring, setRestoring] = useState(false)
   const [confirmRestore, setConfirmRestore] = useState(false)
   const [saveFailure, setSaveFailure] = useState<number | null>(null)
+  const [interruptPrompt, setInterruptPrompt] = useState<number | null>(null)
   // >>> integration:unified-content-index
   useIndexRuntime()
   // <<< integration:unified-content-index
@@ -110,7 +111,9 @@ export default function App () {
     })
     const off = window.cs.onAI((event) => useStore.getState().handleAIEvent(event))
     const offFailure = window.cs.onSaveFailure(setSaveFailure)
+    const offInterrupt = window.cs.onInterruptPrompt(setInterruptPrompt)
     const offFlush = window.cs.onFlush(async () => {
+      setInterruptPrompt(null)
       setSaveFailure(null)
       await ready
       const state = useStore.getState()
@@ -119,6 +122,7 @@ export default function App () {
     })
     return () => {
       offFailure()
+      offInterrupt()
       offFlush()
       off()
     }
@@ -196,6 +200,12 @@ export default function App () {
     setSaveFailure(null)
   }
 
+  const resolveInterrupt = (choice: 'cancel' | 'exit') => {
+    if (interruptPrompt === null) return
+    window.cs.resolveInterruptPrompt(interruptPrompt, choice)
+    setInterruptPrompt(null)
+  }
+
   return (
     <div
       className={`app${dragging ? ' is-dragging' : ''}`}
@@ -255,6 +265,14 @@ export default function App () {
       {/* <<< integration:unified-content-index */}
       <Toasts />
       <EditMenu />
+      {interruptPrompt !== null && (
+        <ActionDialog
+          title="要中断生成并退出吗？" action="中断并退出" cancelLabel="继续等待" danger
+          onClose={() => resolveInterrupt('cancel')} onConfirm={() => resolveInterrupt('exit')}
+        >
+          <p>AI 正在生成内容。现在退出会中断生成，已收到的对话内容会保留。下次打开时，你可以在原会话中重新尝试。</p>
+        </ActionDialog>
+      )}
       {saveFailure !== null && (
         <ActionDialog
           title="未能保存到本地" action="重试保存" cancelLabel="返回编辑"

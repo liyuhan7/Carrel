@@ -4,20 +4,29 @@ import { effectivePdfRevision, isPdfMode } from '../lib/office.ts'
 import { cropBounds } from './bounds.ts'
 
 /** Old answers retained only the bounding box, never infer an annotation from its page. */
-export function answerRegion (message: ChatMessage, resourceId: string): NoteSourceCandidate | undefined {
+export function answerRegionLocation (message: ChatMessage) {
   const evidence = message.evidence
-  if (!evidence?.region || !message.page) return
+  if (!evidence?.region || !message.page || message.page < 1 || !Number.isSafeInteger(message.page)) return
   const draft = evidence.regionDraft
   const rect = evidence.rects?.[0]
   const selector = draft?.selector ?? (rect && { type: 'document-region' as const, page: message.page,
     geometry: { type: 'rect' as const, rect } })
-  if (!selector || selector.page !== message.page || !cropBounds(selector.geometry)) return
+  if (!selector || selector.page !== message.page) return
+  const box = cropBounds(selector.geometry)
+  if (!box) return
   // A quick prompt may carry an existing selection without being initiated
   // by that annotation. Keep the region, but never manufacture a backlink.
   const source = selector.annotationId && selector.annotationId !== message.originAnnotationId
     ? { ...selector, annotationId: undefined } : selector
+  return { selector: source, box, revision: draft?.revision ?? evidence.hash }
+}
+
+export function answerRegion (message: ChatMessage, resourceId: string): NoteSourceCandidate | undefined {
+  const location = answerRegionLocation(message)
+  if (!location) return
+  const draft = message.evidence?.regionDraft
   return {
-    resourceId, selector: source, revision: draft?.revision ?? evidence.hash,
+    resourceId, selector: location.selector, revision: location.revision,
     ...(draft?.previewImageId && { regionImageId: draft.previewImageId }),
     relation: 'derived_from', selected: true
   }

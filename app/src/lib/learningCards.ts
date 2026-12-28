@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { algorithmMarkdown, algorithmSchema } from './algorithm.ts'
 import { chartSchema, simulatorSchema, displayValue, evaluateExperiment, experimentValues } from './experiment.ts'
 
 const text = z.string().trim().min(1).max(2400)
@@ -76,7 +77,7 @@ const promptForm = z.object({
   }).refine(o => o.result || o.question)).min(2).max(5)
 }).refine(s => new Set(s.options.map(o => o.label)).size === s.options.length)
 
-export const learningSchemas = [timeline, tradeoffs, checklist, flashcards, quiz, formula, chartSchema, simulatorSchema, diagram, promptForm] as const
+export const learningSchemas = [timeline, tradeoffs, checklist, flashcards, quiz, formula, chartSchema, simulatorSchema, diagram, promptForm, algorithmSchema] as const
 export type LearningCard = z.infer<typeof learningSchemas[number]>
 export interface CardProgress {
   checked?: number[]
@@ -96,6 +97,7 @@ const cell = (s: string) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ')
 export function learningMarkdown (s: LearningCard, state: CardProgress = {}) {
   const heading = '**' + s.title + '**'
   switch (s.type) {
+    case 'algorithm': return algorithmMarkdown(s, state.page)
     case 'diagram': return lines(heading, ...s.layers.flat().map(n =>
       lines('**' + (n.from.length ? n.from.join('、') + ' → ' : '') + n.label + '**', n.detail, n.source)))
     case 'prompt-form': return lines(heading, ...s.options.map((o, i) =>

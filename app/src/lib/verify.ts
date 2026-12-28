@@ -19,6 +19,7 @@ export function evidenceText (input: string): string {
 export interface ParsedAnswer {
   content: string
   citations: Citation[]
+  hasTextLedger?: boolean
 }
 
 export interface MultiDocPages {
@@ -90,7 +91,7 @@ export function parseAnswerMulti (
     .replace(/^[ \t]*(引用原文|来源清单|参考来源|引用清单)[ \t]*[:：]?[ \t]*$/gim, '')
     .replace(INLINE_MARKER, (marker, id?: string) => id ? '[[' + (aliases.get(id.toLowerCase()) ?? id.toLowerCase()) + ']]' : marker)
     .trim()
-  return { content, citations: [...unique.values()] }
+  return { content, citations: [...unique.values()], hasTextLedger: raw.search(CITE_ANY_LINE) !== -1 }
 }
 
 /** Drops the `@cite` ledger lines along with the blank lines they leave behind. */

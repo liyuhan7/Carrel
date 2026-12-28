@@ -103,6 +103,7 @@ export const PENDING_UI_LABEL: Record<IntelligentUiType, string> = {
   quiz: '正在准备题目…',
   formula: '正在整理公式…',
   chart: '正在整理数据…',
+  algorithm: '正在准备排序演示…',
   simulator: '正在准备实验…'
 }
 
@@ -276,15 +277,67 @@ function scanFences (lines: string[]): RawFenceBlock[] {
   return blocks
 }
 
+// Only salvage display fields. Never pass model metadata, expressions or a
+// partially recovered object back through a card renderer.
+const readableFields = new Set([
+  'title', 'label', 'body', 'detail', 'explanation', 'content', 'takeaway', 'summary', 'text', 'description',
+  'source', 'date', 'impact', 'name', 'front', 'back', 'question', 'answer', 'result', 'feedback',
+  'proLabel', 'conLabel', 'dimension', 'meaning', 'symbol', 'latex', 'boundary', 'unit', 'range', 'intuition',
+  'axis', 'value', 'labels', 'values', 'scores', 'array', 'subjects', 'bullets', 'options',
+  'tabs', 'steps', 'events', 'layers', 'rows', 'items', 'questions', 'cards', 'symbols', 'pros', 'cons',
+  'series', 'parameters', 'curves', 'presets', 'data', 'frames'
+])
+const unreadableCard = '卡片内容不完整，无法显示。请重新生成。'
+
+function fallbackText (text: string) {
+  // The result is persisted as Markdown and parsed again for note capture.
+  // Preserve inline citation markers without opening new fences or ledgers.
+  return text.trim().replace(/^([ \t]*)(`{3,}|~{3,}|@cite\b)/gim, '$1\\$2').replace(/\]\(/g, '] (')
+}
+
+function readableParts (value: unknown, depth = 0): string {
+  if (depth > 12) return ''
+  if (typeof value === 'string') return fallbackText(value)
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (!value || typeof value !== 'object') return ''
+  if (Array.isArray(value)) {
+    if (value.length && value.every(v => typeof v === 'number' || v === null)) {
+      return '[' + value.map(v => v ?? '—').join(', ') + ']'
+    }
+    return value.map(v => readableParts(v, depth + 1)).filter(Boolean).join('\n\n')
+  }
+  const parts: string[] = []
+  const headings: string[] = []
+  for (const [key, val] of Object.entries(value)) {
+    if (!readableFields.has(key)) continue
+    // A quiz answer is a zero-based index, not an answer in its own right.
+    if (key === 'answer' && typeof val === 'number') continue
+    const text = readableParts(val, depth + 1)
+    if (!text) continue
+    if (key === 'title' || key === 'label' || key === 'dimension') headings.push(text)
+    else parts.push(text)
+  }
+  if (!depth && !parts.length && headings.length) parts.push(unreadableCard)
+  if (headings.length) parts.unshift('**' + headings.join(' · ') + '**')
+  return parts.join(depth ? '\n' : '\n\n')
+}
+
 function readableFallback (body: string) {
-  const trimmed = body.trimStart()
-  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return body
-  const data = tryJsonParse(body)
-  if (!data || typeof data !== 'object') return ''
-  const fields = ['body', 'detail', 'explanation', 'content', 'takeaway', 'summary']
-  const parts = fields.map(key => (data as Record<string, unknown>)[key])
-    .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
-  return [...new Set(parts)].join('\n\n')
+  const trimmed = body.trim()
+  if (!trimmed) return unreadableCard
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return fallbackText(trimmed)
+  const data = tryJsonParse(trimmed)
+  if (data) return readableParts(data) || unreadableCard
+
+  // A stopped or malformed response may still contain complete field values.
+  // Read them independently without guessing missing values or array states.
+  const parts: string[] = []
+  for (const [, key, token] of trimmed.matchAll(/"(\w+)"\s*:\s*("(?:[^"\\]|\\.)*"|\[[\d.,+\-\s]+\])/g)) {
+    if (!readableFields.has(key)) continue
+    const part = readableParts(tryJsonParse(token))
+    if (part) parts.push(part)
+  }
+  return parts.length ? ['卡片内容不完整，以下为可读取的部分。', ...parts].join('\n\n') : unreadableCard
 }
 
 function allowed (spec: IntelligentUiBlock, policy: CardPolicy, count: number) {
@@ -392,7 +445,7 @@ export function flattenMessageUiToMarkdown (raw: string, progress?: LearningProg
 }
 
 const SKIP_TEXT_KEYS = new Set([
-  'type', 'variant', 'kind', 'mode', 'view', 'origin', 'id', 'expression', 'latex', 'symbol', 'defaultExpanded'
+  'type', 'variant', 'kind', 'mode', 'view', 'origin', 'id', 'expression', 'latex', 'symbol', 'defaultExpanded', 'algorithm', 'order'
 ])
 
 function mapCardStrings (value: unknown, transform: (text: string) => string, parentType?: string): unknown {

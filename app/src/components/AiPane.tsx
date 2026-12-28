@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { showRelationEntries } from './relationVisibility'
 import { currentDraft } from '../courses/questionDrafts'
-import { citationIndex } from '../lib/citations'
+import { messageCitationIndex } from '../lib/citations'
 import { jumpCitation } from '../evidence/jump'
 import { CitationPreview } from '../evidence/CitationPreview'
 import { Evidence } from '../evidence/Evidence'
@@ -131,6 +131,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const forceScrollBottomRef = useRef(false)
+  const replyBottomRef = useRef<{ id: string; top: number } | null>(null)
   const prevSessionIdRef = useRef(workspace.activeSessionId)
   const prevUserCountRef = useRef(0)
 
@@ -232,21 +233,23 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
 
   const userCount = thread.reduce((count, m) => count + (m.role === 'user' ? 1 : 0), 0)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const list = listRef.current
     if (!list) return
     const sameSession = prevSessionIdRef.current === workspace.activeSessionId
     const sentNewQuestion = sameSession && userCount > prevUserCountRef.current
     prevSessionIdRef.current = workspace.activeSessionId
     prevUserCountRef.current = userCount
-    if (forceScrollBottomRef.current || sentNewQuestion) {
-      forceScrollBottomRef.current = false
-      list.scrollTop = list.scrollHeight
-      return
-    }
-    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 160
-    if (nearBottom) list.scrollTop = list.scrollHeight
-  }, [last?.id, last?.content, thread.length, userCount, workspace.activeSessionId])
+    // Remember whether the reader was at the bottom BEFORE a pending
+    // placeholder grew into a full card. A manual scroll up cancels follow.
+    const previous = replyBottomRef.current
+    const bottom = list.scrollHeight - list.clientHeight
+    const follow = forceScrollBottomRef.current || sentNewQuestion || bottom - list.scrollTop < 32 ||
+      (sameSession && previous && previous.id === last?.id && previous.top - list.scrollTop < 32)
+    forceScrollBottomRef.current = false
+    replyBottomRef.current = last?.status === 'streaming' ? { id: last.id, top: bottom } : null
+    if (follow) list.scrollTop = bottom
+  }, [last?.id, last?.content, last?.status, thread.length, userCount, workspace.activeSessionId])
 
   const send = () => {
     if (!draft || !input.trim() || streaming) return
@@ -353,7 +356,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
             <div className="ai-welcome">
               <img src="icons/feature-citation.png" className="ai-welcome-icon" alt="" aria-hidden="true" />
               <h4>围绕当前课件提问</h4>
-              <p>每个回答都会核对原文页码，点击出处即可跳回左侧高亮。</p>
+              <p>文字引用会核对原文，框选截图可点击回看原区域。</p>
               <div className="ai-welcome-pillars">
                 <span>
                   <img src="icons/feature-reader.png" alt="" aria-hidden="true" />
@@ -899,10 +902,7 @@ const Message = memo(function Message ({
   const docRegistry = message.docRegistry ?? []
   const toolTrace = message.toolTrace ?? []
   const webSources = message.webSources ?? []
-  const index = useMemo(
-    () => citationIndex(message.content, citations, docRegistry, message.fileId),
-    [message.content, citations, docRegistry, message.fileId]
-  )
+  const index = useMemo(() => messageCitationIndex(message), [message])
   const { unverified } = index
   const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     const marker = (event.target as HTMLElement).closest<HTMLElement>('button.cite')?.dataset.marker
@@ -961,7 +961,9 @@ const Message = memo(function Message ({
             <span>
               {toolTrace.some((t) => t.status === 'running')
                 ? `正在查阅资料：${toolTrace[toolTrace.length - 1]?.label}`
-                : `已自主查阅 ${toolTrace.length} 处资料`}
+                : toolTrace.some((t) => t.status === 'error')
+                  ? '资料查阅未完成'
+                  : `已自主查阅 ${toolTrace.length} 处资料`}
             </span>
             <IconDisclosure size={14} expanded={traceOpen} />
           </button>
@@ -1059,7 +1061,7 @@ const Message = memo(function Message ({
           )}
         </div>
       ) : null}
-      {!isUser && message.status !== 'streaming' && <Evidence message={message} />}
+      {!isUser && message.status !== 'streaming' && <Evidence message={message} index={index} />}
       {message.status === 'error' || empty ? <p className="msg-error">{message.error || '模型未返回回答正文，请重新尝试。'}</p> : null}
       {message.status === 'stopped' ? <p className="msg-note">已停止生成</p> : null}
       {retryable && message.questionMessageId ? (

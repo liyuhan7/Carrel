@@ -37,7 +37,14 @@
   margin-inline-start: -45px;
 }
 .library .lib-select:has(select:open) { border-color: var(--brand-primary); }
-.library .lib-types { gap: var(--space-2); }
+.library .lib-filters, .library .lib-types { gap: var(--space-2); }
+.library .lib-favorites {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+.library .lib-filters + .empty-block { margin-top: var(--space-4); }
 
 /* ---------- library: table ---------- */
 

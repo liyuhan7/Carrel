@@ -25,6 +25,7 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let mainWindow = null
+let onGenerationSettled
 
 function createWindow () {
   const iconCandidates = [
@@ -69,8 +70,13 @@ function createWindow () {
 
   installEditMenu(mainWindow, ipcMain)
 
-  installCloseGuard(mainWindow, ipcMain, dialog)
-  mainWindow.on('closed', () => { mainWindow = null })
+  onGenerationSettled = installCloseGuard(mainWindow, ipcMain, dialog, ai.activeRequests)
+  mainWindow.on('closed', () => {
+    // Keep requests alive if the user returns to editing after a failed save.
+    for (const id of ai.activeRequests()) ai.cancel(id)
+    onGenerationSettled = undefined
+    mainWindow = null
+  })
 }
 
 function registerIpc () {
@@ -292,7 +298,7 @@ function registerIpc () {
     const emit = (channel, data) => {
       if (!event.sender.isDestroyed()) event.sender.send(channel, data)
     }
-    ai.start(reqId, payload, authFor, emit, (fileId) => store.loadText(fileId))
+    ai.start(reqId, payload, authFor, emit, (fileId) => store.loadText(fileId)).finally(onGenerationSettled)
     return true
   })
   ipcMain.handle('ai:cancel', (_event, reqId) => ai.cancel(reqId))

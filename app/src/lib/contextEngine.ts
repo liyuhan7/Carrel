@@ -374,7 +374,7 @@ export function buildSystemPrompt (opts: {
   cards?: CardPolicy
 }): string {
   const citeRules = [
-    '2. 每条课件依据用独立编号，在对应句末标 [[c1]]、[[c2]] 等。同页不同摘录分配不同编号，重复引用相同摘录复用编号，一句可标 [[c1]][[c2]]。个人笔记只写标题。',
+    '2. 正文和卡片中的引用编号仅用于可逐字摘录的课件文本。每条文字依据用独立编号，在对应句末标 [[c1]]、[[c2]] 等。同页不同摘录分配不同编号，重复引用相同摘录复用编号，一句可标 [[c1]][[c2]]。个人笔记只写标题。',
     '3. 正文结束后，为每个编号另起一行写原文，不加代码围栏。编号须与正文一一对应，页码必须真实。',
     opts.multiDoc
       ? '   格式为 @cite c1 D2:p12 | 原文摘录（D2 是资料清单中的课件编号，p12 是该课件第 12 页）。'
@@ -529,13 +529,18 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
   const today = new Date().toISOString().slice(0, 10)
   const activeDocLabel = multiDoc ? `${activeKey}《${input.activeFile.name}》` : `《${input.activeFile.name}》`
   focusParts.push(`当前日期：${today}\n当前阅读位置：${activeDocLabel} · 第 ${input.page} 页`)
-  if (selection?.text?.trim()) {
+  if (input.region && input.hasImage) {
+    // Keep the image-specific instruction in this turn, outside the cached prefix.
+    focusParts.push([
+      '【本次框选截图】' + (selection?.text.trim() || '请重点分析随附的区域截图。'),
+      '系统会关联原始框选区域。仅从图中读出的数据及其推导结果，在正文和卡片中都不要标 [[cN]]、页码引用或写 @cite，也不要沿用历史回答中的编号。若另用课件文本，仍须按规则引用对应原文。',
+      ...(cards.limit ? ['若将截图中的数据绘制为 chart，origin 填“用户输入”，source 填“框选截图”。'] : [])
+    ].join('\n'))
+  } else if (selection?.text?.trim()) {
     const text = trimToTokenBudget(selection.text.trim(), Math.min(2000, Math.floor(budget.sourceBudget * 0.25)))
     focusParts.push(`【当前划选内容】\n${text}`)
-    if (!(input.region && input.hasImage)) {
-      evidence.text = text
-      evidence.truncated = text !== selection.text.trim()
-    }
+    evidence.text = text
+    evidence.truncated = text !== selection.text.trim()
   }
   const annBlock = formatAnnotations(input.page, annotations)
   if (annBlock) {

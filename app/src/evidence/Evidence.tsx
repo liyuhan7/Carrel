@@ -1,25 +1,34 @@
 import { useState } from 'react'
-import { IconDisclosure } from '../components/Icons'
-import { citationGroups, citationIndex } from '../lib/citations'
+import { IconDisclosure, IconImage, IconSource } from '../components/Icons'
+import { citationGroups, type messageCitationIndex } from '../lib/citations'
 import type { ChatMessage } from '../types'
 import { jumpCitation, jumpEvidence } from './jump'
 import './evidence.css'
 
-export function Evidence ({ message: m }: { message: ChatMessage }) {
+export function Evidence ({ message: m, index }: { message: ChatMessage; index: ReturnType<typeof messageCitationIndex> }) {
   const [open, setOpen] = useState(false)
   const r = m.contextReceipt
   const source = m.evidence
   const jump = jumpEvidence.bind(null, m)
   if (!r && !m.citations?.length && !m.fileId) return null
-  const { ordered } = citationIndex(m.content, m.citations ?? [], m.docRegistry, m.fileId)
+  const { ordered, region, unverified, groupedIds } = index
   const groups = citationGroups(ordered, m.docRegistry ?? [], m.fileId)
   const name = m.docRegistry?.find(d=>d.fileId === m.fileId)?.fileName ?? '原资料'
   return <section className="answer-evidence">
-    <button className="link evidence-toggle" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-      {open ? '收起引用详情' : '查看引用详情'} <IconDisclosure expanded={open} size={14} />
-    </button>
+    <div className="evidence-actions">
+      {region && <button className="evidence-jump region-source" type="button"
+        data-file-id={region.fileId} data-page={region.page}
+        aria-label={`回看《${name}》第 ${region.page} 页框选区域`}
+        onClick={() => void jump(region.fileId, region.page, '', [region.box])}>
+        <IconImage size={15} />来自第 {region.page} 页框选区域<IconSource size={13} />
+      </button>}
+      <button className="link evidence-toggle" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? '收起引用详情' : '查看引用详情'} <IconDisclosure expanded={open} size={14} />
+      </button>
+    </div>
     {open && <div className="evidence-body">
-      {m.fileId && <button className="evidence-jump" type="button" data-file-id={m.fileId} data-page={m.page ?? 1}
+      {region && <div>框选截图 · {name} · 第 {region.page} 页</div>}
+      {!region && m.fileId && <button className="evidence-jump" type="button" data-file-id={m.fileId} data-page={m.page ?? 1}
         onClick={() => void jump(m.fileId, m.page ?? 1, source?.region ? '' : source?.text, source?.rects)}>
         <strong>{source?.region ? (m.withImage ? '框选截图' : '框内文字行') : source?.text ? '提问选区' : '提问位置'} · {name} · 第 {m.page ?? 1} 页 ↗</strong>
         {source?.text && <span>{source.text}</span>}
@@ -37,7 +46,8 @@ export function Evidence ({ message: m }: { message: ChatMessage }) {
         {source?.notes?.length ? <div>附带笔记 · {source.notes.join('、')}</div> : null}
         {source?.annotations && <details><summary>随附批注</summary><div>{source.annotations}</div></details>}
       </>}
-      <div className="evidence-stat">回答引用 · 原文匹配 {ordered.length} 处</div>
+      {(!region || ordered.length > 0 || unverified > 0) &&
+        <div className="evidence-stat">回答引用 · 原文匹配 {ordered.length} 处</div>}
       {groups.map(({ key, title, fileId, page, rows }) => <details key={key} className="citation-group">
         <summary>
           <span title={title}>{title}</span>
@@ -53,7 +63,13 @@ export function Evidence ({ message: m }: { message: ChatMessage }) {
           </button>
         ))}
       </details>)}
-      <small>原文匹配仅核对摘录，结论仍需自行判断。{m.providerName === '演示模式' ? '本地演示未外发资料。' : ''}</small>
+      <small>
+        {region && (groupedIds
+          ? `原回答中的 ${groupedIds} 个引用编号未匹配到课件文字，请对照框选截图核对。`
+          : '截图内容未做逐字核验，可点击上方来源回看原图。')}
+        {(!region || ordered.length > 0) && '原文匹配仅核对摘录，结论仍需自行判断。'}
+        {m.providerName === '演示模式' ? '本地演示未外发资料。' : ''}
+      </small>
     </div>}
   </section>
 }

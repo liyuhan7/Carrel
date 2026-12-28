@@ -59,6 +59,7 @@ function shortDocName (name: string): string {
 }
 
 function chip (marker: string, target: CitationTarget, registry: DocManifestEntry[]): string {
+  if (target.groupedWithRegion) return ''
   const { page, fileId, docKey, citation, ambiguous } = target
   const doc = registry.find(d => d.fileId === fileId)
   const prefix = registry.length > 1 ? (doc ? shortDocName(doc.fileName) : docKey) : ''

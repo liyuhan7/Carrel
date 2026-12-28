@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { citationIndex, type CitationTarget } from '../lib/citations'
+import { messageCitationIndex, type CitationTarget } from '../lib/citations'
 import { useStore } from '../store'
 import type { ChatMessage } from '../types'
 import { jumpCitation } from './jump'
@@ -42,7 +42,7 @@ export function CitationPreview () {
       const state = useStore.getState()
       const message = state.messages.find(m => m.id === id)
       if (!message || message.status === 'streaming') return
-      const index = citationIndex(message.content, message.citations ?? [], message.docRegistry, message.fileId)
+      const index = messageCitationIndex(message)
       const target = index.resolve(button.dataset.marker!)
       const doc = message.docRegistry?.find(d => d.fileId === target.fileId)
       const duplicate = doc && message.docRegistry?.some(d => d.fileId !== doc.fileId && d.fileName === doc.fileName)

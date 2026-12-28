@@ -1,15 +1,47 @@
 'use strict'
 
 /** A timeout is a reason to ask the user, never proof that a save succeeded. */
-function installCloseGuard (win, ipcMain, dialog) {
+function installCloseGuard (win, ipcMain, dialog, activeRequests = () => []) {
   let sequence = 0
   let pending = null
   let timer
   let prompting = false
   let decisionId = null
+  let interruptId = null
+  let confirmed = new Set()
   let allowed = false
 
+  // Waiting for an explicit decision must not start the save timeout.
+  function needsConfirmation () {
+    if (!activeRequests().some(id => !confirmed.has(id))) return false
+    interruptId = ++sequence
+    try {
+      win.webContents.send('app:confirm-interrupt', interruptId)
+    } catch {
+      // A lost prompt is never consent to stop generation.
+      interruptId = null
+    }
+    return true
+  }
+
+  function onInterruptDecision (event, id, choice) {
+    if (interruptId === null || id !== interruptId || event.sender !== win.webContents) return
+    if (choice !== 'exit' && choice !== 'cancel') return
+    interruptId = null
+    if (choice === 'cancel') return
+    confirmed = new Set(activeRequests())
+    requestSave()
+  }
+
+  function dismissInterrupt () {
+    if (interruptId === null) return
+    interruptId = null
+    try { win.webContents.send('app:confirm-interrupt', null) } catch { /* renderer exited */ }
+  }
+
   function close () {
+    // A new request may have started while the last snapshot was being saved.
+    if (needsConfirmation()) return
     allowed = true
     win.close()
   }
@@ -74,6 +106,7 @@ function installCloseGuard (win, ipcMain, dialog) {
   }
 
   function onDialogLost () {
+    dismissInterrupt()
     if (decisionId === null) return
     decisionId = null
     // A stalled renderer may recover after the system prompt takes over.
@@ -83,19 +116,28 @@ function installCloseGuard (win, ipcMain, dialog) {
 
   ipcMain.on('app:flushed', onFlushed)
   ipcMain.on('app:save-decision', onDecision)
+  ipcMain.on('app:interrupt-decision', onInterruptDecision)
   win.on('unresponsive', onDialogLost)
   win.webContents.on('render-process-gone', onDialogLost)
   win.webContents.on('did-start-loading', onDialogLost)
   win.on('close', (event) => {
     if (allowed) return
     event.preventDefault()
-    if (pending === null && decisionId === null && !prompting) requestSave()
+    if (pending !== null || decisionId !== null || interruptId !== null || prompting) return
+    confirmed.clear()
+    if (!needsConfirmation()) requestSave()
   })
   win.once('closed', () => {
     clearTimeout(timer)
+    interruptId = null
     ipcMain.removeListener('app:flushed', onFlushed)
     ipcMain.removeListener('app:save-decision', onDecision)
+    ipcMain.removeListener('app:interrupt-decision', onInterruptDecision)
   })
+
+  return function onGenerationSettled () {
+    if (interruptId !== null && !activeRequests().length) dismissInterrupt()
+  }
 }
 
 module.exports = { installCloseGuard }

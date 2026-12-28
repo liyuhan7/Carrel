@@ -8,7 +8,7 @@ import { sameScrollPosition, type ScrollPosition } from '../reader/readingProgre
 import type { Rect } from '../types'
 import { PdfViewer, type PdfPointPayload, type PdfRegionPayload, type PdfSelectPayload, type PdfViewState } from './PdfViewer'
 import { DocViewer } from './DocViewer'
-import { TypeBadge } from './TypeBadge'
+import { DocIcon } from './TypeBadge'
 import { WorkspaceTabs } from './WorkspaceTabs'
 import {
   IconArrowDown,
@@ -20,7 +20,7 @@ import {
   IconPlus,
   IconSearch
 } from './Icons'
-import { formatBytes, uid } from '../lib/format'
+import { displayFileName, uid } from '../lib/format'
 import { cropBounds } from '../region/bounds'
 import { captureTargetNoteId } from '../notes/capture'
 import { useCaptureInsert } from '../notes/useCaptureInsert'
@@ -684,7 +684,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
           kind="file"
           tabs={workspace.tabs.flatMap((id) => {
             const item = files.find((f) => f.id === id)
-            return item ? [{ id, name: item.name, icon: <TypeBadge kind={item.kind} ext={item.ext} /> }] : []
+            return item ? [{ id, name: item.name, label: displayFileName(item.name), icon: <DocIcon kind={item.kind} size={15} /> }] : []
           })}
           activeId={workspace.activeTab}
           onSelect={openFile}
@@ -968,12 +968,10 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
           </div>
 
           <div className="reader-foot">
-            <span>{formatBytes(file.size)}</span>
-            <span>{file.ext.toUpperCase()}</span>
+            {file.changed ? <span className="flag">文件已在外部修改</span> : null}
             <span className="tool-spacer" />
             {resourceId && <ReaderDoubts page={page} file={file} resourceId={resourceId} />}
             {showRelationEntries && <DocumentBacklinks rows={backlinks} page={page} />}
-            {file.changed ? <span className="flag">文件已在外部修改</span> : null}
           </div>
 
           {popup ? (

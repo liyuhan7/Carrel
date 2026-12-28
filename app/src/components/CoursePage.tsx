@@ -5,7 +5,7 @@ import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
 import { openNewNote } from '../notes/openNote'
 import type { Session } from '../types'
-import { formatTime } from '../lib/format'
+import { displayFileName, formatTime } from '../lib/format'
 import { Popover } from './Popover'
 import { ActionDialog } from './ActionDialog'
 import { TermSelect } from './TermSelect'
@@ -71,6 +71,9 @@ export function CoursePage () {
   const [draftName, setDraftName] = useState('')
   const [draftTerm, setDraftTerm] = useState<string | null>(null)
   const [editingSession, setEditingSession] = useState<string | null>(null)
+  const [selectedFileId, setSelectedFileId] = useState<string | null>(null)
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [pending, setPending] = useState<{ kind: 'course' | 'session'; id: string; title: string } | null>(null)
 
@@ -331,11 +334,29 @@ export function CoursePage () {
                 {courseFiles.map((file) => {
                   const rel = fileRelationSummary(file.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
                   return (
-                  <tr key={file.id}>
+                  <tr
+                    key={file.id}
+                    className={selectedFileId === file.id ? 'is-selected' : undefined}
+                    onClick={() => setSelectedFileId(file.id)}
+                    onDoubleClick={(event) => {
+                      if ((event.target as HTMLElement).closest('.row-actions')) return
+                      void openFile(file.id)
+                    }}
+                  >
                     <td>
-                      <button type="button" className="name-cell" onClick={() => void openFile(file.id)}>
-                        <DocIcon kind={file.kind} size={22} />
-                        <span className="name">{file.name}</span>
+                      <button
+                        type="button"
+                        className="name-cell"
+                        aria-current={selectedFileId === file.id ? 'true' : undefined}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            void openFile(file.id)
+                          }
+                        }}
+                      >
+                        <DocIcon kind={file.kind} size={20} />
+                        <span className="name" title={file.name}>{displayFileName(file.name)}</span>
                         <TypeBadge kind={file.kind} ext={file.ext} />
                         {file.missing ? <span className="flag is-error">文件缺失</span> : null}
                       </button>
@@ -349,7 +370,7 @@ export function CoursePage () {
                     </td>
                     <td className="num muted">{file.pageCount > 0 ? file.pageCount : '—'}</td>
                     <td className="muted">{formatTime(file.lastOpenedAt)}</td>
-                    <td className="row-actions">
+                    <td className="row-actions" onClick={(event) => event.stopPropagation()}>
                       <FileTrashButton file={file} />
                     </td>
                   </tr>
@@ -387,7 +408,16 @@ export function CoursePage () {
                 <div key={group.label} className="session-group">
                   <p className="session-group-head">{group.label}</p>
                   {group.items.map((session) => (
-                    <div key={session.id} className="session-row">
+                    <div
+                      key={session.id}
+                      className={`session-row${selectedSessionId === session.id ? ' is-selected' : ''}`}
+                      onClick={() => setSelectedSessionId(session.id)}
+                      onDoubleClick={(event) => {
+                        if (editingSession === session.id) return
+                        if ((event.target as HTMLElement).closest('input, select, .session-actions')) return
+                        void selectSession(session.id)
+                      }}
+                    >
                       {editingSession === session.id ? (
                         <div className="session-main">
                           <input
@@ -405,7 +435,17 @@ export function CoursePage () {
                           </span>
                         </div>
                       ) : (
-                        <button type="button" className="session-main" onClick={() => void selectSession(session.id)}>
+                        <button
+                          type="button"
+                          className="session-main"
+                          aria-current={selectedSessionId === session.id ? 'true' : undefined}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault()
+                              void selectSession(session.id)
+                            }
+                          }}
+                        >
                           <span className="session-title">{session.title}</span>
                           <span className="session-meta">
                             {scopeLabel(session)}
@@ -417,7 +457,7 @@ export function CoursePage () {
                         </button>
                       )}
                       {sessionCourse(session)}
-                      <div className="session-actions">
+                      <div className="session-actions" onClick={(event) => event.stopPropagation()}>
                         <button
                           type="button"
                           title={session.pinned ? '取消置顶' : '置顶'}
@@ -446,15 +486,33 @@ export function CoursePage () {
                   </button>
                   {showArchived
                     ? archivedSessions.map((session) => (
-                        <div key={session.id} className="session-row">
-                          <button type="button" className="session-main" onClick={() => void selectSession(session.id)}>
+                        <div
+                          key={session.id}
+                          className={`session-row${selectedSessionId === session.id ? ' is-selected' : ''}`}
+                          onClick={() => setSelectedSessionId(session.id)}
+                          onDoubleClick={(event) => {
+                            if ((event.target as HTMLElement).closest('select, .session-actions')) return
+                            void selectSession(session.id)
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="session-main"
+                            aria-current={selectedSessionId === session.id ? 'true' : undefined}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') {
+                                event.preventDefault()
+                                void selectSession(session.id)
+                              }
+                            }}
+                          >
                             <span className="session-title">{session.title}</span>
                             <span className="session-meta">
                               {scopeLabel(session)} · {messages.filter((message) => message.sessionId === session.id).length} 条
                             </span>
                           </button>
                           {sessionCourse(session)}
-                          <div className="session-actions">
+                          <div className="session-actions" onClick={(event) => event.stopPropagation()}>
                             <button type="button" title="恢复" aria-label="恢复" onClick={() => restoreSession(session.id)}>
                               <IconRotateCcw size={14} />
                             </button>
@@ -511,13 +569,24 @@ export function CoursePage () {
                 {courseNotes.map((note) => (
                   <tr
                     key={note.id}
-                    onClick={() => {
+                    tabIndex={0}
+                    className={selectedNoteId === note.id ? 'is-selected' : undefined}
+                    onClick={() => setSelectedNoteId(note.id)}
+                    onDoubleClick={(event) => {
+                      if ((event.target as HTMLElement).closest('select')) return
                       selectNote(note.id)
                       setView('notes')
                     }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !(event.target as HTMLElement).closest('select')) {
+                        event.preventDefault()
+                        selectNote(note.id)
+                        setView('notes')
+                      }
+                    }}
                   >
                     <td>{note.title || '未命名笔记'}</td>
-                    <td>
+                    <td onClick={(event) => event.stopPropagation()}>
                       <CourseSelect
                         value={note.courseId}
                         onChange={(id) => setNoteCourse(note.id, id)}

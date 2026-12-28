@@ -5,7 +5,7 @@ import type { Note, RewriteTarget } from '../types'
 import { matchesRewriteTarget, touchesSourceLink } from '../notes/rewrite'
 import { truncate } from '../lib/format'
 import { CourseSelect } from './CourseSelect'
-import { IconMore, IconSource } from './Icons'
+import { IconFormula, IconImage, IconMore, IconSlash, IconSource, IconTable } from './Icons'
 import { TrashDialog } from './TrashDialog'
 // >>> integration:note-capture-editing
 import { noteSessions } from '../notes/session'
@@ -356,17 +356,17 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       <div className="note-toolbar">
         {sourceMode ? <span className="hint">Markdown</span> : (
           <div className="note-tools" aria-label="插入块">
-            <button type="button" title="插入内容块（或输入 /）" onClick={() => wysiwygRef.current?.triggerSlash()}>
-              / 插入
+            <button type="button" className="icon-label" title="插入内容块（或输入 /）" onClick={() => wysiwygRef.current?.triggerSlash()}>
+              <IconSlash size={13} /><span>插入</span>
             </button>
-            <button type="button" title="插入表格" onClick={() => wysiwygRef.current?.insertTable()}>
-              表格
+            <button type="button" className="icon-label" title="插入表格" onClick={() => wysiwygRef.current?.insertTable()}>
+              <IconTable size={13} /><span>表格</span>
             </button>
-            <button type="button" title="插入数学公式" onClick={() => wysiwygRef.current?.insertMathBlock()}>
-              公式
+            <button type="button" className="icon-label" title="插入数学公式" onClick={() => wysiwygRef.current?.insertMathBlock()}>
+              <IconFormula size={13} /><span>公式</span>
             </button>
-            <button type="button" title="插入本地图片（也支持直接粘贴截图）" onClick={() => void pickImage()}>
-              图片
+            <button type="button" className="icon-label" title="插入本地图片（也支持直接粘贴截图）" onClick={() => void pickImage()}>
+              <IconImage size={13} /><span>图片</span>
             </button>
           </div>
         )}

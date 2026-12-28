@@ -6,15 +6,11 @@ import { CourseFilter } from './CourseFilter'
 import { matchesCourse } from '../courses/classification'
 import { RecoveryMenu } from './RecoveryMenu'
 import { IconSearch } from './Icons'
-import { formatTime, truncate } from '../lib/format'
+import { formatTime, plainExcerpt, truncate } from '../lib/format'
 import { courseNameOf } from './CourseSelect'
 // >>> integration:note-capture-editing
 import { NoteModuleHost } from '../notes/NoteModuleHost'
 // <<< integration:note-capture-editing
-
-import { flattenMessageUiToMarkdown } from '../lib/intelligentUi'
-
-const plain = (body: string) => flattenMessageUiToMarkdown(body).replace(/[#>*`\n\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
 
 export function NotesPage () {
   const notes = useStore((s) => s.notes)
@@ -72,7 +68,7 @@ export function NotesPage () {
             kind="note"
             items={noteTrash.map((note) => ({
               id: note.id, deletedAt: note.deletedAt, name: note.title || '未命名笔记',
-              preview: truncate(plain(note.body.slice(0, 180)), 80) || '空白笔记'
+              preview: truncate(plainExcerpt(note.body.slice(0, 260)), 80) || '空白笔记'
             }))}
             restore={(id) => {
               clearFilter()
@@ -102,7 +98,7 @@ export function NotesPage () {
                   onClick={() => selectNote(note.id)}
                 >
                   <span className="item-title">{note.title || '未命名笔记'}</span>
-                  <span className="item-excerpt">{truncate(plain(note.body), 56) || '空笔记'}</span>
+                  <span className="item-excerpt">{truncate(plainExcerpt(note.body), 56) || '空笔记'}</span>
                   <span className="item-meta">
                     {courseNameOf(note.courseId, courses)} ·{' '}
                     {formatTime(note.updatedAt)}

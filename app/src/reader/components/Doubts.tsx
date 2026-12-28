@@ -3,6 +3,7 @@ import type { FileRec } from '../../types'
 import type { Annotation } from '../../shared/contracts/reader'
 import { useStore } from '../../store'
 import { Popover } from '../../components/Popover'
+import { IconBookmark, IconCheck } from '../../components/Icons'
 import { effectivePdfRevision } from '../../lib/office'
 import { listDoubts, pageDoubtSelection, doubtTitle, type Doubt } from '../doubts'
 import { changeDoubt, markDoubt, openAnnotation } from '../doubtActions'
@@ -108,7 +109,9 @@ export function ReaderDoubts ({ file, resourceId, page }: { file: FileRec; resou
     <>
       <button type="button" className="doubt-page" disabled={saving} onClick={() => void mark()}
         title={existing?.annotation.doubt === 'open' ? '将本页疑问标为已解决' : '把这一页加入待解决疑问'}>
-        {existing?.annotation.doubt === 'open' ? '✓ 解决本页' : '？标记本页'}
+        {existing?.annotation.doubt === 'open'
+          ? <><IconCheck size={13} /><span>解决本页</span></>
+          : <><IconBookmark size={13} /><span>标记本页</span></>}
       </button>
       <Popover width={346} align="right" dismissOnClick trigger={() =>
         <span className="link reader-related-trigger">疑问 {rows.filter(row => row.annotation.doubt === 'open').length}</span>}>

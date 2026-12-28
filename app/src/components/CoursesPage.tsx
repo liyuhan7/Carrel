@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { currentTerm, groupCourses, type CourseGroup } from '../courses/terms'
 import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
-import { formatTime } from '../lib/format'
+import { courseInitials, formatTime } from '../lib/format'
 import { recentActivity } from './CourseSelect'
 import { IconChevronRight } from './Icons'
 import { NewCourseDialog } from './NewCourseDialog'
@@ -70,30 +70,22 @@ export function CoursesPage () {
             onClick={() => openCourse(course.id)}
           >
             <div className="course-shelf-top">
-              <img src="icons/feature-courses.png" className="course-shelf-icon" alt="" aria-hidden="true" />
-              <CourseTermBadge term={course.term} />
+              <span className="course-monogram course-monogram-lg" aria-hidden="true">
+                {courseInitials(course.name)}
+              </span>
+              {isArchived ? <CourseTermBadge term={course.term} /> : null}
             </div>
             <h4 className="course-shelf-name">{course.name}</h4>
-            <div className="course-shelf-stats">
-              <div>
-                <strong>{row.files}</strong>
-                <span>资料</span>
-              </div>
-              <div>
-                <strong>{row.sessions}</strong>
-                <span>会话</span>
-              </div>
-              <div>
-                <strong>{row.notes}</strong>
-                <span>笔记</span>
-              </div>
+            <div className="course-shelf-metrics">
+              <span><strong>{row.files}</strong> 资料</span>
+              <span aria-hidden="true">·</span>
+              <span><strong>{row.sessions}</strong> 会话</span>
+              <span aria-hidden="true">·</span>
+              <span><strong>{row.notes}</strong> 笔记</span>
             </div>
             <div className="course-shelf-foot">
               <span className="muted">{row.recent ? `最近活动 ${formatTime(row.recent)}` : '尚未开始'}</span>
-              <span className="course-shelf-enter">
-                进入
-                <IconChevronRight size={13} />
-              </span>
+              <IconChevronRight size={14} className="course-shelf-arrow" />
             </div>
           </button>
         )

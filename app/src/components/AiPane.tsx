@@ -262,7 +262,9 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
     if (!activeFile || blocked || useStore.getState().streaming) return false
     forceScrollBottomRef.current = true
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
-    return (await useStore.getState().sendQuestion(text)) === true
+    const ok = (await useStore.getState().sendQuestion(text)) === true
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+    return ok
   }, [activeFile, blocked])
 
   if (collapsed) {
@@ -750,6 +752,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
                     title={`上下文占用 ${Math.round(liveRatio * 100)}%`}
                   >
                     <ContextRing ratio={liveRatio} warn={liveRatio >= 0.78} />
+                    <span className="ctx-ring-pct">{Math.round(liveRatio * 100)}%</span>
                   </span>
                 )}
               >

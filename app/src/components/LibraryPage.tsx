@@ -2,7 +2,7 @@ import { showRelationEntries } from './relationVisibility'
 import { useMemo } from 'react'
 import { useStore } from '../store'
 import type { FileKind, Note } from '../types'
-import { formatBytes, formatTime } from '../lib/format'
+import { displayFileName, formatBytes, formatTime } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { Select } from './Select'
@@ -175,11 +175,25 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
                         key={file.id}
                         className={selected?.id === file.id ? 'is-selected' : undefined}
                         onClick={() => updateLibrary({ selectedId: file.id })}
+                        onDoubleClick={(event) => {
+                          if ((event.target as HTMLElement).closest('select, .row-actions')) return
+                          void openFromLibrary(file.id)
+                        }}
                       >
                         <td>
-                          <button type="button" className="name-cell" onClick={() => void openFromLibrary(file.id)}>
-                            <DocIcon kind={file.kind} size={22} />
-                            <span className="name" title={file.name}>{file.name}</span>
+                          <button
+                            type="button"
+                            className="name-cell"
+                            aria-current={selected?.id === file.id ? 'true' : undefined}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') {
+                                event.preventDefault()
+                                void openFromLibrary(file.id)
+                              }
+                            }}
+                          >
+                            <DocIcon kind={file.kind} size={20} />
+                            <span className="name" title={file.name}>{displayFileName(file.name)}</span>
                             <TypeBadge kind={file.kind} ext={file.ext} />
                             {file.missing ? <span className="flag is-error">文件缺失</span> : null}
                             {file.changed ? <span className="flag">已修改</span> : null}
@@ -218,19 +232,21 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
                 <aside className="library-detail">
                   <FilePreview file={selected} width={360} fill className="detail-thumb" />
                   <h2 className="detail-title" title={selected.name}>
-                    {selected.name.split(/(?<=[_.\-/])/).map((part, index) => (
-                      <span key={index}>{part}<wbr /></span>
-                    ))}
+                    {displayFileName(selected.name)}
                   </h2>
-                  <dl className="detail-meta">
-                    <div><dt>类型</dt><dd>{selected.ext.toUpperCase()}</dd></div>
-                    <div><dt>课程</dt><dd>{courseNameOf(selected.courseId, courses)}</dd></div>
-                    <div><dt>大小</dt><dd>{formatBytes(selected.size)}</dd></div>
+                  <p className="detail-summary-line">
+                    <TypeBadge kind={selected.kind} ext={selected.ext} />
+                    <span>{courseNameOf(selected.courseId, courses)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatBytes(selected.size)}</span>
                     {isPagedFile(selected) || selected.pageCount > 1 ? (
-                      <div><dt>页数</dt><dd>{selected.pageCount || 1}</dd></div>
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>{selected.pageCount || 1} 页</span>
+                      </>
                     ) : null}
-                    <div><dt>最近打开</dt><dd>{formatTime(selected.lastOpenedAt)}</dd></div>
-                  </dl>
+                  </p>
+                  <p className="detail-opened-line">最近打开 {formatTime(selected.lastOpenedAt)}</p>
                   {isPagedFile(selected) ? (
                     <div className="detail-progress">
                       <div className="progress" role="progressbar" aria-valuenow={Math.round((((workspace.pages[selected.id] ?? 1) / (selected.pageCount || 1)) * 100))} aria-valuemin={0} aria-valuemax={100}>

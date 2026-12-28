@@ -50,13 +50,14 @@
 
 /* Let the filename ellipsize before a size, unit or date wraps. */
 .library-layout .library-table th:first-child { width: auto; }
-.library-layout .library-table th:nth-child(2) { width: 134px; }
+.library-layout .library-table th:nth-child(2) { width: 158px; }
 .library-layout .library-table th:nth-child(3) { width: 82px; }
 .library-layout .library-table th:nth-child(4) { width: 96px; }
 .library-layout .library-table th:last-child { width: 116px; }
 .library-layout .library-table td.num { padding-inline-start: 4px; white-space: nowrap; }
 .library-table .name-cell:has(.flag + .flag) { flex-wrap: wrap; row-gap: 2px; }
 .library-table .name-cell:has(.flag + .flag) .name { flex: 1 1 6em; }
+.library-table tbody tr { user-select: none; }
 
 @media (max-width: 1160px) {
   .library-layout .library-table th:nth-child(2) { width: 120px; }
@@ -71,13 +72,46 @@
 .library-layout .library-table td.row-actions { padding-inline: var(--space-1); text-align: center; }
 .library-layout .row-actions button + button { margin-inline-start: var(--space-1); }
 
+/* Keep inline course selects borderless until hovered or focused. */
+.library-layout .library-table .select {
+  height: 30px;
+  width: 100%;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  border-radius: var(--radius-icon);
+  transition: background var(--motion-fast), border-color var(--motion-fast);
+}
+.library-layout .library-table tbody tr:hover .select,
+.library-layout .library-table tbody tr.is-selected .select,
+.library-layout .library-table .select:focus-visible {
+  border-color: var(--border-default);
+  background: var(--bg-paper);
+}
+
 /* ---------- library: detail panel ---------- */
+
+.library-detail .detail-summary-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--type-meta);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.library-detail .detail-opened-line {
+  margin-top: -6px;
+  font-size: var(--type-meta);
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
 
 .library-detail .detail-thumb {
   width: calc(100% + 40px);
-  height: 208px;
+  height: clamp(280px, 42vh, 420px);
   margin: 0 -20px;
-  padding: 14px 16px;
+  padding: 18px 20px;
   border: 0;
   border-bottom: 1px solid var(--border-default);
   border-radius: 0;
@@ -86,9 +120,9 @@
 }
 .library-detail .detail-thumb > img {
   object-fit: contain;
-  object-position: center top;
-  border-radius: 2px;
-  box-shadow: 0 1px 4px rgba(38, 42, 36, 0.14);
+  object-position: center;
+  border-radius: 4px;
+  box-shadow: 0 3px 12px rgba(38, 42, 36, 0.14);
   background: var(--bg-paper);
 }
 .library-detail .detail-thumb.file-preview.is-text { background: var(--bg-pdf-stage); }
@@ -149,12 +183,17 @@
 .course-page .course-table:not(.notes-table) th:nth-child(3) { width: 90px; }
 .course-page .course-table:not(.notes-table) th:nth-last-child(2) { width: 124px; }
 .course-page .course-table:not(.notes-table) th:last-child { width: 64px; }
+.course-page .course-table tbody tr,
+.course-page .session-row { user-select: none; }
+.course-page .session-row { border-radius: var(--radius-icon); padding-inline: 8px; transition: background var(--motion-fast); }
+.course-page .session-row.is-selected { background: var(--brand-soft); }
 
 /* ---------- home ---------- */
 
-.home .home-head { margin-bottom: var(--space-4); }
-.home .continue-thumb { width: 148px; }
-.home > .section, .home .home-grid { margin-top: var(--space-4); }
+.home .home-head { margin-bottom: 0; }
+.home .continue-thumb { width: 108px; }
+.home .continue-thumb.is-landscape { width: 176px; }
+.home > .section, .home .home-grid { margin-top: 0; }
 
 .home-session-menu { overscroll-behavior: contain; }
 .home-session-menu .menu-group { padding-block: var(--space-2); }

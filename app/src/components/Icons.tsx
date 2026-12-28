@@ -328,3 +328,98 @@ export function IconLayoutCards (props: IconProps) {
     </Svg>
   )
 }
+
+export function IconHome (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 7.4 8 2.8l5.5 4.6" />
+      <path d="M4 6.6v6.2a.9.9 0 0 0 .9.9h6.2a.9.9 0 0 0 .9-.9V6.6" />
+      <path d="M6.6 13.7V9.8h2.8v3.9" />
+    </Svg>
+  )
+}
+
+export function IconCourses (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 3.6h4.1A1.9 1.9 0 0 1 8 5.1a1.9 1.9 0 0 1 1.4-1.5h4.1v8.9H9.4A1.9 1.9 0 0 0 8 13.4a1.9 1.9 0 0 0-1.4-.9H2.5V3.6Z" />
+      <path d="M8 5.1v8.3" />
+    </Svg>
+  )
+}
+
+export function IconLibrary (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 4.3A1.3 1.3 0 0 1 3.8 3h2.7l1.3 1.5h4.4a1.3 1.3 0 0 1 1.3 1.3v6.1a1.3 1.3 0 0 1-1.3 1.3H3.8a1.3 1.3 0 0 1-1.3-1.3V4.3Z" />
+      <path d="M5.2 8.8h5.6" />
+    </Svg>
+  )
+}
+
+export function IconNotes (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 2.5h5.6l2.9 2.9v8.1a.9.9 0 0 1-.9.9H4a.9.9 0 0 1-.9-.9V3.4a.9.9 0 0 1 .9-.9Z" />
+      <path d="M9.5 2.5v3h3" />
+      <path d="M5.5 8.2h5M5.5 10.8h3.4" />
+    </Svg>
+  )
+}
+
+export function IconWorkspace (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.6" />
+      <path d="M6.2 2.8v10.4M10.2 2.8v10.4" />
+    </Svg>
+  )
+}
+
+export function IconSliders (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M2.5 4.6h11M2.5 8h11M2.5 11.4h11" />
+      <circle cx="5.5" cy="4.6" r="1.4" fill="var(--bg-app)" />
+      <circle cx="10.5" cy="8" r="1.4" fill="var(--bg-app)" />
+      <circle cx="6.5" cy="11.4" r="1.4" fill="var(--bg-app)" />
+    </Svg>
+  )
+}
+
+export function IconTable (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.5" y="3" width="11" height="10" rx="1.4" />
+      <path d="M2.5 6.4h11M2.5 9.7h11M6.6 3v10" />
+    </Svg>
+  )
+}
+
+export function IconFormula (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 3.2H4.4L8.8 8l-4.4 4.8H12" />
+    </Svg>
+  )
+}
+
+export function IconSlash (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.5" y="2.5" width="11" height="11" rx="2.2" />
+      <path d="M9.6 5.2 6.4 10.8" />
+    </Svg>
+  )
+}
+
+export function IconBookmark ({ filled = false, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <Svg {...props}>
+      <path
+        d="M4.2 2.8h7.6a.8.8 0 0 1 .8.8v9.9L8 10.9l-4.6 2.6V3.6a.8.8 0 0 1 .8-.8Z"
+        fill={filled ? 'currentColor' : 'none'}
+      />
+    </Svg>
+  )
+}

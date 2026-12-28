@@ -18,6 +18,7 @@ import { NotePane } from './NotePane'
 import { RelationsDrawer } from './RelationsDrawer'
 import { StudyStudio } from '../studio/StudyStudio'
 import { useNoteUi } from '../notes/ui'
+import { displayFileName } from '../lib/format'
 
 function PathName ({ name, onClick }: { name: string; onClick?: () => void }) {
   const [showName, setShowName] = useState(false)
@@ -140,7 +141,7 @@ export function Workspace ({ touring = false }: { touring?: boolean }) {
               <span className="ws-sep">/</span>
               <PathName name={course?.name ?? '未归类'} onClick={() => course ? openCourse(course.id) : setView('library', 'unfiled')} />
               <span className="ws-sep">/</span>
-              <PathName name={file.name} />
+              <PathName name={displayFileName(file.name)} />
               <span className="ws-page">
                 第 {page} 页，共 {file.pageCount || 1} 页
               </span>

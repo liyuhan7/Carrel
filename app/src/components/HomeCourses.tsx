@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useStore } from '../store'
 import { homeCourseCards } from '../courses/homeCourses'
+import { courseInitials } from '../lib/format'
 import { IconChevronLeft, IconChevronRight, IconPlus } from './Icons'
 import { NewCourseDialog } from './NewCourseDialog'
 import { CourseTermBadge } from './TermSelect'
@@ -150,7 +151,7 @@ export function HomeCourses () {
               onClick={() => openCourse(course.id)}
             >
               <span className="course-book-top">
-                <img src="icons/feature-courses.png" className="course-book-icon" alt="" />
+                <span className="course-monogram" aria-hidden="true">{courseInitials(course.name)}</span>
                 <CourseTermBadge term={course.term} />
               </span>
               <span className="course-book-name">{course.name}</span>

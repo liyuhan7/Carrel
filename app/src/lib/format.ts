@@ -31,6 +31,65 @@ export function truncate (text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
+const KNOWN_EXT_RE = /\.(pdf|pptx?|docx?|md|markdown|txt|png|jpe?g|webp|gif|svg)$/i
+
+export function displayFileName (name: string): string {
+  const trimmed = name.trim()
+  if (!trimmed) return ''
+  const stripped = trimmed.replace(KNOWN_EXT_RE, '')
+  const base = stripped.trim() || trimmed
+  return base.replace(/_+/g, ' ').replace(/\s{2,}/g, ' ').trim()
+}
+
+export function courseInitials (name: string): string {
+  const clean = name.trim()
+  if (!clean) return '课'
+  const latin = clean.match(/^[A-Za-z][A-Za-z0-9]{0,2}/)
+  if (latin) return latin[0].toUpperCase()
+  return Array.from(clean)[0] ?? '课'
+}
+
+function cleanLatexFragment (expr: string): string {
+  return expr
+    .replace(/\\sqrt\{([^}]+)\}/g, '√$1')
+    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '$1/$2')
+    .replace(/\\(?:text|mathrm|mathbf|operatorname)\{([^}]+)\}/g, '$1')
+    .replace(/\\(?:times|cdot)/g, '×')
+    .replace(/\\(?:leq|le)\b/g, '≤')
+    .replace(/\\(?:geq|ge)\b/g, '≥')
+    .replace(/\\neq\b/g, '≠')
+    .replace(/\\approx\b/g, '≈')
+    .replace(/\\(?:rightarrow|to)\b/g, '→')
+    .replace(/\\sum\b/g, '∑')
+    .replace(/\\[a-zA-Z]+/g, ' ')
+    .replace(/[{}^_]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export function plainExcerpt (markdown: string): string {
+  return markdown
+    .replace(/```carrel-ui[\s\S]*?```/g, (block) => {
+      const m = block.match(/"title"\s*:\s*"([^"]+)"/)
+      return m ? ` ${m[1]} ` : ' '
+    })
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\$\$[\s\S]*?\$\$/g, ' ')
+    .replace(/\$([^$\n]+)\$/g, (_, expr: string) => cleanLatexFragment(expr))
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\(csref:[^)]*\)/g, (_, label: string) => (
+      /^〔?\d+〕?$/.test(label.trim()) ? '' : label
+    ))
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\[\[c\d+\]\]/gi, '')
+    .replace(/〔\d+〕/g, '')
+    .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/[#>*_`~]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function uid (): string {
   return crypto.randomUUID()
 }

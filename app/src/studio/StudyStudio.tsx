@@ -14,7 +14,7 @@ import { useResume } from '../navigation/useResume'
 import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
 import { currentDraft } from '../courses/questionDrafts'
-import { uid } from '../lib/format'
+import { displayFileName, uid } from '../lib/format'
 import { capturePlacement } from '../notes/capture'
 import { openNoteAt } from '../notes/openNote'
 import type { NoteSourceCandidate } from '../notes/contracts'
@@ -697,26 +697,38 @@ export function StudyStudio ({
 
   const generationActions = (sidebar = false) => {
     const size = sidebar ? ' btn-small' : ''
-    const demo = (
-      <button type="button" className={'btn' + (isDemoModel ? ' btn-primary' : '') + size}
-        disabled={generating}
-        onClick={() => tab === 'quiz' ? void handleGenerateQuiz(undefined, true) : void handleGenerateMindMap(true)}>
-        体验 HCI 演示{savedKind}
-      </button>
-    )
     const generate = (
-      <button type="button" className={'btn' + (isDemoModel ? '' : ' btn-primary') + size}
+      <button type="button" className={'btn btn-primary' + size}
         aria-busy={generating} disabled={generating || !!generationHint}
         onClick={() => tab === 'quiz' ? void handleGenerateQuiz() : void handleGenerateMindMap()}>
         {generating ? '生成中…' : tab === 'quiz' ? '生成自测题库' : '生成知识导图'}
       </button>
     )
+    const demo = (
+      <button type="button" className={sidebar ? 'link studio-demo-link' : 'btn btn-ghost'}
+        disabled={generating}
+        onClick={() => tab === 'quiz' ? void handleGenerateQuiz(undefined, true) : void handleGenerateMindMap(true)}>
+        加载 HCI 示例{savedKind}
+      </button>
+    )
     return <>
       <div className={sidebar ? 'studio-gen-actions' : 'studio-blank-actions'}>
-        {isDemoModel ? demo : generate}
-        {isDemoModel ? generate : demo}
+        {generate}
+        {demo}
       </div>
-      {generationHint && <p className="hint studio-gen-hint">{generationHint}</p>}
+      {generationHint && (
+        <p className="hint studio-gen-hint">
+          {generationHint}
+          {isDemoModel ? (
+            <>
+              {' '}
+              <button type="button" className="link" onClick={() => useStore.getState().openSettings()}>
+                去配置模型服务 →
+              </button>
+            </>
+          ) : null}
+        </p>
+      )}
     </>
   }
 
@@ -818,7 +830,7 @@ export function StudyStudio ({
                     onChange={() => toggleId(selectedFileIds, f.id, setSelectedFileIds)}
                   />
                   <span className="studio-src-tag">课件</span>
-                  <span className="studio-src-name">{f.missing ? '文件缺失 · ' : ''}{f.name}</span>
+                  <span className="studio-src-name" title={f.name}>{f.missing ? '文件缺失 · ' : ''}{displayFileName(f.name)}</span>
                 </label>
               ))}
               {courseNotes.map((n) => (

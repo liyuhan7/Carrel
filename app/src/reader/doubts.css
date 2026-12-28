@@ -1,8 +1,10 @@
 .doubt-page {
-  white-space: nowrap; color: #835019; font-weight: 550; font-size: 12px;
-  padding: 3px 5px; border: 0; border-radius: 5px; background: transparent;
+  display: inline-flex; align-items: center; gap: 4px;
+  white-space: nowrap; color: var(--evidence-text); font-weight: 500; font-size: 12px;
+  padding: 3px 7px; border: 0; border-radius: var(--radius-sm); background: transparent;
+  transition: background var(--motion-fast), color var(--motion-fast);
 }
-.doubt-page:hover { background: #f4e8d5; }
+.doubt-page:hover { background: var(--evidence-soft); }
 .app .reader-foot { flex-wrap: wrap; height: auto; min-height: 32px; flex-basis: auto; padding-block: 3px; gap: 3px 10px; }
 .app .reader-foot .popover-wrap { display: inline-flex; }
 .doubt-list { min-width: 0; padding: 8px; font-size: 13px; text-align: left; }

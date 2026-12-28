@@ -1,21 +1,30 @@
 import { useStore, type View } from '../store'
-import { IconSearch } from './Icons'
+import {
+  IconCourses,
+  IconHome,
+  IconLibrary,
+  IconNotes,
+  IconSearch,
+  IconSliders,
+  IconWorkspace
+} from './Icons'
 import { History } from '../navigation/History'
+import { displayFileName } from '../lib/format'
 // >>> integration:unified-content-index
 import { useIndexUi } from '../index/uiState'
 // <<< integration:unified-content-index
 
 const ITEMS = [
-  { id: 'home', label: '首页' },
-  { id: 'courses', label: '课程' },
-  { id: 'library', label: '资料' },
-  { id: 'notes', label: '笔记' }
+  { id: 'home', label: '首页', Icon: IconHome },
+  { id: 'courses', label: '课程', Icon: IconCourses },
+  { id: 'library', label: '资料', Icon: IconLibrary },
+  { id: 'notes', label: '笔记', Icon: IconNotes }
 ] as const
 
 export function TopBar ({ view }: { view: View }) {
   const courseId = useStore(s => s.courseId)
   const origin = useStore(s => s.unfiledOrigin)
-  const current = view === 'course' ? (courseId ? 'courses' : origin) : view
+  const current = view === 'workspace' ? null : view === 'course' ? (courseId ? 'courses' : origin) : view
   const files = useStore((s) => s.files)
   const activeTab = useStore((s) => s.workspace.activeTab)
   const setView = useStore((s) => s.setView)
@@ -23,55 +32,92 @@ export function TopBar ({ view }: { view: View }) {
   const activeFile = activeTab ? files.find((item) => item.id === activeTab) : null
 
   return (
-    <header className="topbar">
+    <aside className="topbar app-rail" aria-label="主导航栏">
       <div className="topbar-start">
-        <button type="button" className="brand" aria-label="Carrel，返回首页" onClick={() => setView('home')}>
+        <button
+          type="button"
+          className="brand"
+          aria-label="Carrel，返回首页"
+          title="Carrel · 返回首页"
+          onClick={() => setView('home')}
+        >
           <img src="icons/carrel-emblem.png" className="brand-emblem" alt="" />
-          <span className="brand-name">Carrel</span>
         </button>
+      </div>
+
+      <div className="rail-history">
         <History />
       </div>
 
       <nav className="nav" aria-label="主导航">
-        {ITEMS.map((item) => (
+        {ITEMS.map(({ id, label, Icon }) => (
           <button
-            key={item.id}
+            key={id}
             type="button"
-            aria-current={current === item.id ? 'page' : undefined}
-            onClick={() => setView(item.id)}
+            className="rail-btn"
+            aria-current={current === id ? 'page' : undefined}
+            title={label}
+            onClick={() => setView(id)}
           >
-            {item.label}
+            <Icon size={18} />
+            <span className="rail-label">{label}</span>
           </button>
         ))}
       </nav>
 
-      <div className="top-actions">
-        {activeFile && view !== 'workspace' ? (
+      {activeFile && view !== 'workspace' ? (
+        <div className="rail-divider-group">
           <button
             type="button"
-            className="btn btn-small topbar-resume"
-            title={`回到学习空间：${activeFile.name}`}
+            className="rail-btn topbar-resume"
+            title={`回到学习空间：${displayFileName(activeFile.name)}`}
+            aria-label={`返回学习空间：${displayFileName(activeFile.name)}`}
             onClick={() => setView('workspace')}
           >
             <span className="topbar-resume-dot" aria-hidden="true" />
-            返回学习空间
+            <IconWorkspace size={17} />
+            <span className="rail-label">空间</span>
           </button>
-        ) : null}
+        </div>
+      ) : view === 'workspace' ? (
+        <div className="rail-divider-group">
+          <button
+            type="button"
+            className="rail-btn rail-workspace-active"
+            aria-current="page"
+            title={activeFile ? `当前学习空间：${displayFileName(activeFile.name)}` : '当前处于学习空间'}
+            onClick={() => setView('workspace')}
+          >
+            <IconWorkspace size={17} />
+            <span className="rail-label">空间</span>
+          </button>
+        </div>
+      ) : null}
+
+      <div className="top-actions">
         {/* >>> integration:unified-content-index */}
         <button
           type="button"
-          className="btn btn-ghost topbar-search-btn"
+          className="rail-btn topbar-search-btn"
           title="统一内容检索（Ctrl/Cmd + Shift + F）"
+          aria-label="统一内容检索"
           onClick={() => useIndexUi.getState().openSearch()}
         >
-          <IconSearch size={14} />
-          <span>检索</span>
+          <IconSearch size={17} />
+          <span className="rail-label">检索</span>
         </button>
         {/* <<< integration:unified-content-index */}
-        <button type="button" className="btn btn-ghost" onClick={() => openSettings()}>
-          模型服务
+        <button
+          type="button"
+          className="rail-btn rail-settings-btn"
+          title="模型服务与设置"
+          aria-label="模型服务"
+          onClick={() => openSettings()}
+        >
+          <IconSliders size={17} />
+          <span className="rail-label">模型</span>
         </button>
       </div>
-    </header>
+    </aside>
   )
 }

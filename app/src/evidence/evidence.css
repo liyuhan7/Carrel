@@ -69,19 +69,19 @@
 }
 
 .app .msg-body button.cite {
-  vertical-align: .45em;
+  vertical-align: .35em;
   justify-content: center;
   line-height: 1;
   font-size: 11px;
   font-weight: 600;
-  min-width: 17px;
-  height: 17px;
-  margin: 0 1px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 10px;
-  color: #526b5a;
-  background: #edf2eb;
+  min-width: 18px;
+  height: 18px;
+  margin: 0 2px;
+  padding: 0 5px;
+  border: 1px solid var(--evidence-border);
+  border-radius: 6px;
+  color: var(--evidence-text);
+  background: var(--evidence-soft);
   user-select: none;
 }
 .app .msg-body button.cite.is-unverified {
@@ -90,8 +90,9 @@
   color: var(--muted);
 }
 .app .msg-body button.cite:hover, .app .msg-body button.cite:focus-visible {
-  color: #fff;
-  background: #386453;
+  color: var(--evidence-text);
+  background: var(--evidence-hover);
+  border-color: var(--evidence-hover-border);
 }
 
 .citation-preview {

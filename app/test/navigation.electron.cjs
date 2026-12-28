@@ -356,6 +356,8 @@ async function checkCapture () {
   }
   await click('.nav button:nth-child(3)')
   await click('.name-cell [title="B提纲.md"]')
+  el('.name-cell [title="B提纲.md"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  await wait(100)
   const draft = '.msg-assistant .msg-foot button:first-child'
   await click(draft)
   if (el('#draft-target')?.value !== 'note00001') throw Error('Expected current note')
@@ -568,6 +570,8 @@ async function check () {
   await until(() => el('.courses-page'), 'Forward after dismissing dialog')
   await click('.course-shelf-card')
   await click('.course-table .name-cell')
+  await until(() => el('.course-page .course-table tbody tr.is-selected'), 'Single click should focus course file row')
+  el('.course-table .name-cell').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   await until(() => el('[data-pdf-page="2"]'), 'Two-page course document')
   await click('.reader-tools [aria-label="下一页"]')
   await until(() => el('[aria-label="页码"]')?.value === '2', 'Go to page 2')
@@ -618,7 +622,9 @@ async function check () {
   const listOffset = el('.library-table tbody tr').getBoundingClientRect().height
   libraryList.scrollTop = listOffset
   await click('.name-cell [title="B提纲.md"]')
-  await until(() => el('.md-page p'), 'Open the second result')
+  await until(() => el('.page.library') && el('.detail-title')?.title === 'B提纲.md', 'Single click should focus library item')
+  el('.name-cell [title="B提纲.md"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  await until(() => el('.reader-pane .md-page p'), 'Open the second result')
   await click(back)
   const restored = () => el(search)?.value === '提纲' && el(course).value === 'unfiled' &&
     el(sort).value === 'name' && el(markdown).getAttribute('aria-pressed') === 'true' &&
@@ -704,6 +710,7 @@ async function check () {
   await docTabs([pdf, a], a)
   await click(library)
   await click('.name-cell [title="B提纲.md"]')
+  el('.name-cell [title="B提纲.md"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   await docTabs([pdf, a, b], b)
   await click('.reader-pane .tab[aria-label="Reading.pdf"] .tab-close')
   await click(back)

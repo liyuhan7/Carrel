@@ -214,7 +214,7 @@
 
 /* ---------- note preview/edit crossfade & reader toolbar ---------- */
 
-.note-preview,
+.note-editor .note-preview,
 .note-text {
   animation: carrel-fade-in 130ms var(--ease-enter);
 }

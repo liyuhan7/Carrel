@@ -2357,25 +2357,61 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
 .note-preview-meta { color: var(--faint); font-size: var(--type-meta); }
 
 /* library: list + detail */
+.page.library {
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+}
+.page.library > * { width: 100%; }
 .library-layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--space-6);
   align-items: start;
   margin-top: var(--space-4);
 }
-.library-list { min-width: 0; }
+.library-list {
+  min-width: 0;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 34px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+/* Keep the rounded frame on the scrollport so the table header sticks to it. */
+.library-list .table.library-table {
+  overflow: visible;
+  border: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.library-table thead { position: sticky; top: 0; z-index: 1; }
 .library-detail {
-  position: sticky;
-  top: 0;
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   padding: 0 var(--space-5) var(--space-5);
-  overflow: hidden;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-card);
+}
+.library-detail > * { flex-shrink: 0; }
+.library-detail .detail-thumb { flex-shrink: 1; min-height: 96px; }
+@media (max-height: 780px) {
+  .library .library-detail { gap: var(--space-2); padding-bottom: var(--space-3); }
+  .library-detail .detail-meta div { flex-direction: row; align-items: baseline; gap: var(--space-2); }
+  .library-detail .detail-meta dt { flex-shrink: 0; }
 }
 .detail-thumb {
   width: calc(100% + 40px);

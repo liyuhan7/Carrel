@@ -233,6 +233,8 @@ export interface ChatMessage {
     text?: string
     truncated?: boolean
     region?: boolean
+    /** The model also claimed a text excerpt, even if the quote failed verification. */
+    hasTextLedger?: boolean
     regionDraft?: Extract<import('./shared/contracts/reader').SelectionDraft, { kind: 'region' }>
     rects?: Rect[]
     annotations?: string
@@ -660,6 +662,8 @@ export interface Bridge {
   onFlush(cb: () => Promise<boolean>): () => void
   onEditMenu(cb: (menu: EditMenuRequest) => void): () => void
   chooseEdit(id: number, command: EditCommand | null): void
+  onInterruptPrompt(cb: (id: number | null) => void): () => void
+  resolveInterruptPrompt(id: number, choice: 'cancel' | 'exit'): void
   onSaveFailure(cb: (id: number | null) => void): () => void
   resolveSaveFailure(id: number, choice: SaveDecision): void
   pathForFile(file: File): string

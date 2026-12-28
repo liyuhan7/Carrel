@@ -197,6 +197,64 @@ app.whenReady().then(async () => {
   await wait(80)
   assert.equal(await run("return document.querySelector('.learn')"), null)
   assert.equal(await run('return store.getState().messages[1].content'), recap)
+  // A reply promising tabs without actually supplying a valid widget can
+  // still use the previous turn's algorithm and the current example.
+  win.setContentSize(420, 680)
+  await run(`const q = {id:'q1',sessionId:'s',fileId:'a',role:'user',content:'做一个冒泡排序的算法可视化'}
+    const a = {id:'a1',sessionId:'s',fileId:'a',role:'assistant',status:'done',content:'从左到右比较相邻元素。',questionMessageId:'q1'}
+    const follow = {...q,id:'q2',content:'我希望可以一个一个点下一步，每一步展示数组对应状态'}
+    const stream = {...a,id:'a2',questionMessageId:'q2',status:'streaming',content:''}
+    store.setState({messages:[q,a,follow,stream],streaming:{messageId:'a2',reqId:'sort',sessionId:'s',cards:cardPolicy(follow.content,true)}})`)
+  await wait(120)
+  await run("store.getState().handleAIEvent({type:'done',reqId:'sort',text:'下面用一组标签页展示每一步。以 [5, 2, 9, 1] 为例。'})")
+  await wait(120)
+  assert.equal(await run("const c=document.querySelector('.chat'); return c.scrollHeight - c.scrollTop - c.clientHeight < 4"), true)
+  const array = () => run("return [...document.querySelectorAll('.chat .algorithm-value')].map(cell=>Number(cell.textContent))")
+  const control = i => click('.chat .algorithm-controls button', i)
+  assert.deepEqual(await array(), [5,2,9,1])
+  assert.equal(await run("return document.querySelector('.algorithm-controls button').disabled"), true)
+  await control(2)
+  assert.deepEqual(await array(), [2,5,9,1])
+  assert.equal(await run("return document.querySelectorAll('.algorithm-cell.is-compared').length"), 2)
+  await control(2)
+  assert.deepEqual(await array(), [2,5,9,1])
+  assert.match(await run("return document.querySelector('.algorithm-reading').innerText"), /保持原位/)
+  await control(0)
+  await control(0)
+  assert.deepEqual(await array(), [5,2,9,1])
+  await control(1)
+  await wait(1450)
+  await control(1)
+  assert.deepEqual(await array(), [2,5,9,1])
+  assert.ok(await run('return store.getState().flushState()'))
+  const demo = await run('return saved.messages.at(-1)')
+  assert.equal(demo.cardProgress[0].page, 1)
+  await run('store.setState({messages:[]})')
+  await wait(50)
+  await run('store.setState({messages:saved.messages})')
+  await wait(80)
+  assert.deepEqual(await array(), [2,5,9,1])
+  for (const width of [320,420,640]) {
+    win.setContentSize(width, 920)
+    await wait(100)
+    assert.deepEqual(await run("return [...document.querySelectorAll('.learn-algorithm,.learn-content,.algorithm-array,.algorithm-controls,.chat')].filter(el=>el.scrollWidth>el.clientWidth+2).map(el=>el.className)"), [])
+    await shoot(0, 'algorithm-' + width)
+  }
+  for (let i = 1; i < 6; i++) await control(2)
+  assert.deepEqual(await array(), [1,2,5,9])
+  assert.equal(await run("return document.querySelectorAll('.algorithm-cell.is-sorted').length"), 4)
+  assert.equal(await run("return document.querySelectorAll('.algorithm-controls button')[2].disabled"), true)
+  await control(3)
+  assert.deepEqual(await array(), [5,2,9,1])
+  await run(`const [q,a]=store.getState().messages
+    store.setState(s=>({messages:[...s.messages,{...q,id:'q3'},{...a,id:'a3',status:'streaming',questionMessageId:'q3'}],
+      streaming:{messageId:'a3',reqId:'sort2',sessionId:'s',cards:cardPolicy(q.content,true)}}))`)
+  await wait(100)
+  await run("document.querySelector('.chat').scrollTop = 0")
+  await wait(100)
+  await run("store.getState().handleAIEvent({type:'done',reqId:'sort2',text:'比较相邻元素。'})")
+  await wait(100)
+  assert.equal(await run("return document.querySelector('.chat').scrollTop"), 0)
   const stepsCard = '```carrel-ui\n' + JSON.stringify({ type: 'steps', title: '两步验证', steps: [{ title: '第一步', detail: '内容一' }, { title: '第二步', detail: '内容二' }] }) + '\n```'
   const cmpCard = '```carrel-ui\n' + JSON.stringify({ type: 'comparison', title: '两种交互隔阂', subjects: ['执行隔阂', '评估隔阂'], rows: [{ dimension: '目标', values: ['删去重复句', '删去重复句'] }, { dimension: '卡在哪里', values: ['不知道怎么做', '不确定做成了没'], highlight: true }], takeaway: '对照排查。' }) + '\n```'
   await run(`store.setState({messages:[{id:'st',sessionId:'s',fileId:'a',role:'assistant',status:'done',providerName:'Carrel',createdAt:1,content:${JSON.stringify(stepsCard + '\n\n' + cmpCard)}}]})`)
@@ -270,6 +328,15 @@ app.whenReady().then(async () => {
   await run("store.setState({notes:saved.notes})")
   await wait(80)
   assert.deepEqual(await checks(), [true,true])
+  await run(`document.querySelector('#note-host').id='checklist-host'
+    const body = ${JSON.stringify(demo.content)}
+    store.setState({notes:[{id:'n1',title:'排序',body,refs:[]}]})
+    window.mountNoteCard(body)`)
+  await wait(150)
+  await click('#note-host .algorithm-controls button', 2)
+  assert.deepEqual(await run("return [...document.querySelectorAll('#note-host .algorithm-value')].map(v=>Number(v.textContent))"), [2,5,9,1])
+  assert.ok(await run('return store.getState().flushState()'))
+  assert.equal(await run('return saved.notes[0].body'), demo.content)
   console.log('Chat learning cards passed')
   app.quit()
 }).catch(error => { console.error(error); app.exit(1) })

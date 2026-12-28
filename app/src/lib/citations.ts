@@ -1,5 +1,6 @@
-import type { Citation, DocManifestEntry } from '../types'
+import type { ChatMessage, Citation, DocManifestEntry } from '../types'
 import { flattenMessageUiToMarkdown } from './intelligentUi.ts'
+import { answerRegionLocation } from '../region/source.ts'
 
 export const INLINE_MARKER = /\[\[\s*(?:(c\d+)|(?:(D\d+)\s*[:：]\s*)?p\s*(\d+))\s*\]\]/gi
 
@@ -10,6 +11,22 @@ export interface CitationTarget {
   fileId?: string
   docKey?: string
   ambiguous?: boolean
+  groupedWithRegion?: boolean
+}
+
+/** A crop is a visual source, never a verified quotation. Old answers sometimes
+ * repeated orphan ids in every table cell. Group them only for a single crop
+ * without a text ledger or other attached sources. Keep the stored answer intact. */
+export function messageCitationIndex (message: ChatMessage) {
+  const { fileId, evidence, contextReceipt: receipt, docRegistry, citations = [] } = message
+  const location = message.withImage && fileId ? answerRegionLocation(message) : undefined
+  const region = location && fileId ? { fileId, page: location.selector.page, box: location.box } : undefined
+  const groupIds = Boolean(region && receipt?.mode === 'selection' &&
+    receipt.fileCount === 1 && receipt.pagesIncluded === 1 && !receipt.noteCount && !receipt.annotationCount &&
+    !docRegistry?.some(doc => doc.fileId !== fileId) && !citations.length && !evidence?.hasTextLedger &&
+    !evidence?.text && !evidence?.pages?.length && !evidence?.notes?.length && !evidence?.annotations &&
+    !message.webSources?.length && !message.toolTrace?.length)
+  return { ...citationIndex(message.content, citations, docRegistry, fileId, groupIds), region }
 }
 
 /** Explicit ids are answer-local. Legacy page references only qualify if unique
@@ -18,7 +35,8 @@ export function citationIndex (
   content: string,
   citations: Citation[],
   registry: DocManifestEntry[] = [],
-  defaultFileId?: string
+  defaultFileId?: string,
+  groupRegionIds = false
 ) {
   const docs = new Map(registry.map(d => [d.docKey.toUpperCase(), d.fileId]))
   const byId = new Map<string, Citation[]>()
@@ -59,22 +77,25 @@ export function citationIndex (
       fileId: c.fileId ?? (c.docKey ? docs.get(c.docKey.toUpperCase()) : fileId),
       docKey: c.docKey ?? key
     }
+    if (id && groupRegionIds) return { groupedWithRegion: true }
     return { page, docKey: key, fileId: id ? undefined : fileId, ambiguous }
   }
   function add (c: Citation) {
     if (!numbers.has(c)) numbers.set(c, ordered.push(c))
   }
-  let unverified = 0
+  const unresolved = new Set<string>()
+  const groupedIds = new Set<string>()
   // Code examples are rendered literally and do not consume numbers, while
   // validated Intelligent UI blocks participate in citation ordering as prose.
   const prose = flattenMessageUiToMarkdown(content).replace(/(`+|~{3,})[\s\S]*?\1/g, '')
-  for (const [marker] of prose.matchAll(INLINE_MARKER)) {
-    const { citation } = resolve(marker)
+  for (const [marker, id] of prose.matchAll(INLINE_MARKER)) {
+    const { citation, groupedWithRegion, docKey, page } = resolve(marker)
     if (citation) add(citation)
-    else unverified++
+    else if (groupedWithRegion) groupedIds.add(id.toLowerCase())
+    else unresolved.add(id?.toLowerCase() ?? `${docKey ?? ''}:p${page}`)
   }
   for (const c of citations) if (c.verified) add(c)
-  return { ordered, resolve, unverified }
+  return { ordered, resolve, unverified: unresolved.size, groupedIds: groupedIds.size }
 }
 
 interface CitationGroup {

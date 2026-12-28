@@ -43,20 +43,22 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
   const revealFile = useStore((s) => s.revealFile)
   const setFileCourse = useStore((s) => s.setFileCourse)
 
-  const { query, type, course, sort, selectedId } = useStore((s) => s.library)
+  const { query, type, course, favoritesOnly, sort, selectedId } = useStore((s) => s.library)
   const updateLibrary = useStore((s) => s.updateLibrary)
 
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
     return files
       .filter((file) =>
+        (!favoritesOnly || file.favorite) &&
         (type === 'all' || file.kind === type) &&
         matchesCourse(course, file.courseId) &&
         (!keyword || file.name.toLowerCase().includes(keyword))
       )
       .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'zh-CN') : b.lastOpenedAt - a.lastOpenedAt))
-  }, [files, query, type, course, sort])
+  }, [files, query, type, course, favoritesOnly, sort])
 
+  const noFavorites = favoritesOnly && filtered.length === 0 && !files.some(file => file.favorite)
   const selected = filtered.find((file) => file.id === selectedId) ?? filtered[0] ?? null
 
   const relatedNotes = useMemo(() => {
@@ -127,25 +129,36 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
             </label>
           </div>
 
-          <div className="chips lib-types" role="group" aria-label="按类型筛选">
-            {TYPES.map((item) => (
-              <button key={item.id} type="button" aria-pressed={type === item.id} onClick={() => updateLibrary({ type: item.id })}>
-                {item.label}
-              </button>
-            ))}
+          <div className="chips lib-filters">
+            <div className="chips lib-types" role="group" aria-label="按类型筛选">
+              {TYPES.map((item) => (
+                <button key={item.id} type="button" aria-pressed={type === item.id} onClick={() => updateLibrary({ type: item.id })}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="lib-favorites"
+              aria-pressed={favoritesOnly}
+              onClick={() => updateLibrary({ favoritesOnly: !favoritesOnly })}
+            >
+              <IconStar size={15} filled={favoritesOnly} />
+              仅看收藏
+            </button>
           </div>
 
           {filtered.length === 0 ? (
             <div className="empty-block">
-              <h2 role="status">没有匹配的资料</h2>
-              <p>试试其他关键词，或清除筛选查看全部资料。</p>
+              <h2 role="status">{noFavorites ? '还没有收藏资料' : '没有匹配的资料'}</h2>
+              <p>{noFavorites ? '点击资料右侧的星标，即可在这里找到它。' : '试试其他关键词，或清除筛选查看全部资料。'}</p>
               <button type="button" className="btn" onClick={() => {
-                updateLibrary({ query: '', course: 'all', type: 'all' })
+                updateLibrary({ query: '', course: 'all', type: 'all', favoritesOnly: false })
               }}>清除筛选</button>
             </div>
           ) : (
             <div className="library-layout">
-              <div className="library-list">
+              <div className="library-list" role="region" aria-label="资料列表" tabIndex={0}>
                 <table className="table library-table">
                   <thead>
                     <tr>

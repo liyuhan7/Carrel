@@ -119,6 +119,24 @@ export function planLegacyRefMigration(input: LegacyRefPlanInput): LegacyRefPlan
   for (const note of input.notes) {
     if (!note.refs?.length) continue
 
+    // createOrReuse can return either endpoint under a different id. The
+    // committed link is authoritative, including inline csref links which
+    // also have a legacy NoteRef. Recreating their proposed anchors would
+    // trigger another autosave and index sync indefinitely.
+    const pending = note.refs.filter((ref) => {
+      if (!ref.quote?.trim()) {
+        skippedRefIds.push(ref.id)
+        return false
+      }
+      const link = links[migratedRefLinkId(note.id, ref.id)] ?? links[ref.id]
+      if (link?.relation !== 'quotes') return true
+      const from = resources[anchors[link.fromAnchorId]?.resourceId]
+      const to = resources[anchors[link.toAnchorId]?.resourceId]
+      return from?.kind !== 'note' || from.sourceId !== note.id ||
+        to?.kind !== 'document' || to.sourceId !== ref.fileId
+    })
+    if (!pending.length) continue
+
     const noteResource = ensureResource(
       { ...input, resources },
       index,
@@ -154,12 +172,8 @@ export function planLegacyRefMigration(input: LegacyRefPlanInput): LegacyRefPlan
       })
     }
 
-    for (const ref of note.refs) {
-      const quote = ref.quote?.trim()
-      if (!quote) {
-        skippedRefIds.push(ref.id)
-        continue
-      }
+    for (const ref of pending) {
+      const quote = ref.quote.trim()
       const file = input.files.find((item) => item.id === ref.fileId)
       const revision = file ? documentRevision(file) : 'unknown'
       const availability: Resource['availability'] = file ? (file.missing ? 'missing' : 'available') : 'deleted'

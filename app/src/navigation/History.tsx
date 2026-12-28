@@ -7,7 +7,7 @@ import { observeLinks } from './linkedFocus'
 import './history.css'
 
 type State = ReturnType<typeof useStore.getState>
-const panes = ['.pdf-stage','.md-stage','.chat','.note-reader','.note-text','.wysiwyg-host','.studio-main','.quiz-list','.search-results','.course-page','.notes-list ul','.page.library']
+const panes = ['.pdf-stage','.md-stage','.chat','.note-reader','.note-text','.wysiwyg-host','.studio-main','.quiz-list','.search-results','.course-page','.notes-list ul','.library-list']
 // These controls navigate to a source, even when the outer view stays the same.
 const jumps = [
   '[data-ref]', '.ref-chip', '.msg-note-chip', '.reader-backlinks button',

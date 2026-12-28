@@ -1,5 +1,23 @@
 ::highlight(carrel-selection) { background: #fae3a1; color:#322e22; }
 .answer-evidence { margin: 10px 0 4px; font-size: 12px; }
+.evidence-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.evidence-actions .region-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--compact-height);
+  padding: 3px 9px;
+  border-radius: var(--radius-icon);
+  border: 1px solid var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-size: var(--type-support);
+  font-weight: 550;
+}
+.evidence-actions .region-source:is(:hover, :focus-visible) {
+  border-color: var(--brand-primary);
+  background: var(--bg-paper);
+}
 .answer-evidence .evidence-toggle {
   display: inline-flex; align-items: center; gap: 4px;
   font-weight: 550; color: var(--accent, #386453);

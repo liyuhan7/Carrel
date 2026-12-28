@@ -4,6 +4,7 @@ import type { CardProgress, LearningCard } from '../../lib/learningCards'
 import { stripInlineMarkers } from '../../lib/verify'
 import { CaptureCardButton, RichBlock, RichInline, type RenderContext } from './CardContent'
 import { Chart, Simulator, Formula } from './ScienceCards'
+import { AlgorithmWidget } from './AlgorithmWidget'
 import './learning.css'
 
 export interface Interaction {
@@ -326,6 +327,8 @@ export function LearningWidget ({ spec, ctx, ...interaction }: { spec: LearningC
       case 'formula': return <Formula spec={spec} ctx={ctx} />
       case 'chart': return <Chart spec={spec} ctx={ctx} />
       case 'simulator': return <Simulator spec={spec} ctx={ctx} {...interaction} />
+      case 'algorithm': return <AlgorithmWidget key={JSON.stringify([spec.algorithm, spec.order, spec.values])}
+        spec={spec} ctx={ctx} {...interaction} />
     }
   }
   return <section className={'iui-card learn learn-' + spec.type} aria-label={spec.title}>

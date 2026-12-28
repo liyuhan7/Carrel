@@ -36,7 +36,9 @@ import { hasAnswerBody, locateQuote, parseAnswerMulti, stripCiteLines } from './
 import { demoAnswer } from './lib/demoAnswer'
 import { assembleContext, buildCompactionPrompt, completedHistory, questionTarget, type PageAnnotationInput } from './lib/contextEngine'
 import { flattenMessageUiToMarkdown, prepareMessageUiForNote } from './lib/intelligentUi'
+import { recoverInterruptedAnswers } from './lib/interruptedAnswers'
 import type { CardPolicy } from './lib/cardPolicy'
+import { withSortingDemo } from './lib/algorithmRequest'
 import type { CardProgress } from './lib/learningCards'
 import { uid } from './lib/format'
 import type {
@@ -81,12 +83,13 @@ interface ListFilter {
 
 interface LibraryView extends ListFilter {
   type: 'all' | FileKind
+  favoritesOnly: boolean
   sort: 'opened' | 'name'
   selectedId: string | null
 }
 
 function initialLibrary (course = 'all'): LibraryView {
-  return { query: '', type: 'all', course, sort: 'opened', selectedId: null }
+  return { query: '', type: 'all', course, favoritesOnly: false, sort: 'opened', selectedId: null }
 }
 
 /** Extracted page text lives outside React state: it can be megabytes. */
@@ -677,6 +680,7 @@ export const useStore = create<Store>((set, get) => {
           courses: saved.courses,
           sessions: saved.sessions
         })
+        const messages = recoverInterruptedAnswers(migrated.messages)
         const quizzes = (state.quizzes ?? []).map(q => withExistingCourse(q, migrated.courses))
         const mindMaps = (state.mindMaps ?? []).map(m => withExistingCourse(m, migrated.courses))
         set({
@@ -691,7 +695,7 @@ export const useStore = create<Store>((set, get) => {
           legacyAnnotations: (state as unknown as { legacyAnnotations?: LegacyAnnotationRecord[] }).legacyAnnotations ?? [],
           readingStates: (state as unknown as { readingStates?: Record<string, ReadingState> }).readingStates ?? {},
           // <<< integration:course-reading-annotation
-          messages: migrated.messages,
+          messages,
           // >>> integration:note-capture-editing
           noteBlocks: state.noteBlocks ?? {},
           notePositions: state.notePositions ?? {},
@@ -706,8 +710,8 @@ export const useStore = create<Store>((set, get) => {
           connections: connections.map((item) => withAuth(item, auth[item.id])),
           activeModel
         })
-        // Persist the migrated courses/sessions once, so ids stay stable on next launch.
-        if (!Array.isArray(saved.courses) || migrated.sessions.length !== (saved.sessions?.length ?? 0) ||
+        // Persist repairs only once, after all migration steps have succeeded.
+        if (messages !== migrated.messages || !Array.isArray(saved.courses) || migrated.sessions.length !== (saved.sessions?.length ?? 0) ||
           quizzes.some((q, i) => q !== state.quizzes?.[i]) || mindMaps.some((m, i) => m !== state.mindMaps?.[i])) persist(true)
         if (state.files.length) {
           const missing = await window.cs.missing(state.files.map((f) => f.path))
@@ -2599,7 +2603,16 @@ export const useStore = create<Store>((set, get) => {
         const empty = !hasAnswerBody(parsed.content)
         if (!event.stopped && !empty && message?.questionMessageId) {
           const question = state.messages.find(m => m.id === message.questionMessageId)
-          if (question) retrySelections.delete(question)
+          if (question) {
+            retrySelections.delete(question)
+            if (streaming.cards && !message.smartUiDisabled && state.workspace.enableSmartUi !== false) {
+              parsed.content = withSortingDemo(parsed.content, question.content, streaming.cards, () => {
+                const session = state.sessions.find(s => s.id === streaming.sessionId)
+                const history = state.messages.filter(m => m.sessionId === streaming.sessionId)
+                return completedHistory(history, session?.contextResetAfterId).slice(-2)
+              })
+            }
+          }
         }
         set((s) => ({
           streaming: null,
@@ -2609,6 +2622,8 @@ export const useStore = create<Store>((set, get) => {
                   ...m,
                   content: empty ? '' : parsed.content,
                   citations: parsed.citations,
+                  evidence: m.evidence?.region && m.withImage && parsed.hasTextLedger
+                    ? { ...m.evidence, hasTextLedger: true } : m.evidence,
                   usage: event.usage ?? m.usage,
                   webSources: event.webSources?.length ? event.webSources : m.webSources,
                   status: event.stopped ? 'stopped' : empty ? 'error' : 'done',

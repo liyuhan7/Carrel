@@ -601,17 +601,68 @@ async function check () {
     el(selector).dispatchEvent(new Event('change', { bubbles: true }))
   }
   await click(markdown)
-  el('.page.library').scrollTop = 150
+  const libraryPage = el('.page.library')
+  const libraryList = el('.library-list')
+  const fixed = ['.library .page-head', '.lib-toolbar', '.lib-filters', '.library-table th', '.library-detail']
+  const topOf = selector => el(selector).getBoundingClientRect().top
+  const fixedTops = fixed.map(topOf)
+  const firstTop = topOf('.library-table tbody tr')
+  libraryList.scrollTop = libraryList.scrollHeight
+  await wait(60)
+  if (!libraryList.scrollTop || topOf('.library-table tbody tr') >= firstTop ||
+    libraryPage.scrollHeight > libraryPage.clientHeight + 1 || libraryPage.scrollTop ||
+    fixed.some((selector, i) => Math.abs(topOf(selector) - fixedTops[i]) > 1)) {
+    throw Error('Only the library rows should move when scrolling to the last file')
+  }
+  // Keep the second result visible below the sticky header when opening it.
+  const listOffset = el('.library-table tbody tr').getBoundingClientRect().height
+  libraryList.scrollTop = listOffset
   await click('.name-cell [title="B提纲.md"]')
   await until(() => el('.md-page p'), 'Open the second result')
   await click(back)
   const restored = () => el(search)?.value === '提纲' && el(course).value === 'unfiled' &&
     el(sort).value === 'name' && el(markdown).getAttribute('aria-pressed') === 'true' &&
-    el('.detail-title')?.title === 'B提纲.md' && Math.abs(el('.page.library').scrollTop - 150) < 2
+    el('.detail-title')?.title === 'B提纲.md' && Math.abs(el('.library-list').scrollTop - listOffset) < 2
   await until(restored, 'Restore library filters, sort and selected result')
   await click(forward)
   await click(back)
   await until(restored, 'Restore the same library entry twice')
+
+  // Favorites narrow the current search instead of replacing file or course filters.
+  el('.library-list').scrollTop = 0
+  const favorites = '.library button.lib-favorites'
+  const star = name => '.library-table tr:has(.name-cell [title="' + name + '"]) .row-actions button[aria-pressed]'
+  const results = () => Array.from(document.querySelectorAll('.library-table .name-cell .name'), n => n.title).join()
+  if (el(favorites).getAttribute('aria-pressed') !== 'false') throw Error('Favorites should start off')
+  await click(star(a))
+  await click(star(b))
+  await click(favorites)
+  await until(() => results() === [a, b].join(), 'Show only starred files in name order')
+  if (el('.library-list').scrollHeight > el('.library-list').clientHeight + 1) throw Error('Short file list should fit')
+  input(el(search), 'B提纲')
+  const onlyB = () => el(favorites)?.getAttribute('aria-pressed') === 'true' && results() === b &&
+    el(course).value === 'unfiled' && el(markdown).getAttribute('aria-pressed') === 'true'
+  await until(onlyB, 'Combine favorites with name, course and file type')
+  await click('.nav button:first-child')
+  await click(back)
+  await until(onlyB, 'Back restores favorites and other filters')
+  await click(forward)
+  await until(() => el('.home'), 'Forward from filtered library')
+  await click(back)
+  await until(onlyB, 'Keep favorites after returning twice')
+  await click(star(b))
+  const emptyLibrary = () => el('.library .empty-block [role="status"]')?.textContent
+  await until(() => emptyLibrary() === '没有匹配的资料' && !el('.library-detail'), 'No favorites match this search')
+  await click('.library .empty-block .btn')
+  await until(() => el(favorites).getAttribute('aria-pressed') === 'false' && el(search).value === '' &&
+    el(course).value === 'all' && el(star(pdf)) && el(star(a))?.getAttribute('aria-pressed') === 'true',
+    'Clear filters without removing a star')
+  await click(favorites)
+  await until(() => results() === a && el('.detail-title')?.title === a, 'Only the remaining favorite is previewed')
+  await click(star(a))
+  await until(() => emptyLibrary() === '还没有收藏资料' && !el('.library-detail'), 'Remove the last favorite')
+  await click(favorites)
+  await until(() => el(star(a))?.getAttribute('aria-pressed') === 'false' && el(star(b)), 'Restore all files')
   await click('.nav button:first-child')
   await click(library)
   await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'opened',

@@ -100,11 +100,13 @@ test('parseMessageSegments handles mixed prose, code, streaming pending cards, a
   ].join('\n')
 
   const segs = parseMessageSegments(doneMsg, false)
-  assert.deepEqual(segs.map((s) => s.kind), ['markdown', 'code', 'ui', 'code'])
+  assert.deepEqual(segs.map((s) => s.kind), ['markdown', 'code', 'ui', 'code', 'markdown'])
   assert.equal(segs[1].kind === 'code' && segs[1].language, 'python')
   assert.equal(segs[2].kind === 'ui' && segs[2].spec.type, 'callout')
-  // Plain json fence remains a code block; broken carrel-ui JSON is omitted cleanly.
+  // Plain JSON stays code. An unreadable card gets a visible recovery hint.
   assert.equal(segs[3].kind === 'code' && segs[3].language, 'json')
+  assert.match(segs[4].content, /卡片.*重新生成/)
+  assert.doesNotMatch(segs[4].content, /broken|carrel-ui/)
 })
 
 test('citations inside carrel-ui blocks integrate with verification, indexing, capture, and compaction', () => {
@@ -248,7 +250,7 @@ test('intelligentUiToMarkdown produces readable fallback for tabs', () => {
   assert.match(md, /\*\*公式\*\*/)
 })
 
-test('cardPlainText round-trips all 13 note card types and markdownCodec preserves carrel-ui nodes', () => {
+test('cardPlainText round-trips all 14 note card types and markdownCodec preserves carrel-ui nodes', () => {
   const coreCards = [
     parseIntelligentUiBlock(JSON.stringify({
       type: 'callout', variant: 'pitfall', title: '易错提醒', body: '注意边界条件。', bullets: ['条目一', '条目二']
@@ -269,10 +271,11 @@ test('cardPlainText round-trips all 13 note card types and markdownCodec preserv
   ]
   const allNoteCards = [
     ...coreCards,
+    parseIntelligentUiBlock(JSON.stringify({ type: 'algorithm', title: '排序', algorithm: 'bubble', values: [5, 2, 9, 1] })),
     ...learningFixtureCards.map((c) => parseIntelligentUiBlock(JSON.stringify(c)))
   ].filter((c) => c && isNoteCard(c))
 
-  assert.equal(new Set(allNoteCards.map((c) => c.type)).size, 13)
+  assert.equal(new Set(allNoteCards.map((c) => c.type)).size, 14)
 
   for (const spec of allNoteCards) {
     const plain = cardToPlainText(spec)

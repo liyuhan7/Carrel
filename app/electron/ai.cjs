@@ -119,6 +119,10 @@ function cancel (reqId) {
   running.get(reqId)?.abort()
 }
 
+function activeRequests () {
+  return [...running].filter(([, controller]) => !controller.signal.aborted).map(([id]) => id)
+}
+
 async function listModels (route, auth) {
   try {
     if (route.protocol === 'demo') return { ok: false, models: [], message: '本地演示没有模型列表' }
@@ -148,4 +152,4 @@ async function testConnection (route, auth) {
   }
 }
 
-module.exports = { answerStream, start, cancel, listModels, testConnection }
+module.exports = { answerStream, start, cancel, activeRequests, listModels, testConnection }

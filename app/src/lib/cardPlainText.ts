@@ -1,4 +1,5 @@
 // Bidirectional plain-text codec for editing Intelligent UI cards in notes.
+import { algorithmNames, algorithmValuesSchema } from './algorithm.ts'
 import {
   CALLOUT_VARIANT_LABEL,
   intelligentUiBlockSchema,
@@ -23,6 +24,7 @@ export const CARD_TYPE_LABEL: Record<NoteCardType, string> = {
   formula: '公式拆解',
   chart: '数据图表',
   simulator: '参数实验',
+  algorithm: '算法演示',
   diagram: '关系结构图'
 }
 
@@ -286,6 +288,17 @@ export function cardToPlainText (spec: NoteCardBlock): string {
         const vals = spec.series.map((s) => (s.values[rowIdx] == null ? '—' : String(s.values[rowIdx])))
         out.push(`| ${[label, ...vals].map(escapeCell).join(' | ')} |`)
       })
+      return out.join('\n')
+    }
+
+    case 'algorithm': {
+      const out = [
+        `标题：${spec.title}`,
+        `算法：${algorithmNames[spec.algorithm]}`,
+        `数组：${spec.values.join(', ')}`,
+        `顺序：${spec.order === 'desc' ? '降序' : spec.order === 'asc' ? '升序' : '升序（默认）'}`
+      ]
+      if (spec.source) out.push(`来源：${spec.source}`)
       return out.join('\n')
     }
 
@@ -647,6 +660,22 @@ function buildCandidate (type: NoteCardType, raw: string): { candidate?: Record<
           series
         }
       }
+    }
+
+    case 'algorithm': {
+      const algorithm = Object.entries(algorithmNames)
+        .find(([key, name]) => fields['算法'] === name || fields['算法'] === key)?.[0]
+      if (!algorithm) return { error: '算法可选冒泡排序、选择排序或插入排序。' }
+      const direction = fields['顺序']
+      const order = direction === '升序' || direction === 'asc' ? 'asc'
+        : direction === '降序' || direction === 'desc' ? 'desc' : undefined
+      if (direction && direction !== '升序（默认）' && !order) return { error: '顺序请填写升序或降序。' }
+      const parts = (fields['数组'] ?? '').replace(/^\[(.*)\]$/, '$1').split(/[,，、]/).map(s => s.trim())
+      const values = parts.map(Number)
+      if (!parts.every(s => /^[+-]?\d+$/.test(s)) || !algorithmValuesSchema.safeParse(values).success) {
+        return { error: '数组需要 2 到 12 个整数，用逗号分隔，每个数在 -999 到 999 之间。' }
+      }
+      return { candidate: { type, title: fields['标题'], algorithm, values, order, source: fields['来源'] || undefined } }
     }
 
     case 'simulator': {

@@ -9,6 +9,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises'
 import { createStateSaver } from '../src/lib/stateSaver.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
 import { installCloseGuard } from '../electron/closeGuard.cjs'
+import { activeRequests, cancel, start } from '../electron/ai.cjs'
 
 const require = createRequire(import.meta.url)
 
@@ -216,7 +217,7 @@ test('close waits for edits and pending positions from all notes, including edit
   assert.equal(writes.length, 3)
 })
 
-function setupWindow (t) {
+function setupWindow (t, running) {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const ipc = new EventEmitter()
   const win = new EventEmitter()
@@ -240,9 +241,84 @@ function setupWindow (t) {
       prompts.push({ options, answer: (response) => resolve({ response }) })
     })
   }
-  installCloseGuard(win, ipc, dialog)
-  return { win, reply, requests, prompts, ipc }
+  const settled = installCloseGuard(win, ipc, dialog, running)
+  const chooseInterrupt = (id, choice, sender = win.webContents) => ipc.emit('app:interrupt-decision', { sender }, id, choice)
+  return { win, reply, requests, prompts, ipc, settled, chooseInterrupt }
 }
+
+test('all running model requests count until stopped or finished', async () => {
+  const demo = { route: { protocol: 'demo' }, demoText: '生成中'.repeat(10) }
+  const first = start('a', demo, null, () => {})
+  const second = start('b', demo, null, () => {})
+  assert.deepEqual(activeRequests(), ['a', 'b'])
+  cancel('a')
+  assert.deepEqual(activeRequests(), ['b'])
+  await Promise.all([first, second])
+  assert.deepEqual(activeRequests(), [])
+})
+
+test('generation prompt waits without a timer, cancels safely and only closes after a successful save', (t) => {
+  const { win, reply, requests, prompts, ipc, chooseInterrupt } = setupWindow(t, () => ['chat'])
+  win.close()
+  win.close()
+  t.mock.timers.tick(60000)
+  chooseInterrupt(1, 'exit', {})
+  chooseInterrupt(1, 'invalid')
+  chooseInterrupt(1, 'cancel')
+  chooseInterrupt(1, 'exit')
+  assert.deepEqual(requests, [{ channel: 'app:confirm-interrupt', id: 1 }])
+  assert.equal(prompts.length, 0)
+  assert.equal(win.isDestroyed(), false)
+  win.close()
+  chooseInterrupt(1, 'exit')
+  assert.deepEqual(requests.at(-1), { channel: 'app:confirm-interrupt', id: 2 })
+  chooseInterrupt(2, 'exit')
+  assert.deepEqual(requests.at(-1), { channel: 'app:flush', id: 3 })
+  reply(3, false)
+  ipc.emit('app:save-decision', { sender: win.webContents }, 3, 'cancel')
+  win.close()
+  assert.deepEqual(requests.at(-1), { channel: 'app:confirm-interrupt', id: 4 })
+  chooseInterrupt(4, 'exit')
+  assert.equal(win.isDestroyed(), false)
+  reply(5, true)
+  assert.equal(win.isDestroyed(), true)
+  assert.equal(ipc.listenerCount('app:interrupt-decision'), 0)
+})
+
+test('finishing the last request dismisses the prompt without unexpectedly quitting', (t) => {
+  const running = ['chat', 'studio']
+  const { win, reply, requests, settled, chooseInterrupt } = setupWindow(t, () => running)
+  win.close()
+  running.pop()
+  settled()
+  assert.equal(requests.length, 1)
+  running.pop()
+  settled()
+  chooseInterrupt(1, 'exit')
+  assert.deepEqual(requests.at(-1), { channel: 'app:confirm-interrupt', id: null })
+  assert.equal(win.isDestroyed(), false)
+  win.close()
+  reply(2, true)
+  assert.equal(win.isDestroyed(), true)
+})
+
+test('recheck new requests during save and never rely on a lost generation prompt', (t) => {
+  const running = []
+  const { win, reply, requests, chooseInterrupt } = setupWindow(t, () => running)
+  win.close()
+  running.push('rewrite')
+  reply(1, true)
+  assert.deepEqual(requests.at(-1), { channel: 'app:confirm-interrupt', id: 2 })
+  win.webContents.emit('did-start-loading')
+  chooseInterrupt(2, 'exit')
+  assert.deepEqual(requests.at(-1), { channel: 'app:confirm-interrupt', id: null })
+  win.close()
+  chooseInterrupt(3, 'exit')
+  running.push('chat')
+  reply(4, true)
+  assert.deepEqual(requests.at(-1), { channel: 'app:confirm-interrupt', id: 5 })
+  assert.equal(win.isDestroyed(), false)
+})
 
 test('slow save skips the old 400 ms forced exit and accepts only the matching acknowledgement', (t) => {
   const { win, reply, requests, prompts, ipc } = setupWindow(t)

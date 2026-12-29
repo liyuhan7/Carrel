@@ -10,6 +10,7 @@ import {
 } from './Icons'
 import { History } from '../navigation/History'
 import { displayFileName } from '../lib/format'
+import { BrandMark } from './BrandMark'
 // >>> integration:unified-content-index
 import { useIndexUi } from '../index/uiState'
 // <<< integration:unified-content-index
@@ -41,7 +42,7 @@ export function TopBar ({ view }: { view: View }) {
           title="Carrel · 返回首页"
           onClick={() => setView('home')}
         >
-          <img src="icons/carrel-emblem.png" className="brand-emblem" alt="" />
+          <span className="brand-emblem"><BrandMark size={36} /></span>
         </button>
       </div>
 
@@ -74,7 +75,6 @@ export function TopBar ({ view }: { view: View }) {
             aria-label={`返回学习空间：${displayFileName(activeFile.name)}`}
             onClick={() => setView('workspace')}
           >
-            <span className="topbar-resume-dot" aria-hidden="true" />
             <IconWorkspace size={17} />
             <span className="rail-label">空间</span>
           </button>
@@ -110,12 +110,12 @@ export function TopBar ({ view }: { view: View }) {
         <button
           type="button"
           className="rail-btn rail-settings-btn"
-          title="模型服务与设置"
-          aria-label="模型服务"
+          title="设置 · 模型服务与外观主题"
+          aria-label="设置"
           onClick={() => openSettings()}
         >
           <IconSliders size={17} />
-          <span className="rail-label">模型</span>
+          <span className="rail-label">设置</span>
         </button>
       </div>
     </aside>

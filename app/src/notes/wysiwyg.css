@@ -42,7 +42,7 @@
 .wysiwyg-prose {
   outline: none;
   min-height: 240px;
-  color: var(--ink, #2d332f);
+  color: var(--ink);
   font-size: 14.5px;
   line-height: 1.76;
   word-break: break-word;
@@ -71,7 +71,7 @@
   line-height: 1.35;
   letter-spacing: -0.02em;
   margin: 20px 0 10px;
-  color: #1f2622;
+  color: var(--ink);
 }
 
 .wysiwyg-prose h2 {
@@ -79,16 +79,16 @@
   font-weight: 700;
   line-height: 1.4;
   margin: 18px 0 8px;
-  color: #243029;
+  color: var(--ink);
   padding-bottom: 4px;
-  border-bottom: 1px solid rgba(45, 51, 47, 0.08);
+  border-bottom: 1px solid var(--divider);
 }
 
 .wysiwyg-prose h3 {
   font-size: 15px;
   font-weight: 700;
   margin: 14px 0 6px;
-  color: #2d3731;
+  color: var(--ink);
 }
 
 .wysiwyg-prose h4 {
@@ -108,8 +108,8 @@
 .wysiwyg-prose blockquote {
   margin: 10px 0 12px;
   padding: 8px 14px;
-  border-left: 3px solid #c9b081;
-  background: #faf7f0;
+  border-left: 3px solid var(--accent-gold);
+  background: linear-gradient(90deg, var(--evidence-soft) 0%, color-mix(in srgb, var(--evidence-soft) 24%, transparent) 100%);
   border-radius: 0 8px 8px 0;
   color: var(--ink-2);
 }
@@ -190,10 +190,10 @@
 }
 
 .wysiwyg-prose code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-code);
   font-size: 0.88em;
   background: var(--surface-2);
-  color: #3a4a40;
+  color: var(--ink);
   padding: 1.5px 5px;
   border-radius: 5px;
 }
@@ -281,7 +281,7 @@
 
 .wysiwyg-prose .wysiwyg-code-block pre.hljs .wysiwyg-code-content,
 .wysiwyg-prose .wysiwyg-code-block pre.hljs code {
-  font-family: var(--font-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-family: var(--font-code);
 }
 
 .wysiwyg-prose hr {
@@ -323,7 +323,7 @@
 
 .wysiwyg-prose td.selectedCell,
 .wysiwyg-prose th.selectedCell {
-  background: rgba(79, 104, 88, 0.12);
+  background: color-mix(in srgb, var(--brand-primary) 13%, transparent);
 }
 
 .wysiwyg-table-bar {
@@ -443,7 +443,7 @@
   margin: 0 2px;
   border-radius: 5px;
   padding: 0 4px;
-  background: rgba(79, 104, 88, 0.06);
+  background: color-mix(in srgb, var(--brand-primary) 7%, transparent);
   cursor: pointer;
 }
 
@@ -452,7 +452,7 @@
 }
 
 .wysiwyg-math-input {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-code);
   font-size: var(--type-control);
   border: 1px solid var(--brand-primary);
   border-radius: 5px;
@@ -494,7 +494,7 @@
 
 .wysiwyg-math-textarea {
   width: 100%;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-code);
   font-size: var(--type-support);
   padding: 8px 10px;
   border: 1px solid var(--line-strong);
@@ -546,7 +546,7 @@
   z-index: 2;
   padding: 2px 6px;
   border-radius: 6px;
-  background: rgba(31, 38, 34, 0.72);
+  background: rgba(20, 22, 26, 0.72);
   color: var(--text-inverse);
   font-size: 12px;
   line-height: 1.2;
@@ -594,7 +594,7 @@
   padding: 0;
   border-radius: 50%;
   border: none;
-  background: rgba(31, 38, 34, 0.72);
+  background: rgba(20, 22, 26, 0.72);
   color: var(--text-inverse);
   font-size: 15px;
   line-height: 1;
@@ -729,7 +729,7 @@
 .wysiwyg-bubble-menu .note-format-hint {
   font-size: var(--type-meta);
   color: var(--faint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-code);
 }
 
 .wysiwyg-bubble-menu .note-format-item.is-active .note-format-hint {
@@ -778,12 +778,12 @@
 .wysiwyg-slash-hint {
   font-size: var(--type-meta);
   color: var(--faint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-code);
 }
 
 /* Block navigation flash */
 @keyframes wysiwyg-flash {
-  0% { background: rgba(217, 196, 156, 0.55); border-radius: 6px; }
+  0% { background: color-mix(in srgb, var(--accent-gold) 45%, transparent); border-radius: 6px; }
   100% { background: transparent; }
 }
 
@@ -816,7 +816,7 @@
   padding: 2px 4px;
   border: 1px solid var(--border-default);
   border-radius: 999px;
-  background: rgba(252, 251, 248, 0.94);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
   box-shadow: var(--shadow-sm);
   opacity: 0;
   pointer-events: none;
@@ -963,7 +963,7 @@
 .ProseMirror.ProseMirror-hideselection .wysiwyg-card-textarea::selection,
 .ProseMirror.ProseMirror-hideselection .wysiwyg-math-textarea::selection,
 .ProseMirror.ProseMirror-hideselection .wysiwyg-math-input::selection {
-  background: rgba(79, 104, 88, 0.24);
+  background: color-mix(in srgb, var(--brand-primary) 22%, transparent);
 }
 
 .wysiwyg-card-error {

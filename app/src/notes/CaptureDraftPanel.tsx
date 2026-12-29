@@ -169,9 +169,9 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
             </div>
             <textarea ref={instructionsRef} aria-label="总结要求" rows={2} disabled={busy || generating}
               value={instructions} onChange={e => setInstructions(e.target.value)}
-              placeholder={format === '自定义' ? '请填写总结要求' : '补充要求（可选），例如保留示例代码，用三句话解释关键步骤'} />
+              placeholder={format === '自定义' ? '填写总结要求' : '补充要求（可选）'} />
             <div className="answer-actions">
-              <span className="hint">{ready ? '仅将上方原文和要求发送给 ' + active.model.displayName : '请先在聊天中选择已配置的在线模型。'}</span>
+              <span className="hint">{ready ? active.model.displayName : '请先在聊天中选择在线模型'}</span>
               {generating ? <button type="button" className="btn btn-small" onClick={() => request.current?.abort()}>停止生成</button> :
                 <button type="button" className="btn btn-primary btn-small"
                   disabled={!ready || busy || !passage || (format === '自定义' && !instructions.trim())}
@@ -203,7 +203,7 @@ function DraftEditor ({ draft }: { draft: CaptureDraft }) {
             )}
             {summarize && <textarea aria-label="我的理解" rows={2} value={reflection}
               disabled={busy} onChange={e => setReflection(e.target.value)}
-              placeholder="我的理解（可选） · 用自己的话再讲一遍，这段内容仅写入笔记" />}
+              placeholder="补充自己的理解（可选）" />}
           </>}
           {summarize && error ? <p className="msg-error" role="alert">{error}</p> : null}
 
@@ -281,7 +281,7 @@ function DraftPreview ({ markdown }: { markdown: string }) {
       }}
     >
       {blocks.length === 0 ? (
-        <p className="hint">草稿为空，请切换到 Markdown 源码编辑。</p>
+        <p className="hint">草稿为空</p>
       ) : blocks.map((block) => (
         block.uiSpec
           ? <DraftPreviewCard key={block.from} spec={block.uiSpec} />
@@ -313,7 +313,7 @@ function SourceChoices ({ candidates, titles, onChange, disabled }: {
   }
   return (
     <div className="note-draft-sources" role="group" aria-label="来源">
-      <p>来源 · {candidates.some(item => item.selected) ? '仅关联勾选的内容' : '仅插入正文，不关联来源'}</p>
+      <p>{candidates.some(item => item.selected) ? '来源' : '来源（不关联）'}</p>
       {sourceGroups(candidates).map(indices => {
         const first = indices[0]
         const { resourceId, selector } = candidates[first]

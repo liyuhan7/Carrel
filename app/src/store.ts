@@ -84,6 +84,7 @@ interface ListFilter {
 }
 
 interface LibraryView extends ListFilter {
+  layout: 'grid' | 'list'
   type: 'all' | FileKind
   favoritesOnly: boolean
   sort: 'opened' | 'name'
@@ -91,7 +92,7 @@ interface LibraryView extends ListFilter {
 }
 
 function initialLibrary (course = 'all'): LibraryView {
-  return { query: '', type: 'all', course, favoritesOnly: false, sort: 'name', selectedId: null }
+  return { layout: 'grid', query: '', type: 'all', course, favoritesOnly: false, sort: 'name', selectedId: null }
 }
 
 /** Extracted page text lives outside React state: it can be megabytes. */
@@ -559,6 +560,8 @@ export const useStore = create<Store>((set, get) => {
 
   const studioPending = new Map<string, StudioRequest>()
   const pendingAutoCompact = new Map<string, { sessionId: string; shouldAutoCompact: boolean }>()
+  const inflightOpen = new Map<string, Promise<void>>()
+  const inflightLibraryOpen = new Map<string, Promise<void>>()
   // Keep original selectors only in memory. After reload use the persisted evidence.
   const retrySelections = new WeakMap<ChatMessage, NonNullable<Store['selection']>>()
 
@@ -614,7 +617,10 @@ export const useStore = create<Store>((set, get) => {
     firstLaunch: false,
     view: 'home',
     library: initialLibrary(),
-    updateLibrary: (patch) => set((s) => ({ library: { ...s.library, ...patch } })),
+    updateLibrary: (patch) => set((s) => {
+      const changed = (Object.keys(patch) as (keyof LibraryView)[]).some((key) => s.library[key] !== patch[key])
+      return changed ? { library: { ...s.library, ...patch } } : s
+    }),
     noteFilter: { query: '', course: 'all' },
     updateNoteFilter: (patch) => set(s => ({ noteFilter: { ...s.noteFilter, ...patch } })),
     unfiledOrigin: 'home',
@@ -820,7 +826,7 @@ export const useStore = create<Store>((set, get) => {
     setView: (view, course) => set((s) => ({
       view,
       noteFilter: view === 'notes' && s.view !== 'notes' ? { query: '', course: 'all' } : s.noteFilter,
-      library: view === 'library' && (s.view !== 'library' || course) ? initialLibrary(course) : s.library
+      library: view === 'library' && (s.view !== 'library' || course) ? { ...initialLibrary(course), layout: s.library.layout } : s.library
     })),
     restoreNavigation: ({ view, courseId, workspace, library, noteFilter }, page) => {
       const file = workspace.activeTab
@@ -951,14 +957,33 @@ export const useStore = create<Store>((set, get) => {
         ? session.lastFileId
         : session.scopeFileIds[0]
       const current = get().workspace.activeTab
-      if (fileId && !(keepReading && current && session.scopeFileIds.includes(current))) {
+      let prepared: { resourceId: string | null } | null = null
+      const shouldOpenFile = Boolean(fileId && !(keepReading && current && session.scopeFileIds.includes(current)))
+      if (shouldOpenFile && fileId) {
         try {
-          await get().openFile(fileId)
+          prepared = await get().prepareFile(fileId)
         } catch {
           get().notify('无法打开会话关联的资料', 'error')
         }
       }
-      set((s) => ({ view: 'workspace', workspace: { ...s.workspace, activeSessionId: id } }))
+      set((s) => {
+        if (shouldOpenFile && fileId && prepared) {
+          const tabs = s.workspace.tabs.includes(fileId) ? s.workspace.tabs : [...s.workspace.tabs, fileId]
+          const savedPage = prepared.resourceId ? s.readingStates?.[prepared.resourceId]?.location.page : undefined
+          return {
+            view: 'workspace',
+            workspace: {
+              ...s.workspace,
+              tabs,
+              activeTab: fileId,
+              activeSessionId: id,
+              pages: { ...s.workspace.pages, [fileId]: s.workspace.pages[fileId] ?? savedPage ?? 1 }
+            },
+            files: s.files.map((f) => (f.id === fileId ? { ...f, lastOpenedAt: Date.now() } : f))
+          }
+        }
+        return { view: 'workspace', workspace: { ...s.workspace, activeSessionId: id } }
+      })
       persist()
     },
 
@@ -1191,26 +1216,39 @@ export const useStore = create<Store>((set, get) => {
     },
 
     openFile: async (id, beforeActivate) => {
-      const prepared = await get().prepareFile(id)
-      // An asynchronous navigation may have been superseded while loading.
-      if (!prepared || (beforeActivate && !beforeActivate())) return
-      const { resourceId } = prepared
-      set((s) => {
-        const tabs = s.workspace.tabs.includes(id) ? s.workspace.tabs : [...s.workspace.tabs, id]
-        const savedPage = resourceId ? s.readingStates?.[resourceId]?.location.page : undefined
-        return {
-          view: 'workspace',
-          workspace: {
-            ...s.workspace,
-            tabs,
-            activeTab: id,
-            activeSessionId: sessionForFile(s.sessions, s.workspace.activeSessionId, id, s.questionDrafts),
-            pages: { ...s.workspace.pages, [id]: s.workspace.pages[id] ?? savedPage ?? 1 }
-          },
-          files: s.files.map((f) => (f.id === id ? { ...f, lastOpenedAt: Date.now() } : f))
-        }
-      })
-      persist()
+      if (!beforeActivate) {
+        const existing = inflightOpen.get(id)
+        if (existing) return existing
+      }
+      const run = (async () => {
+        const prepared = await get().prepareFile(id)
+        // An asynchronous navigation may have been superseded while loading.
+        if (!prepared || (beforeActivate && !beforeActivate())) return
+        const { resourceId } = prepared
+        set((s) => {
+          const tabs = s.workspace.tabs.includes(id) ? s.workspace.tabs : [...s.workspace.tabs, id]
+          const savedPage = resourceId ? s.readingStates?.[resourceId]?.location.page : undefined
+          return {
+            view: 'workspace',
+            workspace: {
+              ...s.workspace,
+              tabs,
+              activeTab: id,
+              activeSessionId: sessionForFile(s.sessions, s.workspace.activeSessionId, id, s.questionDrafts),
+              pages: { ...s.workspace.pages, [id]: s.workspace.pages[id] ?? savedPage ?? 1 }
+            },
+            files: s.files.map((f) => (f.id === id ? { ...f, lastOpenedAt: Date.now() } : f))
+          }
+        })
+        persist()
+      })()
+      if (!beforeActivate) {
+        inflightOpen.set(id, run)
+        run.finally(() => {
+          if (inflightOpen.get(id) === run) inflightOpen.delete(id)
+        })
+      }
+      return run
     },
 
     refreshFileAvailability: async (id) => {
@@ -1229,32 +1267,41 @@ export const useStore = create<Store>((set, get) => {
     },
 
     openFromLibrary: async (id) => {
-      const file = get().files.find((f) => f.id === id)
-      if (!file) return
-      try {
-        const info = await window.cs.probe(file.path)
-        if (info.hash !== file.hash) {
-          // >>> integration:course-reading-annotation
-          // Adopt the new hash as the effective revision so old anchors relocate
-          // instead of silently drawing at stale coordinates.
-          dropPdf(id)
-          textCache.delete(id)
-          set((s) => ({
-            files: s.files.map((f) =>
-              f.id === id ? { ...f, missing: false, changed: true, hash: info.hash, pdfPreview: undefined, previewError: undefined } : f
-            )
-          }))
-          // <<< integration:course-reading-annotation
-          get().notify('文件已在外部修改，已有标注可能错位', 'error')
-        } else if (file.missing) {
-          set((s) => ({ files: s.files.map((f) => f.id === id ? { ...f, missing: false } : f) }))
+      const pending = inflightLibraryOpen.get(id)
+      if (pending) return pending
+      const run = (async () => {
+        const file = get().files.find((f) => f.id === id)
+        if (!file) return
+        try {
+          const info = await window.cs.probe(file.path)
+          if (info.hash !== file.hash) {
+            // >>> integration:course-reading-annotation
+            // Adopt the new hash as the effective revision so old anchors relocate
+            // instead of silently drawing at stale coordinates.
+            dropPdf(id)
+            textCache.delete(id)
+            set((s) => ({
+              files: s.files.map((f) =>
+                f.id === id ? { ...f, missing: false, changed: true, hash: info.hash, pdfPreview: undefined, previewError: undefined } : f
+              )
+            }))
+            // <<< integration:course-reading-annotation
+            get().notify('文件已在外部修改，已有标注可能错位', 'error')
+          } else if (file.missing) {
+            set((s) => ({ files: s.files.map((f) => f.id === id ? { ...f, missing: false } : f) }))
+          }
+        } catch {
+          set((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, missing: true } : f)) }))
+          get().notify('原始文件已不在原位置', 'error')
+          return
         }
-      } catch {
-        set((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, missing: true } : f)) }))
-        get().notify('原始文件已不在原位置', 'error')
-        return
-      }
-      await get().openFile(id)
+        await get().openFile(id)
+      })()
+      inflightLibraryOpen.set(id, run)
+      run.finally(() => {
+        if (inflightLibraryOpen.get(id) === run) inflightLibraryOpen.delete(id)
+      })
+      return run
     },
 
     closeTab: (id) => {
@@ -1575,8 +1622,11 @@ export const useStore = create<Store>((set, get) => {
     },
 
     ensureFileResource: async (fileId) => {
-      const file = get().files.find((f) => f.id === fileId)
+      const state = get()
+      const file = state.files.find((f) => f.id === fileId)
       if (!file) return null
+      const existing = documentResourceId(state, fileId)
+      if (existing && state.resources[existing]?.availability !== 'deleted') return existing
       try {
         const resource = await resourceRegistry.ensureResource({ kind: 'document', sourceId: file.id })
         return resource.id

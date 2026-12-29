@@ -1,5 +1,5 @@
 import { showRelationEntries } from './relationVisibility'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { textCache, useStore } from '../store'
 import { PALETTE } from '../reader/palette'
 import { pdfOffsets, pdfSearchText } from '../lib/textLayer'
@@ -18,6 +18,7 @@ import {
   IconChevronRight,
   IconClose,
   IconMinus,
+  IconPaneCollapse,
   IconPlus,
   IconSearch
 } from './Icons'
@@ -79,9 +80,20 @@ function styleFor (color: string): AnnotationStyle {
   }
 }
 
-export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollapse }: {
+export function ReaderPane ({
+  collapsed,
+  canCollapse = true,
+  dragHandle,
+  onHeaderPointerDown,
+  onRailPointerDown,
+  onExpand,
+  onCollapse
+}: {
   collapsed: boolean
   canCollapse?: boolean
+  dragHandle?: ReactNode
+  onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
+  onRailPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void
   onExpand: () => void
   onCollapse: () => void
 }) {
@@ -644,7 +656,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
 
   if (collapsed) {
     return (
-      <button type="button" className="pane-rail" onClick={onExpand} title="展开课件阅读">
+      <button type="button" className="pane-rail" onPointerDown={onRailPointerDown} onClick={onExpand} title="展开课件阅读">
         <span>课件阅读</span>
       </button>
     )
@@ -688,7 +700,8 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
 
   return (
     <section className="pane reader-pane" ref={paneRef}>
-      <div className="pane-head reader-head">
+      <div className="pane-head reader-head" onPointerDown={onHeaderPointerDown}>
+        {dragHandle}
         <WorkspaceTabs
           kind="file"
           tabs={workspace.tabs.flatMap((id) => {
@@ -760,7 +773,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
           aria-label="收起课件区"
           onClick={onCollapse}
         >
-          <IconChevronLeft />
+          <IconPaneCollapse size={15} />
         </button>
       </div>
 

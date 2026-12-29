@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { showRelationEntries } from './relationVisibility'
 import { currentDraft } from '../courses/questionDrafts'
 import { messageCitationIndex } from '../lib/citations'
@@ -16,9 +16,10 @@ import { MessageContent } from './chat/MessageContent'
 import { Popover, PopoverSubmenu } from './Popover'
 import {
   IconArrowUp, IconCheck, IconChevronRight, IconClose, IconDisclosure, IconExternalLink,
-  IconGlobe, IconImage, IconLayoutCards, IconPenTool, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
+  IconGlobe, IconImage, IconLayoutCards, IconNotes, IconPaneCollapse, IconPenTool, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
 } from './Icons'
 import { courseNameOf } from './CourseSelect'
+import { BrandMark } from './BrandMark'
 import { MoveToCourseDialog } from './MoveToCourseDialog'
 import { RenameSessionDialog } from './RenameSessionDialog'
 import { notesLinkedToMessage } from '../shared/services/relations'
@@ -76,9 +77,20 @@ function ContextRing ({ ratio, warn }: { ratio: number; warn: boolean }) {
   )
 }
 
-export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }: {
+export function AiPane ({
+  collapsed,
+  canCollapse = true,
+  dragHandle,
+  onHeaderPointerDown,
+  onRailPointerDown,
+  onExpand,
+  onCollapse
+}: {
   collapsed: boolean
   canCollapse?: boolean
+  dragHandle?: ReactNode
+  onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
+  onRailPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void
   onExpand: () => void
   onCollapse: () => void
 }) {
@@ -272,7 +284,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
 
   if (collapsed) {
     return (
-      <button type="button" className="pane-rail" onClick={onExpand} title="展开 AI 学习助手">
+      <button type="button" className="pane-rail" onPointerDown={onRailPointerDown} onClick={onExpand} title="展开 AI 学习助手">
         <span>AI 学习助手</span>
       </button>
     )
@@ -287,7 +299,8 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
       {renameTarget && (
         <RenameSessionDialog session={renameTarget} onClose={() => setRenamingSession(null)} />
       )}
-      <div className="pane-head">
+      <div className="pane-head" onPointerDown={onHeaderPointerDown}>
+        {dragHandle}
         <span className="pane-title">AI 学习助手</span>
         <span className="tool-spacer" />
         <button
@@ -298,7 +311,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
           aria-label="收起 AI 区"
           onClick={onCollapse}
         >
-          <IconChevronRight />
+          <IconPaneCollapse size={15} />
         </button>
       </div>
 
@@ -391,20 +404,22 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
         {thread.length === 0 ? (
           <div className="chat-empty">
             <div className="ai-welcome">
-              <img src="icons/feature-citation.png" className="ai-welcome-icon" alt="" aria-hidden="true" />
+              <span className="ai-welcome-mark" aria-hidden="true">
+                <BrandMark size={26} />
+              </span>
               <h4>围绕当前课件提问</h4>
               <p>文字引用会核对原文，框选截图可点击回看原区域。</p>
               <div className="ai-welcome-pillars">
                 <span>
-                  <img src="icons/feature-reader.png" alt="" aria-hidden="true" />
+                  <IconPenTool size={13} />
                   划词直问
                 </span>
                 <span>
-                  <img src="icons/feature-citation.png" alt="" aria-hidden="true" />
+                  <IconSource size={13} />
                   出处核验
                 </span>
                 <span>
-                  <img src="icons/feature-backlink.png" alt="" aria-hidden="true" />
+                  <IconNotes size={13} />
                   回溯笔记
                 </span>
               </div>
@@ -981,14 +996,10 @@ const Message = memo(function Message ({
   }
   // <<< integration:note-capture-editing
 
-  return (
-    // >>> integration:unified-content-index
-    <div ref={rootRef} data-message-id={message.id} className={`msg msg-${message.role}${focused ? ' is-focused' : ''}`}>
-      <div className="msg-head">
-        {isUser ? null : <span className="msg-who">{`${message.providerName ?? 'AI'}${message.model ? ` · ${message.model}` : ''}`}</span>}
-        {message.contextLabel ? <span className="msg-context">{message.contextLabel}</span> : null}
-      </div>
-      {!isUser && toolTrace.length > 0 ? (
+  const isThinking = !isUser && !message.content && message.status === 'streaming'
+  const assistantBody = (
+    <>
+      {toolTrace.length > 0 ? (
         <div className="tool-trace">
           <button
             type="button"
@@ -1029,7 +1040,7 @@ const Message = memo(function Message ({
           <MessageContent
             content={message.content}
             question={message.status === 'done' && !message.smartUiDisabled ? question : undefined}
-            isUser={isUser}
+            isUser={false}
             policy={policy}
             progress={message.cardProgress}
             onProgress={(i, next) => saveProgress(message.id, i, next)}
@@ -1038,7 +1049,7 @@ const Message = memo(function Message ({
             citations={citations}
             docRegistry={docRegistry}
             index={index}
-            onCaptureCard={!isUser && message.status === 'done' ? (fence) => void startDraft(fence, true) : undefined}
+            onCaptureCard={message.status === 'done' ? (fence) => void startDraft(fence, true) : undefined}
           />
         </div>
       ) : message.status === 'streaming' ? (
@@ -1053,7 +1064,7 @@ const Message = memo(function Message ({
             : '正在阅读资料…'}
         </div>
       ) : null}
-      {!isUser && webSources.length > 0 ? (
+      {webSources.length > 0 ? (
         <div className="web-sources">
           <button
             type="button"
@@ -1099,9 +1110,41 @@ const Message = memo(function Message ({
           )}
         </div>
       ) : null}
-      {!isUser && message.status !== 'streaming' && <Evidence message={message} index={index} />}
+      {message.status !== 'streaming' && <Evidence message={message} index={index} />}
       {message.status === 'error' || empty ? <p className="msg-error">{message.error || '模型未返回回答正文，请重新尝试。'}</p> : null}
       {message.status === 'stopped' ? <p className="msg-note">已停止生成</p> : null}
+    </>
+  )
+
+  return (
+    // >>> integration:unified-content-index
+    <div ref={rootRef} data-message-id={message.id} className={`msg msg-${message.role}${focused ? ' is-focused' : ''}`}>
+      <div className="msg-head">
+        {isUser ? null : <span className="msg-who">{`${message.providerName ?? 'AI'}${message.model ? ` · ${message.model}` : ''}`}</span>}
+        {message.contextLabel ? <span className="msg-context">{message.contextLabel}</span> : null}
+      </div>
+      {isUser ? (
+        message.content ? (
+          <div className="msg-body">
+            <MessageContent
+              content={message.content}
+              isUser
+              policy={policy}
+              progress={message.cardProgress}
+              onProgress={(i, next) => saveProgress(message.id, i, next)}
+              onAsk={busy ? undefined : onAsk}
+              isStreaming={false}
+              citations={citations}
+              docRegistry={docRegistry}
+              index={index}
+            />
+          </div>
+        ) : null
+      ) : (
+        <div className={`msg-bubble${isThinking ? ' is-thinking' : ''}`}>
+          {assistantBody}
+        </div>
+      )}
       {retryable && message.questionMessageId ? (
         <div className="msg-foot">
           <button type="button" className="link" disabled={busy} onClick={() => useStore.getState().retryQuestion(message.id)}>

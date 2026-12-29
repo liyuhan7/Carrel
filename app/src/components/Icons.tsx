@@ -431,3 +431,25 @@ export function IconBookmark ({ filled = false, ...props }: IconProps & { filled
     </Svg>
   )
 }
+
+export function IconGripVertical (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="5.75" cy="4" r="0.95" fill="currentColor" stroke="none" />
+      <circle cx="10.25" cy="4" r="0.95" fill="currentColor" stroke="none" />
+      <circle cx="5.75" cy="8" r="0.95" fill="currentColor" stroke="none" />
+      <circle cx="10.25" cy="8" r="0.95" fill="currentColor" stroke="none" />
+      <circle cx="5.75" cy="12" r="0.95" fill="currentColor" stroke="none" />
+      <circle cx="10.25" cy="12" r="0.95" fill="currentColor" stroke="none" />
+    </Svg>
+  )
+}
+
+export function IconPaneCollapse (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.5" y="3" width="11" height="10" rx="1.8" />
+      <path d="M5.5 8h5" />
+    </Svg>
+  )
+}

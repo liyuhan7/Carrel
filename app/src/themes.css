@@ -1,0 +1,178 @@
+/* Carrel 桌面主题色板。根元素通过 data-theme 切换六套浅色主题，缺省为松柏绿（pine）。
+   每套主题定义品牌色、外框环境色、三档文字色与来源/引用联动色板；
+   阅读纸面、中性舞台与高彩度语义状态色在 styles.css 中跨主题共用。 */
+
+/* 松柏绿 · 164°（默认：安静松石纸境） */
+:root,
+[data-theme="pine"] {
+  --brand-primary: #205540;
+  --brand-hover: #194835;
+  --brand-strong: #12392a;
+  --brand-soft: #e0efe7;
+  --brand-border: #b8d0c4;
+  --brand-rail: #3b5e4e;
+  --brand-tab: #d4efe1;
+  --brand-wash: #eff6f3;
+
+  --accent-gold: #61917b;
+  --evidence-text: #1d4937;
+  --evidence-soft: #e6f2ec;
+  --evidence-border: #bdd3c8;
+  --evidence-hover: #d5e8df;
+  --evidence-hover-border: #86ac9a;
+
+  --bg-app: #eef5f1;
+  --bg-desk: #e1ece7;
+  --bg-directory: #e1ece7;
+  --border-default: #dce3df;
+  --line-strong: #c8d2cc;
+
+  --text-primary: #1f2120;
+  --text-secondary: #4a4c4b;
+  --text-tertiary: #656867;
+}
+
+/* 砚蓝 · 244°（理性青灰宣纸） */
+[data-theme="ink"] {
+  --brand-primary: #215073;
+  --brand-hover: #1a4362;
+  --brand-strong: #13364f;
+  --brand-soft: #dfecf8;
+  --brand-border: #b7ccde;
+  --brand-rail: #395972;
+  --brand-tab: #d4ebfe;
+  --brand-wash: #f0f5fa;
+
+  --accent-gold: #5f8aad;
+  --evidence-text: #1c4361;
+  --evidence-soft: #e6f0f8;
+  --evidence-border: #bed0df;
+  --evidence-hover: #d6e5f3;
+  --evidence-hover-border: #87a6c2;
+
+  --bg-app: #eef4f9;
+  --bg-desk: #e2eaf2;
+  --bg-directory: #e2eaf2;
+  --border-default: #d8e1ea;
+  --line-strong: #c4d0dc;
+
+  --text-primary: #1f2122;
+  --text-secondary: #4a4c4e;
+  --text-tertiary: #66686a;
+}
+
+/* 鸢尾紫 · 294°（雾紫雅灰书案） */
+[data-theme="iris"] {
+  --brand-primary: #504573;
+  --brand-hover: #443a62;
+  --brand-strong: #362e50;
+  --brand-soft: #ebe8f7;
+  --brand-border: #cac6de;
+  --brand-rail: #574f71;
+  --brand-tab: #e8e3fe;
+  --brand-wash: #f4f3fa;
+
+  --accent-gold: #877dab;
+  --evidence-text: #42385f;
+  --evidence-soft: #efedf8;
+  --evidence-border: #cecade;
+  --evidence-hover: #e3e0f2;
+  --evidence-hover-border: #a39bc0;
+
+  --bg-app: #f3f2f9;
+  --bg-desk: #e9e8f2;
+  --bg-directory: #e9e8f2;
+  --border-default: #dfdde8;
+  --line-strong: #ccc9da;
+
+  --text-primary: #202022;
+  --text-secondary: #4c4b4e;
+  --text-tertiary: #67676a;
+}
+
+/* 桑葚 · 348°（柔粉藕灰纸面） */
+[data-theme="mulberry"] {
+  --brand-primary: #673951;
+  --brand-hover: #582f45;
+  --brand-strong: #472537;
+  --brand-soft: #f6e5ed;
+  --brand-border: #dac1cd;
+  --brand-rail: #6c495a;
+  --brand-tab: #fadeeb;
+  --brand-wash: #f9f2f5;
+
+  --accent-gold: #a4748c;
+  --evidence-text: #583146;
+  --evidence-soft: #f7ebf0;
+  --evidence-border: #dcc6d0;
+  --evidence-hover: #efdce5;
+  --evidence-hover-border: #bb94a7;
+
+  --bg-app: #f8f1f4;
+  --bg-desk: #f1e6eb;
+  --bg-directory: #f1e6eb;
+  --border-default: #e6dce1;
+  --line-strong: #d5c7ce;
+
+  --text-primary: #241f21;
+  --text-secondary: #504a4d;
+  --text-tertiary: #6c6568;
+}
+
+/* 陶土 · 34°（暖陶砂岩书桌） */
+[data-theme="clay"] {
+  --brand-primary: #6f3e32;
+  --brand-hover: #5f342a;
+  --brand-strong: #4d2920;
+  --brand-soft: #f7e6e2;
+  --brand-border: #ddc2bc;
+  --brand-rail: #6f4b42;
+  --brand-tab: #fde0d8;
+  --brand-wash: #faf2f0;
+
+  --accent-gold: #a9766a;
+  --evidence-text: #5c3329;
+  --evidence-soft: #f8ebe8;
+  --evidence-border: #dfc7c1;
+  --evidence-hover: #f1ddd8;
+  --evidence-hover-border: #c1978d;
+
+  --bg-app: #f9f1ef;
+  --bg-desk: #f2e6e3;
+  --bg-directory: #f2e6e3;
+  --border-default: #e6dcd9;
+  --line-strong: #d5c7c3;
+
+  --text-primary: #251f1e;
+  --text-secondary: #514a48;
+  --text-tertiary: #6c6664;
+}
+
+/* 麦棕 · 88°（温润亚麻羊皮） */
+[data-theme="wheat"] {
+  --brand-primary: #594b27;
+  --brand-hover: #4c3f1f;
+  --brand-strong: #3d3218;
+  --brand-soft: #efeadf;
+  --brand-border: #d0c9b8;
+  --brand-rail: #5f543b;
+  --brand-tab: #efe7d3;
+  --brand-wash: #f7f4ee;
+
+  --accent-gold: #928361;
+  --evidence-text: #4a3e20;
+  --evidence-soft: #f3eee3;
+  --evidence-border: #d5ccb9;
+  --evidence-hover: #eae2d1;
+  --evidence-hover-border: #b0a282;
+
+  --bg-app: #f6f3ec;
+  --bg-desk: #ede9df;
+  --bg-directory: #ede9df;
+  --border-default: #e2ded6;
+  --line-strong: #d1ccc0;
+
+  --text-primary: #22201c;
+  --text-secondary: #4e4b46;
+  --text-tertiary: #6a6762;
+}

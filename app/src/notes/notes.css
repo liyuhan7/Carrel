@@ -246,7 +246,7 @@
   justify-content: center;
   align-items: flex-start;
   padding-top: 12vh;
-  background: rgba(45, 51, 47, 0.24);
+  background: rgba(18, 20, 24, 0.24);
 }
 .note-switcher {
   width: min(460px, 92vw);
@@ -292,7 +292,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(45, 51, 47, 0.28);
+  background: rgba(18, 20, 24, 0.28);
 }
 .note-draft {
   width: min(560px, 94vw);
@@ -378,4 +378,4 @@
   background: white; overflow: hidden;
 }
 .region-image-link img { display: block; max-width: 100%; height: auto; }
-.region-image-link:is(:hover, :focus-visible) { outline: 2px solid var(--accent, #497961); }
+.region-image-link:is(:hover, :focus-visible) { outline: 2px solid var(--brand-primary); }

@@ -5,16 +5,21 @@ import { showRelationEntries } from '../components/relationVisibility'
 // slash commands (`/`), floating selection bar, and local image paste/drop.
 
 import {
+  type ReactNode,
   forwardRef,
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState
 } from 'react'
-import { useEditor, EditorContent, type Editor } from '@tiptap/react'
-import { EditorState } from '@tiptap/pm/state'
+import { createPortal } from 'react-dom'
+import { useEditor, useEditorState, EditorContent, type Editor } from '@tiptap/react'
+import { Select } from '../components/Select'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { resumeEvent } from '../navigation/History'
 import { CardNoteId } from './cardProgress'
 import { ActionDialog } from '../components/ActionDialog'
 import { IconDisclosure } from '../components/Icons'
@@ -67,6 +72,7 @@ export interface WysiwygHandle {
   insertCodeBlock: () => void
   triggerSlash: () => void
   scrollToText: (snippet: string, offset?: number) => void
+  restorePosition: (position: { scrollTop: number; selectionOffset?: number; preferSelection?: boolean }) => void
 }
 
 export interface NoteLinkCandidate {
@@ -83,6 +89,9 @@ interface SlashItem {
 }
 
 interface WysiwygEditorProps {
+  pageHeader?: ReactNode
+  pageSources?: ReactNode
+  formatHost?: HTMLElement | null
   noteId: string
   markdown: string
   placeholder?: string
@@ -97,7 +106,7 @@ interface WysiwygEditorProps {
   onNotify: (msg: string, kind?: 'info' | 'error') => void
   onFocusChange?: (focused: boolean) => void
   onSelectionOffset?: (offset: number) => void
-  onScroll?: (scrollTop: number) => void
+  onScroll?: (scrollTop: number, restoring?: boolean, forNoteId?: string) => void
   onUndo?: () => void
   onRedo?: () => void
 }
@@ -117,8 +126,34 @@ interface BubbleState {
   codeOnly: boolean
 }
 
+function PageFormats ({ editor }: { editor: Editor }) {
+  const marks = useEditorState({
+    editor,
+    selector: ({ editor }) => ({ block: activeBlockFormat(editor), bold: editor.isActive('bold'), italic: editor.isActive('italic') })
+  })
+  return (
+    <>
+      <Select className="select" aria-label="段落格式" value={marks.block}
+        onChange={event => applyBlockFormat(editor, event.target.value as BlockFormatId)}>
+        {BLOCK_FORMATS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </Select>
+      <button type="button" title="加粗" aria-label="加粗" aria-pressed={marks.bold}
+        onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}>
+        <strong>B</strong>
+      </button>
+      <button type="button" title="斜体" aria-label="斜体" aria-pressed={marks.italic}
+        onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()}>
+        <em>I</em>
+      </button>
+    </>
+  )
+}
+
 export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(function WysiwygEditor (
   {
+    pageHeader,
+    pageSources,
+    formatHost,
     noteId,
     markdown,
     placeholder = '直接开始写作，输入 / 插入块…',
@@ -141,6 +176,13 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
 ) {
   const hostRef = useRef<HTMLDivElement>(null)
   const jumpFlash = useRef<Animation | null>(null)
+  const restoreCleanupRef = useRef<(() => void) | null>(null)
+  const restoringScrollRef = useRef<boolean>(false)
+  const cancelRestore = useCallback(() => {
+    restoreCleanupRef.current?.()
+    restoreCleanupRef.current = null
+    restoringScrollRef.current = false
+  }, [])
   useEffect(() => () => {
     jumpFlash.current?.cancel()
     jumpFlash.current = null
@@ -157,6 +199,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   const onUndoLatest = useRef(onUndo)
   const onRedoLatest = useRef(onRedo)
   const onSelectionOffsetLatest = useRef(onSelectionOffset)
+  const onScrollLatest = useRef(onScroll)
 
   statusInputRef.current = statusInput
   onOpenRefLatest.current = onOpenRef
@@ -165,6 +208,18 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   onUndoLatest.current = onUndo
   onRedoLatest.current = onRedo
   onSelectionOffsetLatest.current = onSelectionOffset
+  onScrollLatest.current = onScroll
+
+  useLayoutEffect(() => {
+    const currentId = noteId
+    return () => {
+      const host = hostRef.current
+      if (host && !restoringScrollRef.current && host.scrollHeight > host.clientHeight) {
+        onScrollLatest.current?.(host.scrollTop, false, currentId)
+      }
+      cancelRestore()
+    }
+  }, [noteId, cancelRestore])
 
   const [slash, setSlash] = useState<SlashState | null>(null)
   const [slashIndex, setSlashIndex] = useState(0)
@@ -581,7 +636,6 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         setActiveFormat('paragraph')
         setInTable(false)
         setConvertUndo(null)
-        if (hostRef.current) hostRef.current.scrollTop = 0
       }
     } finally {
       syncingRef.current = false
@@ -688,6 +742,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       editor.chain().focus().insertContent(needsSpace ? ' /' : '/').run()
     },
     scrollToText: (snippet: string, offset?: number) => {
+      cancelRestore()
       const host = hostRef.current
       if (!host || !editor || editor.isDestroyed || !snippet.trim()) return
       const pos = offset === undefined ? undefined : editorBlockPosition(editor.state.doc, lastEmittedRef.current, offset)
@@ -706,11 +761,129 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       hit.scrollIntoView({ block: 'center', behavior: 'smooth' })
       // Animating without mutating class/style keeps ProseMirror from reparsing the target.
       const target = hit.querySelector('.wysiwyg-image-figure') ?? hit
-      const highlight = { backgroundColor: 'rgba(217,196,156,.55)', boxShadow: '0 0 0 3px rgba(190,145,65,.75)' }
+      const rootStyle = getComputedStyle(document.documentElement)
+      const flashBg = rootStyle.getPropertyValue('--evidence-hover').trim() || '#d6e8e0'
+      const flashRing = rootStyle.getPropertyValue('--accent-gold').trim() || '#61927e'
+      const highlight = { backgroundColor: flashBg, boxShadow: `0 0 0 3px ${flashRing}` }
       // Hold the highlight while smooth scrolling brings a distant block into view.
       jumpFlash.current = target.animate([highlight, { ...highlight, offset: 0.45 }, {}], 1500)
+    },
+    restorePosition: ({ scrollTop, selectionOffset, preferSelection }) => {
+      cancelRestore()
+      const host = hostRef.current
+      if (!host || !editor || editor.isDestroyed) return
+
+      const resolveBlockPos = (offset: number): number | undefined => {
+        const doc = editor.state.doc
+        const direct = editorBlockPosition(doc, lastEmittedRef.current, offset)
+        if (direct !== undefined) return direct
+        if (offset > 0 && doc.childCount > 0) {
+          let pos = 0
+          for (let i = 0; i < doc.childCount - 1; i++) pos += doc.child(i).nodeSize
+          return pos
+        }
+        return undefined
+      }
+
+      // Restore ProseMirror caret quietly without focusing or jumping scroll.
+      if (selectionOffset !== undefined && selectionOffset > 0) {
+        const pos = resolveBlockPos(selectionOffset)
+        if (pos !== undefined) {
+          syncingRef.current = true
+          try {
+            const doc = editor.state.doc
+            const inside = Math.min(pos + 1, doc.content.size)
+            const selection = TextSelection.near(doc.resolve(inside))
+            editor.view.dispatch(editor.state.tr.setSelection(selection))
+          } catch {
+            // Keep existing selection when an atom block cannot take a text caret.
+          } finally {
+            syncingRef.current = false
+          }
+        }
+      }
+
+      const targetTop = Math.max(0, Math.round(scrollTop))
+      if (!preferSelection && targetTop <= 0) {
+        host.scrollTop = 0
+        return
+      }
+
+      let active = true
+      let rafId = 0
+      let settledFrames = 0
+      const start = performance.now()
+      restoringScrollRef.current = true
+
+      const stop = () => {
+        if (!active) return
+        active = false
+        restoringScrollRef.current = false
+        window.cancelAnimationFrame(rafId)
+        window.clearTimeout(timerId)
+        resize?.disconnect()
+        host.removeEventListener('wheel', stop)
+        host.removeEventListener('pointerdown', stop)
+        host.removeEventListener('touchstart', stop)
+        host.removeEventListener('keydown', stop)
+        window.removeEventListener(resumeEvent, stop)
+        if (restoreCleanupRef.current === stop) restoreCleanupRef.current = null
+      }
+      restoreCleanupRef.current = stop
+
+      const apply = () => {
+        if (!active || editor.isDestroyed) return
+        if (preferSelection && selectionOffset !== undefined && selectionOffset > 0) {
+          const pos = resolveBlockPos(selectionOffset)
+          const hit = pos === undefined ? null : editor.view.nodeDOM(pos)
+          if (hit instanceof Element && hit.getBoundingClientRect().height > 0) {
+            hit.scrollIntoView({ block: 'center', behavior: 'instant' })
+            const landed = host.scrollTop
+            stop()
+            onScrollLatest.current?.(landed, false)
+            return
+          }
+        } else {
+          const maxScroll = Math.max(0, host.scrollHeight - host.clientHeight)
+          const nextTop = Math.min(targetTop, maxScroll)
+          if (Math.abs(host.scrollTop - nextTop) >= 1) host.scrollTop = nextTop
+          if (maxScroll >= targetTop - 1 && Math.abs(host.scrollTop - targetTop) < 2) {
+            settledFrames += 1
+            if (settledFrames >= 2) {
+              stop()
+              return
+            }
+          } else {
+            settledFrames = 0
+          }
+        }
+        if (performance.now() - start > 1200) {
+          stop()
+          return
+        }
+        rafId = window.requestAnimationFrame(apply)
+      }
+
+      const prose = host.querySelector('.wysiwyg-prose')
+      const resize = typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            settledFrames = 0
+            apply()
+          })
+        : null
+      if (resize) {
+        resize.observe(host)
+        if (prose) resize.observe(prose)
+      }
+      host.addEventListener('wheel', stop, { passive: true })
+      host.addEventListener('pointerdown', stop, { passive: true })
+      host.addEventListener('touchstart', stop, { passive: true })
+      host.addEventListener('keydown', stop)
+      window.addEventListener(resumeEvent, stop)
+      const timerId = window.setTimeout(stop, 1300)
+      apply()
     }
-  }), [editor, readSelection, matchesTarget, updateOverlays])
+  }), [editor, readSelection, matchesTarget, updateOverlays, cancelRestore])
 
   const closeLink = () => {
     setLinkDraft(null)
@@ -732,7 +905,9 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   }
 
   const focusBottomCanvas = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.target !== hostRef.current || !editor || editor.isDestroyed) return
+    const isCanvas = event.target === hostRef.current ||
+      (event.target instanceof HTMLElement && event.target.classList.contains('note-paper-sheet'))
+    if (!isCanvas || !editor || editor.isDestroyed) return
     event.preventDefault()
     const doc = editor.state.doc
     const last = doc.lastChild
@@ -744,50 +919,67 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     }
   }
 
+  const tableBar = inTable && editor ? (
+    <div className="wysiwyg-table-bar" role="toolbar" aria-label="表格操作">
+      <button type="button" onClick={() => editor.chain().focus().addRowAfter().run()}>+ 加一行</button>
+      <button type="button" onClick={() => editor.chain().focus().addColumnAfter().run()}>+ 加一列</button>
+      <button type="button" onClick={() => editor.chain().focus().deleteRow().run()}>删行</button>
+      <button type="button" onClick={() => editor.chain().focus().deleteColumn().run()}>删列</button>
+      <button type="button" className="is-danger" onClick={() => editor.chain().focus().deleteTable().run()}>删表</button>
+    </div>
+  ) : null
+
+  const convertUndoBar = convertUndo && editor ? (
+    <div className="wysiwyg-convert-undo" role="status" aria-live="polite">
+      <span>已将「{convertUndo}」转为正文</span>
+      <button
+        type="button"
+        className="wysiwyg-convert-undo-btn"
+        onClick={() => {
+          editor.chain().focus().undo().run()
+          setConvertUndo(null)
+        }}
+      >
+        撤回
+      </button>
+      <button
+        type="button"
+        className="wysiwyg-convert-undo-close"
+        aria-label="关闭提示"
+        onClick={() => setConvertUndo(null)}
+      >
+        ×
+      </button>
+    </div>
+  ) : null
+
   return (
     <div
       ref={hostRef}
       className="wysiwyg-host"
       onMouseDown={focusBottomCanvas}
-      onScroll={(e) => onScroll?.(e.currentTarget.scrollTop)}
+      onScroll={(e) => onScrollLatest.current?.(e.currentTarget.scrollTop, restoringScrollRef.current)}
     >
-      {inTable && editor ? (
-        <div className="wysiwyg-table-bar" role="toolbar" aria-label="表格操作">
-          <button type="button" onClick={() => editor.chain().focus().addRowAfter().run()}>+ 加一行</button>
-          <button type="button" onClick={() => editor.chain().focus().addColumnAfter().run()}>+ 加一列</button>
-          <button type="button" onClick={() => editor.chain().focus().deleteRow().run()}>删行</button>
-          <button type="button" onClick={() => editor.chain().focus().deleteColumn().run()}>删列</button>
-          <button type="button" className="is-danger" onClick={() => editor.chain().focus().deleteTable().run()}>删表</button>
+      {formatHost && editor && createPortal(<PageFormats editor={editor} />, formatHost)}
+      {pageHeader ? (
+        <div className="note-paper-sheet">
+          {pageHeader}
+          {tableBar}
+          {convertUndoBar}
+          <CardNoteId.Provider value={noteId}>
+            <EditorContent editor={editor} className="note-editor-content" />
+          </CardNoteId.Provider>
         </div>
-      ) : null}
-
-      {convertUndo && editor ? (
-        <div className="wysiwyg-convert-undo" role="status" aria-live="polite">
-          <span>已将「{convertUndo}」转为正文</span>
-          <button
-            type="button"
-            className="wysiwyg-convert-undo-btn"
-            onClick={() => {
-              editor.chain().focus().undo().run()
-              setConvertUndo(null)
-            }}
-          >
-            撤回
-          </button>
-          <button
-            type="button"
-            className="wysiwyg-convert-undo-close"
-            aria-label="关闭提示"
-            onClick={() => setConvertUndo(null)}
-          >
-            ×
-          </button>
-        </div>
-      ) : null}
-
-      <CardNoteId.Provider value={noteId}>
-        <EditorContent editor={editor} />
-      </CardNoteId.Provider>
+      ) : (
+        <>
+          {tableBar}
+          {convertUndoBar}
+          <CardNoteId.Provider value={noteId}>
+            <EditorContent editor={editor} />
+          </CardNoteId.Provider>
+        </>
+      )}
+      {pageSources}
 
       {linkDraft && editor && (
         <ActionDialog

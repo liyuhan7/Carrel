@@ -12,22 +12,57 @@
 .doubt-list ul { list-style: none; padding: 0; margin: 6px 0 0; }
 .doubt-row { padding: 10px 0 9px; border-bottom: 1px solid var(--line); }
 .doubt-row:last-child { border-bottom: 0; }
-.doubt-jump { display: grid; width: 100%; text-align: left; gap: 3px; }
+.doubt-jump {
+  display: grid;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  gap: 4px;
+  cursor: pointer;
+}
 .doubt-jump span, .doubt-jump strong {
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  font-size: 12px; line-height: 1.55; color: var(--muted); overflow: hidden; overflow-wrap: anywhere;
+  font-size: 12.5px; line-height: 1.55; color: var(--muted); overflow: hidden; overflow-wrap: anywhere;
 }
-.doubt-jump strong { color: var(--ink); font-weight: 550; font-size: 14px; }
-.doubt-jump:hover strong { text-decoration: underline; color: var(--accent); }
-.doubt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding-top: 5px; }
-.doubt-actions .link { font-size: 12px; }
+.doubt-jump strong { color: var(--ink); font-weight: 600; font-size: 15px; }
+.doubt-jump:hover strong { color: var(--brand-primary); }
+.doubt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding-top: 8px; }
+.doubt-actions .link { font-size: 12.5px; }
 .doubt-actions .doubt-cancel { color: var(--muted); margin-left: auto; }
-.doubt-edit textarea { width: 100%; margin-top: 6px; border-radius: 6px; padding: 8px; border: 1px solid var(--line); resize: vertical; }
+.doubt-edit textarea { width: 100%; margin-top: 8px; border-radius: 8px; padding: 9px 11px; border: 1px solid var(--line); background: var(--bg-paper); resize: vertical; }
+
+.course-page .doubt-list { padding: 0; }
+.course-page .doubt-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+.course-page .doubt-row {
+  padding: 16px 20px 14px;
+  border: 1px solid var(--border-surface);
+  border-radius: 12px;
+  background: var(--bg-paper);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.course-page .doubt-row:last-child { border-bottom: 1px solid var(--border-surface); }
+.course-page .doubt-row:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-sm);
+}
+.course-page .doubt-actions {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--divider);
+}
 .app .ann-actions, .app .anno-popover-actions { gap: 6px 11px; flex-wrap: wrap; }
 .app .doubt-tag { font-size: 11px; font-weight: 600; color: #835019; }
 .app .doubt-tag.is-resolved { color: var(--accent); }
 .app .anno-note-marker.is-doubt { color: white; background: #97632a; border-color: white; font-weight: 700; }
-.app .anno-note-marker.is-doubt.is-resolved { background: #50765d; }
+.app .anno-note-marker.is-doubt.is-resolved { background: var(--brand-primary); }
 .app .selection-pop:not(.selection-note) { width: max-content; max-width: 356px; flex-wrap: wrap; }
 .app .selection-pop button { white-space: nowrap; }
 @container reader (max-width: 360px) {

@@ -1,17 +1,37 @@
 import { showRelationEntries } from './relationVisibility'
-import { useEffect, useEffectEvent, useRef, useState, type SyntheticEvent } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type SyntheticEvent
+} from 'react'
+import { createPortal } from 'react-dom'
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelGroupHandle, type ImperativePanelHandle } from 'react-resizable-panels'
 import { useResume } from '../navigation/useResume'
 import { useStore } from '../store'
 import {
   PANE_COLLAPSED_SIZE,
   PANE_DEFAULT_SIZES,
+  PANE_LABELS,
   PANE_MIN_SIZE,
+  PANE_ORDER_DEFAULT,
+  clearWorkspaceLayout,
   collapsePaneLayout,
   expandPaneLayout,
+  loadWorkspaceLayout,
+  movePaneOrder,
+  saveWorkspaceLayout,
   type PaneKey,
+  type PaneOrder,
   type PaneTuple
 } from '../lib/workspaceLayout'
+import { IconGripVertical } from './Icons'
 import { ReaderPane } from './ReaderPane'
 import { AiPane } from './AiPane'
 import { NotePane } from './NotePane'
@@ -19,6 +39,16 @@ import { RelationsDrawer } from './RelationsDrawer'
 import { StudyStudio } from '../studio/StudyStudio'
 import { useNoteUi } from '../notes/ui'
 import { displayFileName } from '../lib/format'
+
+interface PaneDragState {
+  fromKey: PaneKey
+  fromIndex: number
+  targetIndex: number
+  x: number
+  y: number
+}
+
+const SLOT_HINTS = ['移至左侧', '移至中间', '移至右侧'] as const
 
 function PathName ({ name, onClick }: { name: string; onClick?: () => void }) {
   const [showName, setShowName] = useState(false)
@@ -61,12 +91,42 @@ export function Workspace ({ touring = false }: { touring?: boolean }) {
   const [studioCourse, setStudioCourse] = useState<string | null>()
   const studioOpen = studioCourse !== undefined
 
+  const initialLayout = useMemo(() => (
+    touring
+      ? { order: [...PANE_ORDER_DEFAULT] as PaneOrder, sizes: { ...PANE_DEFAULT_SIZES } }
+      : loadWorkspaceLayout()
+  ), [touring])
+
+  const [paneOrder, setPaneOrder] = useState<PaneOrder>(() => initialLayout.order)
+  const [panelDefaultSizes, setPanelDefaultSizes] = useState<Record<PaneKey, number>>(() => initialLayout.sizes)
+  const activeOrder = touring ? PANE_ORDER_DEFAULT : paneOrder
+  const orderRef = useRef<PaneOrder>(activeOrder)
+  orderRef.current = activeOrder
+
+  const panesWrapRef = useRef<HTMLDivElement>(null)
   const groupRef = useRef<ImperativePanelGroupHandle>(null)
   const readerRef = useRef<ImperativePanelHandle>(null)
   const aiRef = useRef<ImperativePanelHandle>(null)
   const notesRef = useRef<ImperativePanelHandle>(null)
-  const rememberedSizesRef = useRef<Record<PaneKey, number>>({ ...PANE_DEFAULT_SIZES })
-  const [collapsed, setCollapsed] = useState({ reader: false, ai: false, notes: false })
+  const panelRefs = useMemo(() => ({ reader: readerRef, ai: aiRef, notes: notesRef }), [])
+  const rememberedSizesRef = useRef<Record<PaneKey, number>>({
+    reader: initialLayout.sizes.reader >= PANE_MIN_SIZE ? initialLayout.sizes.reader : PANE_DEFAULT_SIZES.reader,
+    ai: initialLayout.sizes.ai >= PANE_MIN_SIZE ? initialLayout.sizes.ai : PANE_DEFAULT_SIZES.ai,
+    notes: initialLayout.sizes.notes >= PANE_MIN_SIZE ? initialLayout.sizes.notes : PANE_DEFAULT_SIZES.notes
+  })
+  const pendingLayoutRef = useRef<PaneTuple | null>(null)
+  const reorderingRef = useRef(false)
+  const suppressClickUntilRef = useRef(0)
+  const dragCleanupRef = useRef<(() => void) | null>(null)
+
+  const [drag, setDrag] = useState<PaneDragState | null>(null)
+  const [collapsed, setCollapsed] = useState<Record<PaneKey, boolean>>(() => ({
+    reader: initialLayout.sizes.reader <= PANE_COLLAPSED_SIZE + 0.5,
+    ai: initialLayout.sizes.ai <= PANE_COLLAPSED_SIZE + 0.5,
+    notes: initialLayout.sizes.notes <= PANE_COLLAPSED_SIZE + 0.5
+  }))
+
+  useEffect(() => () => { dragCleanupRef.current?.() }, [])
 
   useResume(location => {
     const id = location.studioCourse ?? course?.id
@@ -74,31 +134,76 @@ export function Workspace ({ touring = false }: { touring?: boolean }) {
     setRelationsOpen(false)
   })
 
-  const currentLayout = (): PaneTuple => {
+  const currentLayout = useCallback((): PaneTuple => {
     const raw = groupRef.current?.getLayout()
     if (raw && raw.length === 3) return [raw[0], raw[1], raw[2]]
+    const ord = orderRef.current
     return [
-      readerRef.current?.getSize() ?? PANE_DEFAULT_SIZES.reader,
-      aiRef.current?.getSize() ?? PANE_DEFAULT_SIZES.ai,
-      notesRef.current?.getSize() ?? PANE_DEFAULT_SIZES.notes
+      panelRefs[ord[0]].current?.getSize() ?? PANE_DEFAULT_SIZES[ord[0]],
+      panelRefs[ord[1]].current?.getSize() ?? PANE_DEFAULT_SIZES[ord[1]],
+      panelRefs[ord[2]].current?.getSize() ?? PANE_DEFAULT_SIZES[ord[2]]
     ]
-  }
+  }, [panelRefs])
+
+  const currentSizesByKey = useCallback((): Record<PaneKey, number> => {
+    const ord = orderRef.current
+    const tuple = currentLayout()
+    return {
+      [ord[0]]: tuple[0],
+      [ord[1]]: tuple[1],
+      [ord[2]]: tuple[2]
+    } as Record<PaneKey, number>
+  }, [currentLayout])
 
   const rememberSize = (key: PaneKey, size: number) => {
     if (size >= PANE_MIN_SIZE) rememberedSizesRef.current[key] = size
   }
 
+  const handleGroupLayout = useCallback((sizes: number[]) => {
+    if (touring || reorderingRef.current || sizes.length !== 3) return
+    const ord = orderRef.current
+    const map = {
+      [ord[0]]: sizes[0],
+      [ord[1]]: sizes[1],
+      [ord[2]]: sizes[2]
+    } as Record<PaneKey, number>
+    saveWorkspaceLayout({ order: ord, sizes: map })
+  }, [touring])
+
+  useLayoutEffect(() => {
+    const target = pendingLayoutRef.current
+    if (!target) return
+    pendingLayoutRef.current = null
+    groupRef.current?.setLayout(target)
+    reorderingRef.current = false
+  }, [paneOrder])
+
+  const commitReorder = useCallback((fromKey: PaneKey, targetIndex: number) => {
+    if (touring) return
+    const currentOrd = orderRef.current
+    const nextOrder = movePaneOrder(currentOrd, fromKey, targetIndex)
+    if (nextOrder.every((k, i) => k === currentOrd[i])) return
+    const sizesByKey = currentSizesByKey()
+    const nextTuple: PaneTuple = [sizesByKey[nextOrder[0]], sizesByKey[nextOrder[1]], sizesByKey[nextOrder[2]]]
+    pendingLayoutRef.current = nextTuple
+    reorderingRef.current = true
+    setPanelDefaultSizes(sizesByKey)
+    setPaneOrder(nextOrder)
+    saveWorkspaceLayout({ order: nextOrder, sizes: sizesByKey })
+  }, [currentSizesByKey, touring])
+
   const collapsePane = (key: PaneKey) => {
+    const ord = orderRef.current
     const layout = currentLayout()
-    const idx = key === 'reader' ? 0 : key === 'ai' ? 1 : 2
+    const idx = ord.indexOf(key)
     rememberSize(key, layout[idx])
-    const next = collapsePaneLayout(layout, collapsed, key)
+    const next = collapsePaneLayout(layout, collapsed, key, ord)
     if (!next) return
     groupRef.current?.setLayout(next)
   }
 
   const expandPane = (key: PaneKey) => {
-    const next = expandPaneLayout(currentLayout(), collapsed, rememberedSizesRef.current, key)
+    const next = expandPaneLayout(currentLayout(), collapsed, rememberedSizesRef.current, key, orderRef.current)
     if (!next) return
     groupRef.current?.setLayout(next)
   }
@@ -121,12 +226,191 @@ export function Workspace ({ touring = false }: { touring?: boolean }) {
   }), [])
 
   const resetLayout = () => {
+    clearWorkspaceLayout()
     rememberedSizesRef.current = { ...PANE_DEFAULT_SIZES }
-    groupRef.current?.setLayout([
-      PANE_DEFAULT_SIZES.reader,
-      PANE_DEFAULT_SIZES.ai,
-      PANE_DEFAULT_SIZES.notes
-    ])
+    const defaultTuple: PaneTuple = [PANE_DEFAULT_SIZES.reader, PANE_DEFAULT_SIZES.ai, PANE_DEFAULT_SIZES.notes]
+    if (activeOrder.some((k, i) => k !== PANE_ORDER_DEFAULT[i])) {
+      pendingLayoutRef.current = defaultTuple
+      reorderingRef.current = true
+      setPanelDefaultSizes({ ...PANE_DEFAULT_SIZES })
+      setPaneOrder([...PANE_ORDER_DEFAULT] as PaneOrder)
+    } else {
+      groupRef.current?.setLayout(defaultTuple)
+    }
+  }
+
+  const startPaneDrag = useCallback((
+    fromKey: PaneKey,
+    event: ReactPointerEvent,
+    allowInteractive = false
+  ) => {
+    if (touring || event.button !== 0) return
+    if (!allowInteractive) {
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('button, a, input, select, textarea, [role="tab"], .popover-trigger, .popover') &&
+        !target.closest('.pane-drag-handle')) {
+        return
+      }
+    }
+
+    dragCleanupRef.current?.()
+    const startX = event.clientX
+    const startY = event.clientY
+    const fromIndex = orderRef.current.indexOf(fromKey)
+    if (fromIndex < 0) return
+    let active = false
+    let latestTarget = fromIndex
+
+    const targetIndexForX = (clientX: number): number => {
+      const wrap = panesWrapRef.current
+      if (!wrap) return fromIndex
+      const ord = orderRef.current
+      const rects = ord.map((k) => wrap.querySelector<HTMLElement>(`[data-pane-key="${k}"]`)?.getBoundingClientRect())
+      if (rects.some((r) => !r)) return fromIndex
+      if (clientX <= rects[0]!.right) return 0
+      if (clientX >= rects[2]!.left) return 2
+      for (let i = 0; i < rects.length; i++) {
+        if (clientX >= rects[i]!.left && clientX <= rects[i]!.right) return i
+      }
+      let best = 1
+      let bestDist = Infinity
+      for (let i = 0; i < rects.length; i++) {
+        const dist = Math.abs(clientX - (rects[i]!.left + rects[i]!.width / 2))
+        if (dist < bestDist) {
+          bestDist = dist
+          best = i
+        }
+      }
+      return best
+    }
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('keydown', onKey)
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null
+    }
+
+    const onMove = (e: PointerEvent) => {
+      if (!active) {
+        if (Math.hypot(e.clientX - startX, e.clientY - startY) < 6) return
+        active = true
+        window.getSelection()?.removeAllRanges()
+      }
+      latestTarget = targetIndexForX(e.clientX)
+      setDrag({ fromKey, fromIndex, targetIndex: latestTarget, x: e.clientX, y: e.clientY })
+    }
+
+    const onUp = () => {
+      cleanup()
+      if (!active) return
+      suppressClickUntilRef.current = performance.now() + 260
+      setDrag(null)
+      if (latestTarget !== fromIndex) commitReorder(fromKey, latestTarget)
+    }
+
+    const onCancel = () => {
+      cleanup()
+      if (active) setDrag(null)
+    }
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCancel()
+      }
+    }
+
+    dragCleanupRef.current = cleanup
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('keydown', onKey)
+  }, [commitReorder, touring])
+
+  const dragHandleFor = (key: PaneKey, index: number) => (
+    <button
+      type="button"
+      className="pane-drag-handle"
+      aria-label={`拖动调整「${PANE_LABELS[key]}」栏位置`}
+      title={`拖动调整「${PANE_LABELS[key]}」栏顺序（左右方向键可移动）`}
+      onPointerDown={(event) => {
+        event.stopPropagation()
+        startPaneDrag(key, event, true)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' && index > 0) {
+          event.preventDefault()
+          commitReorder(key, index - 1)
+        } else if (event.key === 'ArrowRight' && index < activeOrder.length - 1) {
+          event.preventDefault()
+          commitReorder(key, index + 1)
+        }
+      }}
+    >
+      <IconGripVertical size={14} />
+    </button>
+  )
+
+  const handleRailExpand = (key: PaneKey) => {
+    if (performance.now() < suppressClickUntilRef.current) return
+    expandPane(key)
+  }
+
+  const renderPane = (key: PaneKey, index: number) => {
+    const dragHandle = dragHandleFor(key, index)
+    const onHeaderPointerDown = (event: ReactPointerEvent<HTMLElement>) => startPaneDrag(key, event, false)
+    const onRailPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => startPaneDrag(key, event, true)
+
+    if (key === 'reader') {
+      return (
+        <ReaderPane
+          collapsed={collapsed.reader}
+          canCollapse={canCollapse}
+          dragHandle={dragHandle}
+          onHeaderPointerDown={onHeaderPointerDown}
+          onRailPointerDown={onRailPointerDown}
+          onExpand={() => handleRailExpand('reader')}
+          onCollapse={() => collapsePane('reader')}
+        />
+      )
+    }
+    if (key === 'ai') {
+      return (
+        <AiPane
+          collapsed={collapsed.ai}
+          canCollapse={canCollapse}
+          dragHandle={dragHandle}
+          onHeaderPointerDown={onHeaderPointerDown}
+          onRailPointerDown={onRailPointerDown}
+          onExpand={() => handleRailExpand('ai')}
+          onCollapse={() => collapsePane('ai')}
+        />
+      )
+    }
+    return (
+      <NotePane
+        collapsed={collapsed.notes}
+        canCollapse={canCollapse}
+        dragHandle={dragHandle}
+        onHeaderPointerDown={onHeaderPointerDown}
+        onRailPointerDown={onRailPointerDown}
+        onExpand={() => handleRailExpand('notes')}
+        onCollapse={() => collapsePane('notes')}
+      />
+    )
+  }
+
+  const panelSlotClass = (key: PaneKey, index: number) => {
+    const classes = ['pane-slot']
+    if (drag) {
+      if (drag.fromKey === key) classes.push('is-dragging')
+      else if (drag.targetIndex === index) {
+        classes.push(index < drag.fromIndex ? 'is-drop-before' : 'is-drop-after')
+      }
+    }
+    return classes.join(' ')
   }
 
   return (
@@ -181,61 +465,50 @@ export function Workspace ({ touring = false }: { touring?: boolean }) {
         </div>
       </div>
 
-      <PanelGroup ref={groupRef} direction="horizontal" autoSaveId={touring ? undefined : 'carrel-workspace'} className="panes">
-        <Panel
-          ref={readerRef}
-          defaultSize={PANE_DEFAULT_SIZES.reader}
-          minSize={PANE_MIN_SIZE}
-          collapsible
-          collapsedSize={PANE_COLLAPSED_SIZE}
-          onResize={(size) => rememberSize('reader', size)}
-          onCollapse={() => setCollapsed((value) => ({ ...value, reader: true }))}
-          onExpand={() => setCollapsed((value) => ({ ...value, reader: false }))}
+      <div ref={panesWrapRef} className={`panes-wrap${drag ? ' is-reordering-panes' : ''}`}>
+        <PanelGroup
+          ref={groupRef}
+          direction="horizontal"
+          className="panes"
+          onLayout={handleGroupLayout}
         >
-          <ReaderPane
-            collapsed={collapsed.reader}
-            canCollapse={canCollapse}
-            onExpand={() => expandPane('reader')}
-            onCollapse={() => collapsePane('reader')}
-          />
-        </Panel>
-        <PanelResizeHandle className="resize-handle" />
-        <Panel
-          ref={aiRef}
-          defaultSize={PANE_DEFAULT_SIZES.ai}
-          minSize={PANE_MIN_SIZE}
-          collapsible
-          collapsedSize={PANE_COLLAPSED_SIZE}
-          onResize={(size) => rememberSize('ai', size)}
-          onCollapse={() => setCollapsed((value) => ({ ...value, ai: true }))}
-          onExpand={() => setCollapsed((value) => ({ ...value, ai: false }))}
+          {activeOrder.map((key, index) => (
+            <Fragment key={key}>
+              <Panel
+                ref={panelRefs[key]}
+                id={key}
+                order={index + 1}
+                defaultSize={panelDefaultSizes[key]}
+                minSize={PANE_MIN_SIZE}
+                collapsible
+                collapsedSize={PANE_COLLAPSED_SIZE}
+                className={panelSlotClass(key, index)}
+                data-pane-key={key}
+                onResize={(size) => rememberSize(key, size)}
+                onCollapse={() => setCollapsed((value) => ({ ...value, [key]: true }))}
+                onExpand={() => setCollapsed((value) => ({ ...value, [key]: false }))}
+              >
+                {renderPane(key, index)}
+              </Panel>
+              {index < activeOrder.length - 1 ? <PanelResizeHandle className="resize-handle" /> : null}
+            </Fragment>
+          ))}
+        </PanelGroup>
+      </div>
+
+      {drag && createPortal(
+        <div
+          className="pane-drag-ghost"
+          aria-hidden="true"
+          style={{ transform: `translate3d(${Math.round(drag.x + 14)}px, ${Math.round(drag.y + 14)}px, 0)` }}
         >
-          <AiPane
-            collapsed={collapsed.ai}
-            canCollapse={canCollapse}
-            onExpand={() => expandPane('ai')}
-            onCollapse={() => collapsePane('ai')}
-          />
-        </Panel>
-        <PanelResizeHandle className="resize-handle" />
-        <Panel
-          ref={notesRef}
-          defaultSize={PANE_DEFAULT_SIZES.notes}
-          minSize={PANE_MIN_SIZE}
-          collapsible
-          collapsedSize={PANE_COLLAPSED_SIZE}
-          onResize={(size) => rememberSize('notes', size)}
-          onCollapse={() => setCollapsed((value) => ({ ...value, notes: true }))}
-          onExpand={() => setCollapsed((value) => ({ ...value, notes: false }))}
-        >
-          <NotePane
-            collapsed={collapsed.notes}
-            canCollapse={canCollapse}
-            onExpand={() => expandPane('notes')}
-            onCollapse={() => collapsePane('notes')}
-          />
-        </Panel>
-      </PanelGroup>
+          <IconGripVertical size={13} />
+          <strong>{PANE_LABELS[drag.fromKey]}</strong>
+          {drag.targetIndex !== drag.fromIndex ? <span>{SLOT_HINTS[drag.targetIndex]}</span> : null}
+        </div>,
+        document.body
+      )}
+
       {showRelationEntries && <RelationsDrawer open={relationsOpen} onClose={() => setRelationsOpen(false)} />}
       {studioOpen ? (
         <div className="studio-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setStudioCourse(undefined) }}>

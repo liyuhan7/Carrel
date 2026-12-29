@@ -104,7 +104,7 @@
 .learn-side.is-pro .learn-side-head {
   background: var(--ok-soft);
   color: var(--ok-text);
-  border-bottom-color: rgba(79, 104, 88, 0.14);
+  border-bottom-color: color-mix(in srgb, var(--ok) 20%, transparent);
 }
 .learn-side.is-con .learn-side-head {
   background: var(--danger-soft);
@@ -158,7 +158,11 @@
 .learn-takeaway {
   padding: 10px 14px;
   border-top: 1px solid var(--divider);
-  background: rgba(233, 238, 232, 0.45);
+  background: var(--brand-wash);
+}
+.learn-math .colorbox {
+  background-color: var(--brand-soft) !important;
+  border-radius: 3px;
 }
 .learn-takeaway .iui-rich {
   font-size: var(--type-control);

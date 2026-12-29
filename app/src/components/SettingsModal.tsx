@@ -1,6 +1,7 @@
-import { IconClose } from './Icons'
+import { IconCheck, IconClose, IconLibrary } from './Icons'
 import { ActionDialog } from './ActionDialog'
 import { Select } from './Select'
+import { DEFAULT_THEME, THEMES, useTheme } from '../lib/theme'
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import {
@@ -61,6 +62,8 @@ export function SettingsModal () {
   const notify = useStore((s) => s.notify)
 
   const requested = useStore((s) => s.settingsConnection)
+  const [section, setSection] = useState<'models' | 'appearance'>('models')
+  const [theme, setTheme] = useTheme()
   const [selected, setSelected] = useState(requested ?? activeModel.connectionId)
   const [key, setKey] = useState('')
   const [testing, setTesting] = useState(false)
@@ -291,13 +294,76 @@ export function SettingsModal () {
             <p>再次使用这条线路前需要重新输入密钥。其他线路的配置会保留。</p>
           </ActionDialog>
         )}
-        <header className="modal-head">
-          <h2 id="settings-title">模型服务</h2>
+        <header className="modal-head settings-head">
+          <div className="settings-head-left">
+            <h2 id="settings-title">设置</h2>
+            <div className="seg settings-tabs" role="tablist" aria-label="设置分区">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={section === 'models'}
+                aria-pressed={section === 'models'}
+                onClick={() => setSection('models')}
+              >
+                模型服务
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={section === 'appearance'}
+                aria-pressed={section === 'appearance'}
+                onClick={() => setSection('appearance')}
+              >
+                外观主题
+              </button>
+            </div>
+          </div>
           <button type="button" className="icon-btn" aria-label="关闭" title="关闭" onClick={closeSettings}>
             <IconClose />
           </button>
         </header>
 
+        {section === 'appearance' ? (
+          <div className="modal-body settings-appearance" role="tabpanel" aria-label="外观主题">
+            <div className="appearance-head">
+              <h3>主题色</h3>
+            </div>
+            <div className="theme-grid" role="radiogroup" aria-label="应用主题色">
+              {THEMES.map((item) => {
+                const active = theme === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-theme-choice={item.id}
+                    className={`theme-card${active ? ' is-active' : ''}`}
+                    onClick={() => setTheme(item.id)}
+                  >
+                    <span className="theme-swatch" style={{ background: item.canvas }} aria-hidden="true">
+                      <span className="theme-swatch-rail" style={{ background: item.rail }}>
+                        <i style={{ background: item.tab }} />
+                      </span>
+                      <span className="theme-swatch-body">
+                        <span className="theme-swatch-pill" style={{ background: item.primary }} />
+                        <span className="theme-swatch-bar" style={{ background: item.soft }} />
+                      </span>
+                    </span>
+                    <span className="theme-meta">
+                      <span className="theme-title-row">
+                        <strong>{item.name}</strong>
+                        {item.id === DEFAULT_THEME ? <span className="theme-default-tag">默认</span> : null}
+                        {active ? <IconCheck size={14} className="theme-check" /> : null}
+                      </span>
+                      <span className="theme-mood">{item.mood}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ) : (
         <div className="modal-body settings-body">
           <aside className="settings-providers" aria-label="模型服务列表">
             <div className="provider-scroll">
@@ -356,7 +422,9 @@ export function SettingsModal () {
 
             {demoMode ? (
               <div className="demo-note">
-                <img src="icons/demo-offline.png" className="demo-note-icon" alt="" aria-hidden="true" />
+                <span className="demo-note-mark" aria-hidden="true">
+                  <IconLibrary size={18} />
+                </span>
                 <div className="demo-note-body">
                   <p className="demo-note-title">本地演示模式</p>
                   <p>当前为离线体验模式。选择左侧任意模型服务并完成登录后，即可使用真实模型。</p>
@@ -496,6 +564,7 @@ export function SettingsModal () {
             )}
           </div>
         </div>
+        )}
 
         <footer className="modal-foot settings-foot">
           <button type="button" className="btn btn-primary" onClick={closeSettings}>

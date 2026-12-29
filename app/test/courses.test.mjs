@@ -110,11 +110,15 @@ test('restoring a trashed file never replaces another item at the same path', ()
   assert.deepEqual(state.fileTrash, [old])
 })
 
-test('Ctrl+O and drop target the open course only on its detail page', () => {
-  assert.equal(courseForImport({ view: 'course', courseId: 'algorithms' }), 'algorithms')
-  assert.equal(courseForImport({ view: 'course', courseId: null }), null)
-  for (const view of ['home', 'courses', 'library', 'workspace', 'notes']) {
-    assert.equal(courseForImport({ view, courseId: 'previous' }), null)
+test('Ctrl+O and drop follow the displayed course, including the default overview', () => {
+  const courses = [{ id: 'algorithms' }, { id: 'history' }]
+  assert.equal(courseForImport({ view: 'course', courseId: 'algorithms', courses }), 'algorithms')
+  assert.equal(courseForImport({ view: 'course', courseId: null, courses }), null)
+  assert.equal(courseForImport({ view: 'courses', courseId: null, courses }), 'algorithms')
+  assert.equal(courseForImport({ view: 'courses', courseId: 'history', courses }), 'history')
+  assert.equal(courseForImport({ view: 'courses', courseId: 'deleted', courses: [] }), null)
+  for (const view of ['home', 'library', 'workspace', 'notes']) {
+    assert.equal(courseForImport({ view, courseId: 'previous', courses }), null)
   }
 })
 

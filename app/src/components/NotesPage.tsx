@@ -6,6 +6,7 @@ import { CourseFilter } from './CourseFilter'
 import { matchesCourse } from '../courses/classification'
 import { RecoveryMenu } from './RecoveryMenu'
 import { IconSearch } from './Icons'
+import './notesPage.css'
 import { formatTime, plainExcerpt, truncate } from '../lib/format'
 import { courseNameOf } from './CourseSelect'
 // >>> integration:note-capture-editing
@@ -58,55 +59,65 @@ export function NotesPage () {
       {/* >>> integration:note-capture-editing */}
       <NoteModuleHost onNewNote={newNote} />
       {/* <<< integration:note-capture-editing */}
-      <header className="page-head">
-        <div>
-          <h1>笔记</h1>
-        </div>
-        {/* >>> integration:note-capture-editing */}
-        <div className="row recovery-actions">
-          <RecoveryMenu
-            kind="note"
-            items={noteTrash.map((note) => ({
-              id: note.id, deletedAt: note.deletedAt, name: note.title || '未命名笔记',
-              preview: truncate(plainExcerpt(note.body.slice(0, 260)), 80) || '空白笔记'
-            }))}
-            restore={(id) => {
-              clearFilter()
-              restoreNote(id)
-            }}
-          />
-          <button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={newNote}>
-            新建笔记
-          </button>
-        </div>
-        {/* <<< integration:note-capture-editing */}
-      </header>
-
       <div className="notes-layout">
         <aside className="notes-list">
-          <CourseFilter className="select notes-filter" kind="笔记" value={course} onChange={value => updateFilter({ course: value })} />
+          <header className="page-head">
+            <h1>笔记</h1>
+            <button type="button" className="btn btn-primary" aria-haspopup="dialog" aria-label="新建笔记" onClick={newNote}>
+              新建笔记
+            </button>
+          </header>
           <label className="search">
             <IconSearch className="search-icon" size={14} />
             <input value={query} onChange={event => updateFilter({ query: event.target.value })} placeholder="搜索笔记" aria-label="搜索笔记" />
           </label>
-          <ul>
-            {filtered.map((note) => (
-              <li key={note.id}>
-                <button
-                  type="button"
-                  className={`notes-list-item${note.id === active?.id ? ' is-active' : ''}`}
-                  onClick={() => selectNote(note.id)}
-                >
-                  <span className="item-title">{note.title || '未命名笔记'}</span>
-                  <span className="item-excerpt">{truncate(plainExcerpt(note.body), 56) || '空笔记'}</span>
-                  <span className="item-meta">
-                    {courseNameOf(note.courseId, courses)} ·{' '}
-                    {formatTime(note.updatedAt)}
-                    {note.refs.length > 0 ? ` · ${note.refs.length} 个来源` : ''}
-                  </span>
-                </button>
-              </li>
-            ))}
+          <div className="note-filter-row">
+            <CourseFilter className="select notes-filter" kind="笔记" value={course} onChange={value => updateFilter({ course: value })} />
+            <span>{filtered.length} 篇</span>
+          </div>
+          <ul className="note-directory">
+            {filtered.map((note) => {
+              const courseObj = courses.find(item => item.id === note.courseId)
+              const excerpt = plainExcerpt(note.body)
+              const hasRef = note.refs.length > 0 || /csref:/.test(note.body)
+              return (
+                <li key={note.id}>
+                  <button
+                    type="button"
+                    className={`notes-list-item${note.id === active?.id ? ' is-active' : ''}`}
+                    aria-current={note.id === active?.id ? 'page' : undefined}
+                    title={note.title || '未命名笔记'}
+                    onClick={() => selectNote(note.id)}
+                  >
+                    <span className={`note-mini-sheet${!excerpt ? ' is-empty' : ''}`} aria-hidden="true">
+                      <span className="note-mini-band" style={courseObj ? { backgroundColor: courseObj.color } : undefined} />
+                      <span className="note-mini-lines">
+                        <i className="is-title" />
+                        {excerpt ? (
+                          <>
+                            <i className={hasRef ? 'is-quote' : undefined} />
+                            <i className="is-short" />
+                          </>
+                        ) : null}
+                      </span>
+                      {hasRef ? <span className="note-mini-ref" /> : null}
+                    </span>
+                    <span className="note-item-body">
+                      <span className="item-title">{note.title || '未命名笔记'}</span>
+                      <span className="item-excerpt">{truncate(excerpt, 56) || '尚未开始记录'}</span>
+                      <span className="item-meta">
+                        <span className="note-course-label">
+                          <span className="note-course-dot" style={{ backgroundColor: courseObj?.color }} />
+                          {courseNameOf(note.courseId, courses)}
+                        </span>
+                        <span>·</span>
+                        <span>{formatTime(note.updatedAt)}</span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
             {filtered.length === 0 && notes.length > 0 && (
               <li className="notes-empty">
                 <p role="status">没有匹配的笔记</p>
@@ -114,6 +125,19 @@ export function NotesPage () {
               </li>
             )}
           </ul>
+          <div className="notes-recovery">
+            <RecoveryMenu
+              kind="note"
+              items={noteTrash.map((note) => ({
+                id: note.id, deletedAt: note.deletedAt, name: note.title || '未命名笔记',
+                preview: truncate(plainExcerpt(note.body.slice(0, 260)), 80) || '空白笔记'
+              }))}
+              restore={(id) => {
+                clearFilter()
+                restoreNote(id)
+              }}
+            />
+          </div>
         </aside>
 
         <section className="notes-detail">
@@ -128,12 +152,8 @@ export function NotesPage () {
             </div>
           ) : (
             <div className="empty-block">
-              <img src="icons/empty-notes.png" className="empty-spot-icon" alt="" />
               <h2>还没有笔记</h2>
               <p>新建一篇笔记，或在阅读资料时选中文字加入笔记。</p>
-              <button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={newNote}>
-                新建笔记
-              </button>
             </div>
           )}
         </section>

@@ -1,29 +1,30 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useResume } from '../navigation/useResume'
 import { displayTerm } from '../courses/terms'
-import { SESSION_TITLE_MAX_LENGTH, normalizeSessionTitle } from '../courses/sessionTitle'
 import { useCourseListUi } from '../courses/listUi'
+import { SESSION_TITLE_MAX_LENGTH, normalizeSessionTitle } from '../courses/sessionTitle'
+import { FilePreview } from './FilePreview'
+import { CourseActions } from './CourseActions'
 import { useStore } from '../store'
 import { openNewNote } from '../notes/openNote'
-import type { Session } from '../types'
-import { compareFileNames, displayFileName, formatTime } from '../lib/format'
-import { Popover } from './Popover'
+import type { Course, Session } from '../types'
+import { compareFileNames, displayFileName, formatTime, plainExcerpt } from '../lib/format'
 import { ActionDialog } from './ActionDialog'
-import { CourseCoverDialog, coverStyle } from './CourseCover'
+import { coverStyle } from './CourseCover'
 import { courseCover } from '../courses/covers'
-import { TermSelect } from './TermSelect'
 import { CourseSelect } from './CourseSelect'
 import { FileTrashButton } from './TrashDialog'
 import { DocIcon, TypeBadge } from './TypeBadge'
-import { IconArchive, IconArrowLeft, IconDisclosure, IconMore, IconPenTool, IconPin, IconRotateCcw, IconTrash } from './Icons'
+import { IconArchive, IconArrowLeft, IconDisclosure, IconLayoutCards, IconList, IconPenTool, IconPin, IconRotateCcw, IconTrash } from './Icons'
 import { fileRelationSummary } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
 import { useDoubts, DoubtList } from '../reader/components/Doubts'
 import '../pages-polish.css'
 
-type Tab = 'files' | 'sessions' | 'notes' | 'doubts' | 'studio'
+type Tab = 'overview' | 'files' | 'sessions' | 'notes' | 'doubts' | 'studio'
 
 const TABS: { id: Tab; label: string }[] = [
+  { id: 'overview', label: '概览' },
   { id: 'files', label: '资料' },
   { id: 'sessions', label: '会话' },
   { id: 'notes', label: '笔记' },
@@ -61,11 +62,9 @@ function SessionTitleInput ({ session, onDone }: { session: Session; onDone: (ne
   )
 }
 
-export function CoursePage () {
-  const courseId = useStore((s) => s.courseId)
+export function CoursePage ({ course }: { course: Course | null }) {
+  const courseId = course?.id ?? null
   const origin = useStore(s => s.unfiledOrigin)
-  const back = courseId ? 'courses' : origin
-  const courses = useStore((s) => s.courses)
   const files = useStore((s) => s.files)
   const sessions = useStore((s) => s.sessions)
   const notes = useStore((s) => s.notes)
@@ -74,9 +73,7 @@ export function CoursePage () {
   const resources = useStore((s) => s.resources)
   const anchors = useStore((s) => s.anchors)
   const links = useStore((s) => s.links)
-  const quizzes = useStore((s) => s.quizzes)
-  const mindMaps = useStore((s) => s.mindMaps)
-  const openFile = useStore((s) => s.openFile)
+  const openFromLibrary = useStore(s => s.openFromLibrary)
   const openCourse = useStore(s => s.openCourse)
   const newSession = useStore((s) => s.newSession)
   const selectSession = useStore((s) => s.selectSession)
@@ -90,32 +87,40 @@ export function CoursePage () {
   const setNoteCourse = useStore((s) => s.setNoteCourse)
   const selectNote = useStore((s) => s.selectNote)
   const setView = useStore((s) => s.setView)
-  const updateCourse = useStore((s) => s.updateCourse)
-  const archiveCourse = useStore((s) => s.archiveCourse)
-  const restoreCourse = useStore((s) => s.restoreCourse)
-  const deleteCourse = useStore((s) => s.deleteCourse)
 
-  const [tab, setTab] = useState<Tab>(courseId ? 'files' : 'sessions')
-  useResume(location => {
-    const found = TABS.find(t=>t.id===location.courseTab)
-    if (found && (courseId || found.id === 'sessions' || found.id === 'studio')) setTab(found.id)
-  })
-  const [renamingCourse, setRenamingCourse] = useState(false)
-  const [choosingCover, setChoosingCover] = useState(false)
-  const [draftName, setDraftName] = useState('')
-  const [draftTerm, setDraftTerm] = useState<string | null>(null)
   const [editingSession, setEditingSession] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
-  const [pending, setPending] = useState<{ kind: 'course' | 'session'; id: string; title: string } | null>(null)
+  const [pending, setPending] = useState<Session | null>(null)
+  const [tab, setTab] = useState<Tab>(courseId ? 'overview' : 'sessions')
+  const filesLayout = useCourseListUi(s => s.filesLayout)
+  const setFilesLayout = useCourseListUi(s => s.setFilesLayout)
+  const panel = useRef<HTMLDivElement>(null)
+  const switchingStudio = useRef(false)
+  useLayoutEffect(() => {
+    if (!switchingStudio.current) setTab(courseId ? 'overview' : 'sessions')
+    switchingStudio.current = false
+    setEditingSession(null)
+    setShowArchived(false)
+    panel.current?.scrollTo(0, 0)
+  }, [courseId])
+  useResume(location => {
+    const found = TABS.find(t => t.id === location.courseTab)
+    if (found && (courseId || found.id === 'sessions' || found.id === 'studio')) setTab(found.id)
+  })
 
-  const course = courses.find((item) => item.id === courseId) ?? null
   const term = displayTerm(course?.term)
-  const courseFiles = files
+  const courseFiles = useMemo(() => files
     .filter((file) => (file.courseId ?? null) === courseId)
-    .sort((a, b) => compareFileNames(a.name, b.name))
+    .sort((a, b) => compareFileNames(a.name, b.name)), [files, courseId])
+  const fileRelations = useMemo(() => {
+    const graph = { files, sessions, messages, notes, annotations, resources, anchors, links }
+    return new Map(courseFiles.map((file) => [file.id, fileRelationSummary(file.id, graph)]))
+  }, [courseFiles, files, sessions, messages, notes, annotations, resources, anchors, links])
+  const overviewFiles = [...courseFiles]
+    .sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0) || (b.addedAt || 0) - (a.addedAt || 0) || compareFileNames(a.name, b.name))
+    .slice(0, 3)
   const courseSessions = sessions.filter((session) => (session.courseId ?? null) === courseId)
   const doubts = useDoubts(courseFiles)
-  const studioCount = quizzes.filter(q => q.courseId === courseId).length + mindMaps.filter(m => m.courseId === courseId).length
   const activeSessions = courseSessions
     .filter((session) => !session.archivedAt)
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt)
@@ -143,16 +148,20 @@ export function CoursePage () {
       useStore.getState().notify('正在生成回答，结束后再新建会话', 'error')
       return
     }
-    void openFile(recent.id).then(() => newSession())
+    void openFromLibrary(recent.id).then(() => {
+      const { view, workspace } = useStore.getState()
+      if (view === 'workspace' && workspace.activeTab === recent.id) newSession()
+    })
   }
 
   const scopeLabel = (session: Session): string => {
     if (!session.scopeFileIds.length) return '无资料'
     const file = files.find((item) => item.id === session.scopeFileIds[0])
     if (!file) return '资料已删除'
+    const name = displayFileName(file.name) || file.name
     return session.scopeFileIds.length > 1
-      ? `${file.name} 等 ${session.scopeFileIds.length} 份`
-      : file.name
+      ? `${name} 等 ${session.scopeFileIds.length} 份`
+      : name
   }
 
   const commitRename = (session: Session, value?: string) => {
@@ -171,166 +180,140 @@ export function CoursePage () {
     />
   )
 
-  const confirmDeleteCourse = () => {
-    if (course) setPending({ kind: 'course', id: course.id, title: course.name })
+  const openNote = (id: string) => {
+    selectNote(id)
+    setView('notes')
   }
 
   return (
-    <div className={`page course-page${tab === 'studio' ? ' course-studio' : ''}`} data-course-tab={tab}>
-      {course && draftTerm !== null && (
-        <ActionDialog
-          title="修改学期" action="保存" disabled={draftTerm === term}
-          onClose={() => setDraftTerm(null)}
-          onConfirm={() => {
-            const updated = { term: draftTerm || undefined }
-            updateCourse(course.id, updated)
-            useCourseListUi.getState().reveal({ ...course, ...updated })
-            setDraftTerm(null)
-          }}
-        >
-          <p className="action-subject">{course.name}</p>
-          <TermSelect value={draftTerm} original={term} onChange={setDraftTerm} />
-        </ActionDialog>
-      )}
+    <div ref={panel} className={`page course-page${tab === 'studio' ? ' course-studio' : ''}`} data-course-tab={tab}>
       {pending && (
-        <ActionDialog
-          danger
-          title={pending.kind === 'course' ? '删除课程？' : '永久删除会话？'}
-          action={pending.kind === 'course' ? '删除课程' : '永久删除'}
-          onClose={() => setPending(null)}
-          onConfirm={() => {
-            setPending(null)
-            if (pending.kind === 'course') deleteCourse(pending.id)
-            else deleteSession(pending.id)
-          }}
-        >
+        <ActionDialog danger title="永久删除会话？" action="永久删除" onClose={() => setPending(null)}
+          onConfirm={() => { setPending(null); deleteSession(pending.id) }}>
           <p className="action-subject">{pending.title}</p>
-          {pending.kind === 'course' ? (
-            <p>课程删除后无法恢复。关联的资料、会话、笔记、题库和导图会保留并移至「未归类」。</p>
-          ) : (
-            <p>会话及其全部消息和提问草稿将被删除，无法从回收站恢复。</p>
-          )}
+          <p>会话及其全部消息和提问草稿将被删除，无法从回收站恢复。</p>
         </ActionDialog>
       )}
-      <div className="course-back">
-        <button type="button" className="link icon-label" onClick={() => setView(back)}>
-          <IconArrowLeft size={14} />{back === 'workspace' ? '学习空间' : back === 'home' ? '首页' : '课程'}
-        </button>
-        {course ? (
-          <div className="course-actions">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => (course.archivedAt ? restoreCourse(course.id) : archiveCourse(course.id))}
-            >
-              {course.archivedAt ? '恢复' : '归档'}
-            </button>
-            {course.archivedAt ? (
-              <button type="button" className="btn btn-danger" aria-haspopup="dialog" onClick={confirmDeleteCourse}>
-                删除
-              </button>
-            ) : null}
-            <Popover
-              triggerLabel="更多课程操作"
-              align="right"
-              width={180}
-              dismissOnClick
-              trigger={() => (
-                <span className="btn btn-ghost" title="更多课程操作">
-                  <IconMore />
-                </span>
-              )}
-            >
-              <button
-                type="button"
-                className="menu-item"
-                onClick={() => {
-                  setDraftName(course.name)
-                  setRenamingCourse(true)
-                }}
-              >
-                <span className="menu-name">重命名</span>
-              </button>
-              <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setChoosingCover(true)}>
-                <span className="menu-name">更换书封</span>
-              </button>
-              <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setDraftTerm(term)}>
-                <span className="menu-name">修改学期</span>
-              </button>
-              {course.archivedAt || (!courseFiles.length && !courseSessions.length && !courseNotes.length && !studioCount) ? (
-                <button
-                  type="button"
-                  className="menu-item is-danger"
-                  aria-haspopup="dialog"
-                  onClick={confirmDeleteCourse}
-                >
-                  <span className="menu-name">删除课程</span>
-                </button>
-              ) : null}
-            </Popover>
+      {course ? (
+        <header className="page-head course-banner" style={coverStyle(courseCover(course), true)}>
+          <div>
+            <p className="page-sub">{term.replace(/ ([春秋])$/, ' $1季学期') || '未指定学期'}{course.archivedAt ? ' · 已归档' : ''}</p>
+            <h1 title={course.name}>{course.name}</h1>
           </div>
-        ) : null}
-      </div>
-
-      {course && choosingCover && <CourseCoverDialog course={course} onClose={() => setChoosingCover(false)} />}
-      <header className={course ? 'page-head course-banner' : 'page-head'}
-        style={course ? coverStyle(courseCover(course), true) : undefined}>
-        <div>
-          {renamingCourse && course ? (
-            <input
-              className="course-name-input"
-              autoFocus
-              value={draftName}
-              onChange={(event) => setDraftName(event.target.value)}
-              onBlur={() => {
-                updateCourse(course.id, { name: draftName })
-                setRenamingCourse(false)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  updateCourse(course.id, { name: draftName })
-                  setRenamingCourse(false)
-                } else if (event.key === 'Escape') {
-                  setRenamingCourse(false)
-                }
-              }}
-            />
-          ) : (
-            <h1>{course?.name ?? '未归类'}</h1>
-          )}
-          <p className="page-sub">
-            {course
-              ? `${term || '未指定学期'} · ${courseFiles.length} 份资料 · ${courseSessions.length} 场会话 · ${courseNotes.length} 篇笔记`
-              : '在这里管理尚未归入课程的会话、题库和导图。'}
-          </p>
+        </header>
+      ) : (
+        <header className="page-head">
+          <div>
+            <button type="button" className="link icon-label" onClick={() => setView(origin)}>
+              <IconArrowLeft size={14} />{origin === 'workspace' ? '学习空间' : origin === 'home' ? '首页' : '课程'}
+            </button>
+            <h1>未归类</h1>
+          </div>
+        </header>
+      )}
+      <div className="course-tab-row">
+        <div className="page-tabs" role="tablist" aria-label={course ? '课程内容' : '未归类内容'}
+          onKeyDown={event => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return
+            const tabs = Array.from(event.currentTarget.querySelectorAll('button'))
+            const index = tabs.indexOf(event.target as HTMLButtonElement)
+            const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+              : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+              : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1
+            if (next < 0) return
+            event.preventDefault()
+            tabs[next].focus()
+            tabs[next].click()
+          }}>
+          {TABS.filter(item => course || item.id === 'sessions' || item.id === 'studio').map(item => (
+            <button key={item.id} type="button" role="tab" data-tab={item.id} aria-selected={tab === item.id}
+              tabIndex={tab === item.id ? 0 : -1} className={`page-tab${tab === item.id ? ' is-active' : ''}`}
+              onClick={() => setTab(item.id)}>
+              {item.label}
+            </button>
+          ))}
         </div>
-      </header>
-
-      <div className="page-tabs" role="tablist" aria-label={course ? '课程内容' : '未归类内容'}>
-        {TABS.filter(item => course || item.id === 'sessions' || item.id === 'studio').map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`page-tab${tab === item.id ? ' is-active' : ''}`}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-            <span className="page-tab-count">
-              {item.id === 'files'
-                ? courseFiles.length
-                : item.id === 'sessions'
-                  ? courseSessions.length
-                  : item.id === 'notes'
-                    ? courseNotes.length
-                    : item.id === 'doubts'
-                      ? doubts.filter(row => row.annotation.doubt === 'open').length
-                      : studioCount}
-            </span>
-          </button>
-        ))}
+        {course && <CourseActions key={course.id} course={course} />}
       </div>
+
+      {tab === 'overview' && (
+        <section className="course-overview" aria-label="课程概览">
+          {courseFiles.length > 0 && (
+            <section className="course-materials">
+              <div className="section-head">
+                <h3>课程资料</h3>
+                <button type="button" className="link" onClick={() => setTab('files')}>全部 {courseFiles.length} 份</button>
+              </div>
+              <div className="course-material-grid">
+                {overviewFiles.map(file => (
+                  <button type="button" key={file.id} className="course-material" title={file.name}
+                    onClick={() => void openFromLibrary(file.id)}>
+                    <div className="course-paper">
+                      <FilePreview file={file} width={240} fill />
+                    </div>
+                    <strong>{displayFileName(file.name)}</strong>
+                    <span>
+                      {file.missing ? '文件缺失 · ' : file.changed ? '已修改 · ' : ''}
+                      {file.kind === 'md' ? 'Markdown' : file.ext.toUpperCase()}
+                      {file.kind !== 'image' && file.pageCount > 0 ? ` · ${file.pageCount} 页` : ''}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {(activeSessions.length > 0 || courseNotes.length > 0) && (
+            <div className="course-excerpts">
+              {activeSessions.length > 0 && (
+                <section>
+                  <div className="section-head">
+                    <h3>会话</h3>
+                    <button type="button" className="link" onClick={() => setTab('sessions')}>全部 {activeSessions.length} 场</button>
+                  </div>
+                  {activeSessions.slice(0, 2).map(session => {
+                    const answer = messages.filter(m => m.sessionId === session.id && m.role === 'assistant' && m.content).at(-1)
+                    return (
+                      <button key={session.id} type="button" className="course-excerpt" onClick={() => void selectSession(session.id)}>
+                        <div className="course-excerpt-head">
+                          <strong>{session.title}</strong>
+                          <time>{formatTime(session.updatedAt).replace(/^今天 /, '')}</time>
+                        </div>
+                        <span>{plainExcerpt(answer?.content ?? '') || scopeLabel(session)}</span>
+                      </button>
+                    )
+                  })}
+                </section>
+              )}
+              {courseNotes.length > 0 && (
+                <section>
+                  <div className="section-head">
+                    <h3>笔记</h3>
+                    <button type="button" className="link" onClick={() => setTab('notes')}>全部 {courseNotes.length} 篇</button>
+                  </div>
+                  {courseNotes.slice(0, 2).map(note => (
+                    <button key={note.id} type="button" className="course-excerpt" onClick={() => openNote(note.id)}>
+                      <div className="course-excerpt-head">
+                        <strong>{note.title || '未命名笔记'}</strong>
+                        <time>{formatTime(note.updatedAt).replace(/^今天 /, '')}</time>
+                      </div>
+                      <span>{plainExcerpt(note.body) || '尚未开始记录'}</span>
+                    </button>
+                  ))}
+                </section>
+              )}
+            </div>
+          )}
+          {!courseFiles.length && !activeSessions.length && !courseNotes.length && (
+            <div className="course-welcome">
+              <h2>从一份资料或一篇笔记开始</h2>
+              <div>
+                <button type="button" className="btn btn-primary" onClick={() => void importDialog(courseId)}>导入资料</button>
+                <button type="button" className="btn" aria-haspopup="dialog" onClick={() => openNewNote({ courseId })}>新建笔记</button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {tab === 'doubts' ? (
         <section className="section">
@@ -340,7 +323,10 @@ export function CoursePage () {
 
       {tab === 'studio' ? (
         <section className="section">
-          <StudyStudio courseId={courseId} onCourseChange={openCourse} variant="page" />
+          <StudyStudio courseId={courseId} onCourseChange={id => {
+            switchingStudio.current = true
+            openCourse(id)
+          }} variant="page" />
         </section>
       ) : null}
 
@@ -348,17 +334,75 @@ export function CoursePage () {
         <section className="section">
           <div className="section-head">
             <h3>资料</h3>
-            <button type="button" className="btn btn-small btn-primary" onClick={() => void importDialog(courseId)}>
-              导入资料
-            </button>
+            <div className="course-files-actions">
+              {courseFiles.length > 0 && (
+                <div className="course-file-views" role="group" aria-label="资料视图">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-pressed={filesLayout === 'grid'}
+                    onClick={() => setFilesLayout('grid')}
+                    title="网格视图"
+                    aria-label="网格视图"
+                  >
+                    <IconLayoutCards />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-pressed={filesLayout === 'list'}
+                    onClick={() => setFilesLayout('list')}
+                    title="列表视图"
+                    aria-label="列表视图"
+                  >
+                    <IconList />
+                  </button>
+                </div>
+              )}
+              <button type="button" className="btn btn-small btn-primary" onClick={() => void importDialog(courseId)}>
+                导入资料
+              </button>
+            </div>
           </div>
           {courseFiles.length === 0 ? (
             <div className="empty-block">
               <h2>这门课还没有资料</h2>
               <p>导入课件或文章，开始阅读和标注。原始文件会保留在原位置。</p>
-              <button type="button" className="btn btn-primary" onClick={() => void importDialog(courseId)}>
-                导入资料
-              </button>
+            </div>
+          ) : filesLayout === 'grid' ? (
+            <div className="course-files-grid">
+              {courseFiles.map((file) => {
+                const rel = fileRelations.get(file.id) ?? { sessionCount: 0, noteCount: 0 }
+                return (
+                  <article key={file.id} className="course-file-card">
+                    <button
+                      type="button"
+                      className="course-material"
+                      title={file.name}
+                      onClick={() => void openFromLibrary(file.id)}
+                    >
+                      <div className="course-paper">
+                        <FilePreview file={file} width={240} fill />
+                      </div>
+                      <strong>{displayFileName(file.name)}</strong>
+                      <span>
+                        {file.missing ? '文件缺失 · ' : file.changed ? '已修改 · ' : ''}
+                        {file.kind === 'md' ? 'Markdown' : file.ext.toUpperCase()}
+                        {file.kind !== 'image' && file.pageCount > 0 ? ` · ${file.pageCount} 页` : ''}
+                      </span>
+                      {(rel.sessionCount > 0 || rel.noteCount > 0) && (
+                        <div className="course-rel-cell course-card-rels">
+                          {rel.sessionCount > 0 ? <span className="course-rel-pill">{rel.sessionCount} 会话</span> : null}
+                          {rel.noteCount > 0 ? <span className="course-rel-pill is-ochre">{rel.noteCount} 笔记</span> : null}
+                        </div>
+                      )}
+                    </button>
+                    <div className="course-file-card-trash" onClick={(event) => event.stopPropagation()}>
+                      <FileTrashButton file={file} />
+                    </div>
+                  </article>
+                )
+              })}
             </div>
           ) : (
             <table className="table course-table">
@@ -373,13 +417,13 @@ export function CoursePage () {
               </thead>
               <tbody>
                 {courseFiles.map((file) => {
-                  const rel = fileRelationSummary(file.id, { files, sessions, messages, notes, annotations, resources, anchors, links })
+                  const rel = fileRelations.get(file.id) ?? { sessionCount: 0, noteCount: 0 }
                   return (
                   <tr
                     key={file.id}
                     onClick={(event) => {
                       if ((event.target as HTMLElement).closest('.row-actions')) return
-                      void openFile(file.id)
+                      void openFromLibrary(file.id)
                     }}
                   >
                     <td>
@@ -426,11 +470,7 @@ export function CoursePage () {
             <div className="empty-block">
               <h2>还没有会话</h2>
               <p>{courseFiles.length ? '围绕最近打开的资料发起一次提问。' : '先导入一份资料，再围绕原文提问。'}</p>
-              {courseFiles.length ? (
-                <button type="button" className="btn btn-primary" onClick={startSession}>
-                  新建会话
-                </button>
-              ) : (
+              {!courseFiles.length && (
                 <button type="button" className="btn btn-primary" onClick={() => void importDialog(courseId)}>导入资料</button>
               )}
             </div>
@@ -445,7 +485,7 @@ export function CoursePage () {
                       className="session-row"
                       onClick={(event) => {
                         if (editingSession === session.id) return
-                        if ((event.target as HTMLElement).closest('input, select, .session-actions')) return
+                        if ((event.target as HTMLElement).closest('input, select, .popover-wrap, .session-actions')) return
                         void selectSession(session.id)
                       }}
                     >
@@ -506,7 +546,7 @@ export function CoursePage () {
                           className="session-row"
                           onClick={(event) => {
                             if (editingSession === session.id) return
-                            if ((event.target as HTMLElement).closest('input, select, .session-actions')) return
+                            if ((event.target as HTMLElement).closest('input, select, .popover-wrap, .session-actions')) return
                             void selectSession(session.id)
                           }}
                         >
@@ -542,7 +582,7 @@ export function CoursePage () {
                               title="删除会话"
                               aria-label="删除会话"
                               aria-haspopup="dialog"
-                              onClick={() => setPending({ kind: 'session', id: session.id, title: session.title })}
+                              onClick={() => setPending(session)}
                             >
                               <IconTrash size={14} />
                             </button>
@@ -591,15 +631,13 @@ export function CoursePage () {
                     key={note.id}
                     tabIndex={0}
                     onClick={(event) => {
-                      if ((event.target as HTMLElement).closest('select')) return
-                      selectNote(note.id)
-                      setView('notes')
+                      if ((event.target as HTMLElement).closest('.popover-wrap')) return
+                      openNote(note.id)
                     }}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter' && !(event.target as HTMLElement).closest('select')) {
+                      if (event.key === 'Enter' && event.target === event.currentTarget) {
                         event.preventDefault()
-                        selectNote(note.id)
-                        setView('notes')
+                        openNote(note.id)
                       }
                     }}
                   >

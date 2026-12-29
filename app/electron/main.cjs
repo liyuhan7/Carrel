@@ -29,8 +29,8 @@ let onGenerationSettled
 
 function createWindow () {
   const iconCandidates = [
-    path.join(DIST, 'icons', 'carrel-emblem.png'),
-    path.join(__dirname, '..', 'public', 'icons', 'carrel-emblem.png')
+    path.join(DIST, 'icons', 'carrel-app.png'),
+    path.join(__dirname, '..', 'public', 'icons', 'carrel-app.png')
   ]
   const windowIcon = iconCandidates.find((candidate) => fs.existsSync(candidate))
 
@@ -39,7 +39,7 @@ function createWindow () {
     height: 920,
     minWidth: 1080,
     minHeight: 680,
-    backgroundColor: '#f6f4ef',
+    backgroundColor: '#f8f8f4',
     icon: windowIcon,
     title: 'Carrel',
     show: false,

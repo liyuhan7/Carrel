@@ -9,7 +9,7 @@
   align-items: flex-start;
   justify-content: center;
   padding: 9vh 24px 24px;
-  background: rgba(38, 43, 39, 0.24);
+  background: rgba(18, 20, 24, 0.24);
   backdrop-filter: blur(4px);
 }
 
@@ -397,7 +397,7 @@
 
 /* Message highlighted after jumping from a search hit. */
 .msg.is-focused {
-  border-radius: 6px;
+  border-radius: 14px;
   outline: 2px solid var(--evidence);
   outline-offset: 2px;
 }

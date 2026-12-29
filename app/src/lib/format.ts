@@ -18,15 +18,6 @@ export function formatTime (ts: number): string {
   return `${date.getMonth() + 1} 月 ${date.getDate()} 日`
 }
 
-export function greeting (): string {
-  const hour = new Date().getHours()
-  if (hour < 6) return '夜深了'
-  if (hour < 11) return '早上好'
-  if (hour < 14) return '中午好'
-  if (hour < 18) return '下午好'
-  return '晚上好'
-}
-
 export function truncate (text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
@@ -81,9 +72,7 @@ export function plainExcerpt (markdown: string): string {
     .replace(/\$\$[\s\S]*?\$\$/g, ' ')
     .replace(/\$([^$\n]+)\$/g, (_, expr: string) => cleanLatexFragment(expr))
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]+)\]\(csref:[^)]*\)/g, (_, label: string) => (
-      /^〔?\d+〕?$/.test(label.trim()) ? '' : label
-    ))
+    .replace(/\[[^\]]+\]\(csref:[^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/\[\[c\d+\]\]/gi, '')
     .replace(/〔\d+〕/g, '')

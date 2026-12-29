@@ -17,7 +17,9 @@
   background: linear-gradient(90deg, #25140438, transparent 3%, #fffae840 6%, #26150a22 8%, transparent 12%);
 }
 .course-banner {
-  background: color-mix(in srgb, var(--book-paper) 30%, var(--bg-paper));
+  background:
+    linear-gradient(to bottom, transparent 82%, var(--bg-surface) 100%),
+    linear-gradient(96deg, color-mix(in srgb, var(--book-paper) 13%, var(--bg-surface)) 0%, color-mix(in srgb, var(--book-paper) 21%, var(--bg-surface)) 100%);
   position: relative;
   isolation: isolate;
   padding: 18px 24px;
@@ -33,7 +35,14 @@
   border-radius: inherit;
   width: min(46%, 375px);
   background: var(--book-art) center var(--book-focus) / cover;
-  mask-image: linear-gradient(to right, transparent, black 57%);
+  mask-image:
+    linear-gradient(to right, transparent 0%, black 56%),
+    linear-gradient(to bottom, black 0%, black 84%, transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0%, black 56%),
+    linear-gradient(to bottom, black 0%, black 84%, transparent 100%);
+  -webkit-mask-composite: source-in;
 }
 .course-banner > :first-child { max-width: 56%; }
 .course-back { align-items: center; }

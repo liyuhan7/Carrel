@@ -125,7 +125,7 @@
   width: 34px;
   height: 20px;
   border-radius: 999px;
-  background: #d5d0c4;
+  background: var(--line-strong);
   transition: background var(--motion-fast);
   flex: 0 0 34px;
 }
@@ -149,7 +149,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--bg-surface);
-  box-shadow: 0 1px 2px rgba(38, 42, 36, 0.2);
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.2);
   transition: transform var(--motion-fast);
 }
 .anno-switch.is-on .anno-switch-thumb { transform: translateX(14px); }
@@ -202,7 +202,7 @@
   min-width: 15px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid rgba(45, 51, 47, 0.16);
+  border: 1px solid rgba(20, 22, 26, 0.16);
   cursor: pointer;
 }
 
@@ -263,7 +263,7 @@
 }
 .filter-pill.is-checked {
   background: var(--brand-soft);
-  border-color: rgba(79, 104, 88, 0.34);
+  border-color: var(--brand-border);
   color: var(--brand-primary);
   font-weight: 500;
 }
@@ -280,7 +280,7 @@
   height: 24px;
   padding: 0;
   border-radius: 50%;
-  border: 1.5px solid rgba(45, 51, 47, 0.14);
+  border: 1.5px solid rgba(20, 22, 26, 0.14);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -370,7 +370,7 @@
 .anno-drag-preview {
   position: absolute;
   border: 1.5px dashed var(--accent);
-  background: rgba(79, 104, 88, 0.08);
+  background: color-mix(in srgb, var(--brand-primary) 10%, transparent);
   pointer-events: none;
 }
 
@@ -472,7 +472,7 @@
   height: 9px;
   border-radius: 50%;
   flex: 0 0 auto;
-  border: 1px solid rgba(45, 51, 47, 0.15);
+  border: 1px solid rgba(20, 22, 26, 0.15);
 }
 
 .ann-kind {
@@ -501,12 +501,12 @@
 
 .ann-status.is-warn {
   color: var(--evidence-text);
-  background: rgba(217, 196, 156, 0.3);
+  background: var(--evidence-soft);
 }
 
 .ann-status.is-bad {
   color: var(--danger-text);
-  background: rgba(164, 104, 92, 0.12);
+  background: var(--danger-soft);
 }
 
 .ann-summary {
@@ -749,5 +749,5 @@
 }
 
 .app .selection-pop.box-actions button { height: 32px; padding-inline: 8px; }
-.app .selection-pop.box-actions button:first-child { color: #e0f6e8; background: #40634e; }
-.app .selection-pop.box-actions button:first-child:hover { background: #4b785e; }
+.app .selection-pop.box-actions button:first-child { color: var(--text-inverse); background: var(--brand-primary); }
+.app .selection-pop.box-actions button:first-child:hover { background: var(--brand-hover); }

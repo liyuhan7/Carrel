@@ -4,7 +4,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(31, 38, 34, 0.16);
+  background: rgba(18, 20, 24, 0.16);
   display: flex;
   justify-content: flex-end;
 }
@@ -221,7 +221,7 @@
   gap: 6px;
   padding: 6px 10px;
   border: none;
-  border-top: 1px solid #f0ece3;
+  border-top: 1px solid var(--divider);
   background: var(--bg-surface);
   cursor: pointer;
   text-align: left;
@@ -234,7 +234,7 @@
 .rel-page-tag {
   flex-shrink: 0;
   font-size: var(--type-meta);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-code);
   color: var(--evidence-text);
   background: var(--evidence-soft);
   padding: 1px 5px;

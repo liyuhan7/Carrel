@@ -904,3 +904,30 @@ test('highlightCodeSpans computes accurate UTF-16 token spans and normalizes ali
   assert.ok(str && str.className.includes('hljs-string'))
   assert.deepEqual(highlightCodeSpans(code, ''), [])
 })
+
+test('note session isolates pane/page scroll offsets and jumps to selection after cross-surface edits', () => {
+  const manager = createNoteSessionManager({ now: () => 1000 })
+  const initial = '# 标题\n\n第一段\n\n第二段\n\n第三段'
+  manager.ensure('n1', initial)
+
+  // Reading in workspace pane at 420px; glancing on notes page at 110px does not overwrite pane scroll
+  manager.setScroll('n1', 420, 'pane')
+  manager.setScroll('n1', 110, 'page')
+  const backToPane = manager.restore('n1', initial, 'pane')
+  assert.equal(backToPane.scrollTop, 420)
+  assert.equal(backToPane.preferSelection, false)
+
+  // Actively editing on notes page signals pane to scroll to the edited block on return
+  const edited = initial + '\n\n第四段新增内容'
+  manager.syncBody('n1', edited, 'page')
+  manager.setSelection('n1', edited.length, edited.length)
+  const paneAfterPageEdit = manager.restore('n1', edited, 'pane')
+  assert.equal(paneAfterPageEdit.preferSelection, true)
+  assert.equal(paneAfterPageEdit.selection.from, edited.length)
+
+  // Once pane updates its own scroll, returning to pane again uses pane scroll directly
+  manager.setScroll('n1', 680, 'pane')
+  const paneAgain = manager.restore('n1', edited, 'pane')
+  assert.equal(paneAgain.scrollTop, 680)
+  assert.equal(paneAgain.preferSelection, false)
+})

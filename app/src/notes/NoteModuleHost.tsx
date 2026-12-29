@@ -61,7 +61,15 @@ function NoteShortcuts ({ onNewNote }: { onNewNote: () => void }) {
   return null
 }
 
-export function NoteTabs ({ trailing }: { trailing?: ReactNode }) {
+export function NoteTabs ({
+  leading,
+  trailing,
+  onHeaderPointerDown
+}: {
+  leading?: ReactNode
+  trailing?: ReactNode
+  onHeaderPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void
+}) {
   const notes = useStore((s) => s.notes)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const tabIds = useStore((s) => s.workspace.noteTabs ?? [])
@@ -75,7 +83,8 @@ export function NoteTabs ({ trailing }: { trailing?: ReactNode }) {
   useLayoutEffect(() => { previous.current = order }, [order])
 
   return (
-    <div className="note-tabs-bar">
+    <div className="note-tabs-bar" onPointerDown={onHeaderPointerDown}>
+      {leading}
       <WorkspaceTabs
         kind="note"
         tabs={order.flatMap((id) => {

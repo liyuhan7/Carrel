@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import type { TrashEntry, TrashKind } from '../courses/purgeTrash'
 import { formatTime } from '../lib/format'
 import type { FileKind } from '../types'
-import { IconClose, IconPenTool, IconRotateCcw, IconTrash } from './Icons'
+import { IconClose, IconPenTool, IconTrash } from './Icons'
 import { DocIcon } from './TypeBadge'
 import { ActionDialog } from './ActionDialog'
 import './trash.css'
@@ -92,7 +92,7 @@ export function RecoveryMenu ({ kind, items, restore }: {
                   aria-label={`恢复「${item.name}」`} disabled={restoring !== null}
                   onClick={() => void handleRestore(item.id)}
                 >
-                  {restoring === item.id ? '恢复中…' : <><IconRotateCcw size={14} />恢复</>}
+                  {restoring === item.id ? '恢复中…' : '恢复'}
                 </button>
                 <button
                   type="button" className="btn btn-small btn-danger"
@@ -109,7 +109,7 @@ export function RecoveryMenu ({ kind, items, restore }: {
             <button
               type="button" className="btn btn-small btn-danger" aria-haspopup="dialog"
               disabled={restoring !== null} onClick={(event) => askToDelete(event.currentTarget)}
-            ><IconTrash size={14} />清空回收站</button>
+            >清空回收站</button>
           </footer>
         )}
       </section>

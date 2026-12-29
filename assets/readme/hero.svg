@@ -1,201 +1,266 @@
 <svg xmlns="http://www.w3.org/2000/svg"
-     width="1200" height="360" viewBox="0 0 1200 360"
+     width="1200" height="380" viewBox="0 0 1200 380"
      role="img" aria-labelledby="title desc">
   <title id="title">Carrel — 面向大学生自主学习的本地优先 AI 学习工作空间</title>
-  <desc id="desc">Carrel 首屏标识与三栏学习书桌示意图：左侧课件阅读标注、中间逐字核验 @cite 问答、右侧 csref: 溯源笔记，以暖赭色连线表示双向可回溯。</desc>
+  <desc id="desc">Carrel 首屏标识与可拖拽三栏学习书桌示意图：左侧松柏绿图标导航栏与弦月纸境松柏微光品牌标识、六套主题色标，右侧展示课件阅读标注、逐字核验 @cite 问答与 csref: 溯源笔记的双向回跳闭环。</desc>
 
   <defs>
-    <marker id="arrow-ochre" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#b89352"/>
-    </marker>
-    <marker id="arrow-pine" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4f6858"/>
-    </marker>
-    <clipPath id="card-clip">
-      <rect x="0" y="0" width="1200" height="360" rx="24"/>
+    <linearGradient id="pine-tile-bg" x1="16%" y1="4%" x2="84%" y2="96%">
+      <stop offset="0%" stop-color="#235340"/>
+      <stop offset="66%" stop-color="#143025"/>
+      <stop offset="100%" stop-color="#0e241b"/>
+    </linearGradient>
+    <radialGradient id="pine-tile-glow" cx="22%" cy="14%" r="58%">
+      <stop offset="0%" stop-color="#e2f4ea" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#e2f4ea" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="hero-clip">
+      <rect x="0" y="0" width="1200" height="380" rx="24"/>
     </clipPath>
+    <clipPath id="app-tile-clip">
+      <rect x="0" y="0" width="52" height="52" rx="13"/>
+    </clipPath>
+    <marker id="arrow-pine" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#205540"/>
+    </marker>
+    <marker id="arrow-sun" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#cc6533"/>
+    </marker>
   </defs>
 
-  <g clip-path="url(#card-clip)">
-    <!-- Complete self-contained warm study-desk canvas for GitHub light & dark mode -->
-    <rect width="1200" height="360" fill="#f6f4ef"/>
+  <g clip-path="url(#hero-clip)">
+    <!-- Self-contained quiet-paper outer frame (pine bg-app) -->
+    <rect width="1200" height="380" fill="#eef5f1"/>
 
-    <!-- Signature Book-Spine Left Edge Motif -->
-    <rect x="0" y="0" width="14" height="360" fill="#4f6858"/>
-    <rect x="14" y="0" width="3" height="360" fill="#d9c49c"/>
+    <!-- Signature Left Vertical Navigation Rail (pine brand-rail) -->
+    <g id="brand-rail">
+      <rect x="0" y="0" width="46" height="380" fill="#3b5e4e"/>
+      <!-- Adaptive BrandMark (Crescent Paper Hills) -->
+      <g transform="translate(9, 20) scale(0.44)">
+        <path fill="#d4efe1" d="M38.6 9.0 A24 24 0 1 0 33.4 55.9 C24.4 51.0 20.8 42.6 20.8 32.0 C20.8 21.2 25.6 13.0 38.6 9.0 Z"/>
+        <path fill="#d4efe1" fill-opacity="0.26" d="M26.8 41.2 C33.4 35.0 42.6 33.6 55.0 37.6 A24 24 0 0 1 53.2 43.2 C44.6 40.4 35.8 41.0 29.0 45.8 C27.8 44.4 27.1 42.8 26.8 41.2 Z"/>
+        <path fill="#d4efe1" fill-opacity="0.46" d="M29.0 45.8 C35.8 41.0 44.6 40.4 53.2 43.2 A24 24 0 0 1 37.6 55.3 C33.0 52.6 30.2 49.4 29.0 45.8 Z"/>
+        <circle cx="44.0" cy="22.8" r="7.2" fill="#e89a5c"/>
+      </g>
+      <!-- Active rail tab glass + left accent bar -->
+      <rect x="5" y="76" width="36" height="34" rx="8" fill="#ffffff" fill-opacity="0.16"/>
+      <rect x="0" y="84" width="3.5" height="18" rx="1.75" fill="#d4efe1"/>
+      <rect x="16" y="88" width="14" height="10" rx="2.5" fill="none" stroke="#eff6f3" stroke-width="1.6"/>
+      <!-- Secondary nav icons -->
+      <rect x="16" y="128" width="14" height="11" rx="2.5" fill="none" stroke="#eff6f3" stroke-opacity="0.62" stroke-width="1.5"/>
+      <rect x="16" y="166" width="14" height="11" rx="2.5" fill="none" stroke="#eff6f3" stroke-opacity="0.62" stroke-width="1.5"/>
+      <rect x="16" y="204" width="14" height="11" rx="2.5" fill="none" stroke="#eff6f3" stroke-opacity="0.62" stroke-width="1.5"/>
+      <line x1="12" y1="238" x2="34" y2="238" stroke="#eff6f3" stroke-opacity="0.22" stroke-width="1"/>
+      <rect x="15" y="254" width="16" height="12" rx="2.5" fill="none" stroke="#d4efe1" stroke-opacity="0.86" stroke-width="1.5"/>
+      <line x1="20.5" y1="254" x2="20.5" y2="266" stroke="#d4efe1" stroke-opacity="0.86" stroke-width="1.2"/>
+      <line x1="25.5" y1="254" x2="25.5" y2="266" stroke="#d4efe1" stroke-opacity="0.86" stroke-width="1.2"/>
+      <!-- Bottom utility cues (search / settings) -->
+      <circle cx="23" cy="318" r="5.5" fill="none" stroke="#eff6f3" stroke-opacity="0.62" stroke-width="1.5"/>
+      <line x1="27" y1="322" x2="31" y2="326" stroke="#eff6f3" stroke-opacity="0.62" stroke-width="1.5" stroke-linecap="round"/>
+      <circle cx="23" cy="348" r="5.5" fill="none" stroke="#eff6f3" stroke-opacity="0.62" stroke-width="1.5"/>
+    </g>
 
-    <!-- Subtle paper border -->
-    <rect x="1" y="1" width="1198" height="358" rx="23" fill="none" stroke="#ded8ca" stroke-width="2"/>
+    <!-- Subtle outer border -->
+    <rect x="1" y="1" width="1198" height="378" rx="23" fill="none" stroke="#d6e2dc" stroke-width="1.5"/>
 
     <!-- Left Column: Brand Identity & Concrete Value -->
-    <g id="title-block" transform="translate(56, 44)">
-      <!-- Compact Vector Carrel Book-Carrel Emblem -->
-      <g transform="translate(0, 2)">
-        <rect x="0" y="0" width="44" height="44" rx="11" fill="#4f6858"/>
-        <rect x="8" y="8" width="28" height="28" rx="5" fill="#fcfbf8"/>
-        <rect x="8" y="8" width="6" height="28" rx="3" fill="#3a5042"/>
-        <path d="M 27 8 L 32 8 L 32 21 L 29.5 18.5 L 27 21 Z" fill="#c9a86a"/>
-        <line x1="18" y1="18" x2="25" y2="18" stroke="#6d7a71" stroke-width="2" stroke-linecap="round"/>
-        <line x1="18" y1="24" x2="31" y2="24" stroke="#9aa39c" stroke-width="2" stroke-linecap="round"/>
-        <line x1="18" y1="30" x2="27" y2="30" stroke="#9aa39c" stroke-width="2" stroke-linecap="round"/>
+    <g id="title-block" transform="translate(82, 42)">
+      <!-- Pine Glow Desktop App Icon (exact finalized brand geometry) -->
+      <g clip-path="url(#app-tile-clip)">
+        <rect width="52" height="52" fill="url(#pine-tile-bg)"/>
+        <rect width="52" height="52" fill="url(#pine-tile-glow)"/>
+        <rect x="1" y="1" width="50" height="50" rx="12" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.2"/>
+        <g transform="translate(8 8) scale(0.5625)">
+          <path fill="#e6f2ea" d="M38.6 9.0 A24 24 0 1 0 33.4 55.9 C24.4 51.0 20.8 42.6 20.8 32.0 C20.8 21.2 25.6 13.0 38.6 9.0 Z"/>
+          <path fill="#d4eee2" fill-opacity="0.24" d="M26.8 41.2 C33.4 35.0 42.6 33.6 55.0 37.6 A24 24 0 0 1 53.2 43.2 C44.6 40.4 35.8 41.0 29.0 45.8 C27.8 44.4 27.1 42.8 26.8 41.2 Z"/>
+          <path fill="#d4eee2" fill-opacity="0.44" d="M29.0 45.8 C35.8 41.0 44.6 40.4 53.2 43.2 A24 24 0 0 1 37.6 55.3 C33.0 52.6 30.2 49.4 29.0 45.8 Z"/>
+          <circle cx="44.0" cy="22.8" r="7.2" fill="#ec9d5f"/>
+        </g>
       </g>
 
-      <!-- Category Eyebrow -->
-      <text x="58" y="21"
+      <!-- Eyebrow & Platform Metadata -->
+      <text x="68" y="22"
             font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-            font-size="16" font-weight="600" letter-spacing="1.2" fill="#4f6858">
+            font-size="16" font-weight="600" letter-spacing="1.1" fill="#205540">
         LOCAL-FIRST STUDY WORKSPACE
       </text>
-      <text x="58" y="42"
-            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-            font-size="16" fill="#68726a">
+      <text x="68" y="45"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+            font-size="16" fill="#4a4c4b">
         Electron · React 19 · Windows / macOS
       </text>
 
-      <!-- Project Name (Editorial Serif) -->
-      <text x="0" y="122"
-            font-family="Georgia, 'Songti SC', 'Times New Roman', serif"
-            font-size="68" font-weight="700" letter-spacing="-0.5" fill="#212824">
+      <!-- Editorial Serif Brand Name -->
+      <text x="0" y="128"
+            font-family="Georgia, 'Baskerville', 'Songti SC', serif"
+            font-size="68" font-weight="700" letter-spacing="-0.8" fill="#1f2120">
         Carrel
       </text>
 
-      <!-- Concrete Plain-Language Value -->
-      <text x="0" y="168"
-            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-            font-size="24" font-weight="600" fill="#2d332f">
-        面向大学生自主学习的桌面端 AI 学习工作空间
+      <!-- Plain-Language Value -->
+      <text x="0" y="172"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+            font-size="25" font-weight="600" fill="#1f2120">
+        面向大学生自主学习的本地优先 AI 学习工作空间
       </text>
-      <text x="0" y="202"
-            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-            font-size="20" fill="#57615a">
-        阅读标注、核验问答、块级笔记与学习工坊，落在同一张本地书桌。
+      <text x="0" y="206"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+            font-size="20" fill="#4a4c4b">
+        阅读标注、核验问答、块级笔记与学习工坊，落在同一张桌面书桌。
       </text>
 
       <!-- Grounded Mechanism Tags -->
       <g transform="translate(0, 232)">
-        <rect x="0" y="0" width="188" height="38" rx="19" fill="#e9eee8" stroke="#cfdcd1" stroke-width="1"/>
-        <text x="94" y="25" text-anchor="middle"
-              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-              font-size="18" font-weight="600" fill="#354d3e">
+        <rect x="0" y="0" width="184" height="38" rx="10" fill="#e0efe7" stroke="#b8d0c4" stroke-width="1"/>
+        <text x="92" y="25" text-anchor="middle"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+              font-size="18" font-weight="600" fill="#1d4937">
           多格式阅读标注
         </text>
 
-        <rect x="200" y="0" width="214" height="38" rx="19" fill="#f4eee1" stroke="#dfcfa8" stroke-width="1"/>
-        <text x="307" y="25" text-anchor="middle"
-              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-              font-size="18" font-weight="600" fill="#775824">
-          @cite 核验 · 双向溯源
+        <rect x="196" y="0" width="196" height="38" rx="10" fill="#e0efe7" stroke="#b8d0c4" stroke-width="1"/>
+        <text x="294" y="25" text-anchor="middle"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+              font-size="18" font-weight="600" fill="#1d4937">
+          @cite 逐字核验
         </text>
 
-        <rect x="426" y="0" width="166" height="38" rx="19" fill="#f4eee1" stroke="#dfcfa8" stroke-width="1"/>
-        <text x="509" y="25" text-anchor="middle"
-              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-              font-size="18" font-weight="600" fill="#775824">
+        <rect x="404" y="0" width="166" height="38" rx="10" fill="#ffffff" stroke="#c8d8d0" stroke-width="1"/>
+        <text x="487" y="25" text-anchor="middle"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+              font-size="18" font-weight="600" fill="#1f2120">
           题库 · 知识导图
+        </text>
+      </g>
+
+      <!-- Six-Theme Specimen Cue & Craft Metadata -->
+      <g transform="translate(0, 294)">
+        <circle cx="7" cy="0" r="6" fill="#205540"/>
+        <circle cx="25" cy="0" r="6" fill="#215073"/>
+        <circle cx="43" cy="0" r="6" fill="#504573"/>
+        <circle cx="61" cy="0" r="6" fill="#673951"/>
+        <circle cx="79" cy="0" r="6" fill="#6f3e32"/>
+        <circle cx="97" cy="0" r="6" fill="#594b27"/>
+        <text x="116" y="5"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+              font-size="16" fill="#4a4c4b">
+          六套四层主题 · 36 款课程书封 · 三栏自由重排
         </text>
       </g>
     </g>
 
-    <!-- Right Column: Project-Native 3-Pane Desk & Trace Loop Schematic -->
-    <g id="desk-schematic" transform="translate(692, 34)">
-      <!-- Recessed Linen Desk Surface -->
-      <rect x="0" y="0" width="464" height="292" rx="18" fill="#eae4d8" stroke="#dad3c4" stroke-width="1.5"/>
+    <!-- Right Column: Project-Native Draggable 3-Pane Workspace & Trace Loop -->
+    <g id="desk-schematic" transform="translate(692, 32)">
+      <!-- Themed Outer Desk Frame (pine bg-desk) -->
+      <rect x="0" y="0" width="472" height="316" rx="18" fill="#e1ece7" stroke="#c6d7cf" stroke-width="1.5"/>
 
-      <!-- Mini Window Header Bar -->
-      <circle cx="22" cy="20" r="4.5" fill="#c9c2b4"/>
-      <circle cx="38" cy="20" r="4.5" fill="#c9c2b4"/>
-      <circle cx="54" cy="20" r="4.5" fill="#c9c2b4"/>
-      <text x="232" y="25" text-anchor="middle"
-            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-            font-size="16" font-weight="600" fill="#5e6760">
-        三栏浮起纸页 · 双向溯源书桌
+      <!-- Workspace Breadcrumb Header -->
+      <circle cx="20" cy="21" r="4" fill="#a9bdb3"/>
+      <circle cx="34" cy="21" r="4" fill="#a9bdb3"/>
+      <circle cx="48" cy="21" r="4" fill="#a9bdb3"/>
+      <text x="72" y="26"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+            font-size="16" font-weight="600" fill="#1d4937">
+        课程 / 人机交互 / 第四讲.pdf
+      </text>
+      <text x="454" y="26" text-anchor="end"
+            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="16" fill="#4a4c4b">
+        p.8 / 24
       </text>
 
-      <!-- Sheet 1: Reader -->
-      <g transform="translate(14, 40)">
-        <rect x="0" y="0" width="144" height="196" rx="11" fill="#ffffff" stroke="#d8d1c2" stroke-width="1.2"/>
-        <rect x="0" y="0" width="5" height="196" rx="2.5" fill="#4f6858"/>
-        <text x="16" y="30"
-              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-              font-size="18" font-weight="700" fill="#2d332f">
+      <!-- Pane 1: Neutral PDF Reader Stage -->
+      <g transform="translate(14, 42)">
+        <rect x="0" y="0" width="144" height="206" rx="12" fill="#fcfcfb" stroke="#cddbd4" stroke-width="1.2"/>
+        <!-- Drag handle grip + title -->
+        <circle cx="13" cy="18" r="1.3" fill="#90a39a"/><circle cx="13" cy="23" r="1.3" fill="#90a39a"/><circle cx="13" cy="28" r="1.3" fill="#90a39a"/>
+        <text x="23" y="28"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+              font-size="18" font-weight="700" fill="#1f2120">
           课件原文
         </text>
-        <line x1="16" y1="42" x2="128" y2="42" stroke="#ece7dc" stroke-width="1"/>
-        <!-- Simulated document lines -->
-        <rect x="16" y="54" width="94" height="8" rx="4" fill="#d9d5cc"/>
-        <rect x="16" y="70" width="110" height="8" rx="4" fill="#e5e1d8"/>
-        <!-- Highlighted Evidence Span -->
-        <rect x="14" y="88" width="116" height="36" rx="6" fill="#f6e7c5" stroke="#d9bc82" stroke-width="1.2"/>
-        <text x="22" y="112"
-              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-              font-size="18" font-weight="600" fill="#6b4e1e">
-          p.1 高亮原文
+        <line x1="12" y1="39" x2="132" y2="39" stroke="#e4ece8" stroke-width="1"/>
+        <!-- Neutral PDF Stage + White Sheet -->
+        <rect x="10" y="47" width="124" height="148" rx="8" fill="#eaeceb"/>
+        <rect x="16" y="54" width="112" height="134" rx="5" fill="#ffffff" stroke="#dce0de" stroke-width="1"/>
+        <rect x="24" y="66" width="76" height="7" rx="3.5" fill="#d3d7d5"/>
+        <rect x="24" y="80" width="94" height="7" rx="3.5" fill="#e4e7e5"/>
+        <!-- Real Yellow Highlight Span -->
+        <rect x="21" y="96" width="102" height="36" rx="6" fill="#ffeb70" stroke="#e0c341" stroke-width="1.1"/>
+        <text x="72" y="120" text-anchor="middle"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+              font-size="18" font-weight="600" fill="#4f3e09">
+          p.8 高亮
         </text>
-        <rect x="16" y="138" width="102" height="8" rx="4" fill="#e5e1d8"/>
-        <rect x="16" y="154" width="84" height="8" rx="4" fill="#ece8df"/>
-        <rect x="16" y="170" width="66" height="8" rx="4" fill="#ece8df"/>
+        <rect x="24" y="144" width="88" height="7" rx="3.5" fill="#e4e7e5"/>
+        <rect x="24" y="158" width="68" height="7" rx="3.5" fill="#eceeed"/>
+        <rect x="24" y="172" width="52" height="7" rx="3.5" fill="#eceeed"/>
       </g>
 
-      <!-- Sheet 2: Verified AI Q&A -->
-      <g transform="translate(166, 40)">
-        <rect x="0" y="0" width="136" height="196" rx="11" fill="#ffffff" stroke="#d8d1c2" stroke-width="1.2"/>
-        <text x="14" y="30"
-              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-              font-size="18" font-weight="700" fill="#2d332f">
+      <!-- Pane 2: Bubble AI Q&A with Verified Citation -->
+      <g transform="translate(166, 42)">
+        <rect x="0" y="0" width="140" height="206" rx="12" fill="#fcfcfb" stroke="#cddbd4" stroke-width="1.2"/>
+        <circle cx="13" cy="18" r="1.3" fill="#90a39a"/><circle cx="13" cy="23" r="1.3" fill="#90a39a"/><circle cx="13" cy="28" r="1.3" fill="#90a39a"/>
+        <text x="23" y="28"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+              font-size="18" font-weight="700" fill="#1f2120">
           核验问答
         </text>
-        <line x1="14" y1="42" x2="122" y2="42" stroke="#ece7dc" stroke-width="1"/>
-        <!-- User question pill -->
-        <rect x="34" y="54" width="88" height="24" rx="8" fill="#e9eee8"/>
-        <rect x="46" y="63" width="64" height="6" rx="3" fill="#6c8274"/>
-        <!-- AI Answer lines -->
-        <rect x="14" y="92" width="106" height="8" rx="4" fill="#d9d5cc"/>
-        <rect x="14" y="108" width="92" height="8" rx="4" fill="#e5e1d8"/>
-        <!-- Verified @cite chip -->
-        <rect x="14" y="128" width="108" height="32" rx="8" fill="#e9eee8" stroke="#b9cbbd" stroke-width="1.2"/>
-        <text x="68" y="150" text-anchor="middle"
-              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-              font-size="18" font-weight="700" fill="#324f3e">
-          ✓ 第 1 页
+        <line x1="12" y1="39" x2="128" y2="39" stroke="#e4ece8" stroke-width="1"/>
+        <!-- Neutral Surface-2 User Bubble -->
+        <rect x="44" y="50" width="84" height="26" rx="10" fill="#f0f1f2" stroke="#dfe2e4" stroke-width="1"/>
+        <rect x="54" y="60" width="64" height="6" rx="3" fill="#777c7a"/>
+        <!-- White AI Answer Bubble -->
+        <rect x="12" y="86" width="116" height="106" rx="10" fill="#ffffff" stroke="#dde4e0" stroke-width="1.1"/>
+        <rect x="20" y="98" width="96" height="7" rx="3.5" fill="#cfd5d2"/>
+        <rect x="20" y="112" width="82" height="7" rx="3.5" fill="#e2e7e4"/>
+        <!-- Verified Pine Citation Chip -->
+        <rect x="20" y="130" width="100" height="34" rx="8" fill="#e6f2ec" stroke="#bdd3c8" stroke-width="1.2"/>
+        <text x="70" y="153" text-anchor="middle"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+              font-size="18" font-weight="700" fill="#1d4937">
+          ✓ 第 8 页
         </text>
-        <rect x="14" y="170" width="76" height="8" rx="4" fill="#ece8df"/>
+        <rect x="20" y="174" width="64" height="6" rx="3" fill="#e7ece9"/>
       </g>
 
-      <!-- Sheet 3: Traceable Notes -->
-      <g transform="translate(310, 40)">
-        <rect x="0" y="0" width="140" height="196" rx="11" fill="#ffffff" stroke="#d8d1c2" stroke-width="1.2"/>
-        <text x="14" y="30"
-              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-              font-size="18" font-weight="700" fill="#2d332f">
-          溯源笔记
+      <!-- Pane 3: Block Note + csref Source Anchor -->
+      <g transform="translate(314, 42)">
+        <rect x="0" y="0" width="144" height="206" rx="12" fill="#fcfcfb" stroke="#cddbd4" stroke-width="1.2"/>
+        <circle cx="13" cy="18" r="1.3" fill="#90a39a"/><circle cx="13" cy="23" r="1.3" fill="#90a39a"/><circle cx="13" cy="28" r="1.3" fill="#90a39a"/>
+        <text x="23" y="28"
+              font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+              font-size="18" font-weight="700" fill="#1f2120">
+          块级笔记
         </text>
-        <line x1="14" y1="42" x2="126" y2="42" stroke="#ece7dc" stroke-width="1"/>
-        <rect x="14" y="54" width="90" height="9" rx="4" fill="#cfcabf"/>
-        <rect x="14" y="72" width="112" height="8" rx="4" fill="#e5e1d8"/>
-        <rect x="14" y="88" width="100" height="8" rx="4" fill="#e5e1d8"/>
-        <!-- Blockquote bar -->
-        <rect x="14" y="106" width="3" height="22" rx="1.5" fill="#b89352"/>
-        <rect x="23" y="111" width="92" height="8" rx="4" fill="#dfd9cb"/>
-        <!-- Ochre csref Anchor Chip -->
-        <rect x="14" y="140" width="112" height="34" rx="8" fill="#f4eee1" stroke="#d9c49c" stroke-width="1.2"/>
-        <text x="70" y="163" text-anchor="middle"
+        <line x1="12" y1="39" x2="132" y2="39" stroke="#e4ece8" stroke-width="1"/>
+        <rect x="14" y="52" width="88" height="9" rx="4" fill="#c7d1cc"/>
+        <rect x="14" y="70" width="114" height="7" rx="3.5" fill="#e2e7e4"/>
+        <rect x="14" y="84" width="100" height="7" rx="3.5" fill="#e2e7e4"/>
+        <!-- Themed Pine Blockquote -->
+        <rect x="14" y="102" width="116" height="32" rx="6" fill="#eff6f3"/>
+        <rect x="14" y="102" width="3.5" height="32" rx="1.75" fill="#61917b"/>
+        <rect x="24" y="114" width="92" height="7" rx="3.5" fill="#b4c8be"/>
+        <!-- csref Source Chip -->
+        <rect x="14" y="148" width="116" height="36" rx="8" fill="#e6f2ec" stroke="#bdd3c8" stroke-width="1.2"/>
+        <text x="72" y="172" text-anchor="middle"
               font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-              font-size="18" font-weight="700" fill="#775824">
+              font-size="18" font-weight="700" fill="#1d4937">
           ↗ csref
         </text>
       </g>
 
-      <!-- Forward Trace Arrow: Highlight -> Verified @cite -> Note -->
-      <path d="M 144 146 C 154 146, 158 182, 176 184" fill="none" stroke="#4f6858" stroke-width="2.2" marker-end="url(#arrow-pine)"/>
-      <path d="M 290 184 C 302 184, 304 196, 320 196" fill="none" stroke="#4f6858" stroke-width="2.2" marker-end="url(#arrow-pine)"/>
+      <!-- Forward Trace Arrows: Highlight -> Verified @cite -> Note -->
+      <path d="M 140 156 C 154 156, 158 188, 182 188" fill="none" stroke="#205540" stroke-width="2.2" marker-end="url(#arrow-pine)"/>
+      <path d="M 288 188 C 302 188, 304 206, 326 206" fill="none" stroke="#205540" stroke-width="2.2" marker-end="url(#arrow-pine)"/>
 
-      <!-- Bottom Return Backlink Arc: csref -> Highlighted Page -->
-      <path d="M 380 216 L 380 264 Q 380 274 370 274 L 96 274 Q 86 274 86 264 L 86 168"
-            fill="none" stroke="#b89352" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#arrow-ochre)"/>
-      <rect x="148" y="255" width="174" height="28" rx="14" fill="#f4eee1" stroke="#d9c49c" stroke-width="1.2"/>
-      <text x="235" y="275" text-anchor="middle"
-            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif"
-            font-size="18" font-weight="600" fill="#735420">
+      <!-- Return Jump Arc (Warm Brand Sun Accent) -->
+      <path d="M 386 226 L 386 280 Q 386 292 374 292 L 98 292 Q 86 292 86 280 L 86 178"
+            fill="none" stroke="#cc6533" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#arrow-sun)"/>
+      <rect x="146" y="274" width="184" height="30" rx="15" fill="#ffffff" stroke="#e4b79c" stroke-width="1.3"/>
+      <text x="238" y="295" text-anchor="middle"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif"
+            font-size="18" font-weight="600" fill="#9a441c">
         点击回跳原页高亮
       </text>
     </g>

@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="pine">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="brand/carrel-app-icon.ico" />
+  <title>Carrel · 桌面设计样稿</title>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="preview.css">
+  <script src="preview.js" defer></script>
+</head>
+<body>
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <symbol id="curve" viewBox="0 0 380 174" fill="none">
+      <defs>
+        <pattern id="grid" width="20" height="20" y="10" patternUnits="userSpaceOnUse">
+          <path d="M20 0H0V20" stroke="#cedbcf" stroke-width="1.3"/>
+        </pattern>
+      </defs>
+      <path fill="url(#grid)" d="M17 10H362V153H17z"/>
+      <path stroke="#788f7b" d="M12 150h352M44 6v155"/><path stroke="#175944" stroke-width="2.7" d="M36 25Q184 239 332 25"/><path stroke="#cb5920" stroke-width="2.1" d="M189.2 166L371.3 8"/><circle cx="272.8" cy="93.48" fill="#cb5920" r="5"/><g fill="#644529" font-family="Georgia" font-style="italic" font-size="16"><text x="253" y="81">P</text><text x="360" y="166">x</text><text x="26" y="15">y</text><text x="79" y="49" fill="#1f674f">y = f(x)</text></g>
+    </symbol>
+    <symbol id="layers" viewBox="0 0 320 290">
+      <defs>
+        <pattern id="mesh" width="20" height="10" patternUnits="userSpaceOnUse">
+          <rect width="20" height="10" fill="#c5deff"/>
+          <path d="M0 0L20 10 M20 0L0 10" stroke="#244595" stroke-width=".9"/>
+        </pattern>
+        <path id="plane" d="M-138 0 0-62 138 0 0 62Z" fill="url(#mesh)" stroke="#142e60" stroke-width="2"/>
+      </defs>
+      <use href="#plane" x="160" y="222"/>
+      <use href="#plane" x="160" y="184"/>
+      <use href="#plane" x="160" y="146"/>
+      <use href="#plane" x="160" y="108"/>
+      <use href="#plane" x="160" y="70"/>
+    </symbol>
+    <symbol id="letter" viewBox="0 0 320 290"><circle cx="160" cy="147" r="131" fill="#fbd392"/><text font-size="380" font-family="Georgia" font-style="italic" x="40" y="243" fill="#512617">a</text></symbol>
+    <symbol id="icon-home" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></symbol>
+    <symbol id="icon-courses" viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h3v16h-3zM15 5l4-1 3 15-4 1z"/></symbol>
+    <symbol id="icon-files" viewBox="0 0 24 24"><path d="M2 5h8l2 3h10v12H2zM2 11h20"/></symbol>
+    <symbol id="icon-note" viewBox="0 0 24 24"><path d="M5 3h15v18H5zM3 7h4m-4 5h4m-4 5h4M10 8h6m-6 4h5"/></symbol>
+    <symbol id="icon-workspace" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16M15 4v16"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><path d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9m-18 10h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z"/></symbol>
+    <symbol id="icon-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+    <symbol id="icon-jump" viewBox="0 0 24 24"><path d="M7 17 18 6M7 6h11v11"/></symbol>
+    <symbol id="icon-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.8 6.3.9-4.5 4.4 1 6.3-5.5-3-5.5 3 1-6.3L3 9.7l6.3-.9Z"/></symbol>
+    <symbol id="icon-grid-view" viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z"/></symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="icon-link" viewBox="0 0 24 24"><path d="M9 15l6-6M8 10l-4 4a4 4 0 0 0 6 6l4-4M16 14l4-4a4 4 0 0 0-6-6l-4 4"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+  </svg>
+
+  <header class="review">
+    <strong>Carrel</strong>
+    <div class="pages" role="group" aria-label="画面">
+      <button data-screen="home">首页</button>
+      <button data-screen="courses">课程</button>
+      <button data-screen="library">资料</button>
+      <button data-screen="notes">笔记</button>
+      <button data-screen="palette">主题色</button>
+    </div>
+    <label>主题
+      <select id="theme">
+        <option value="pine">松柏绿</option>
+        <option value="ink">砚蓝</option>
+        <option value="iris">鸢尾紫</option>
+        <option value="mulberry">桑葚</option>
+        <option value="clay">陶土</option>
+        <option value="wheat">麦棕</option>
+      </select>
+    </label>
+    <label>画布
+      <select id="size">
+        <option value="1440">1440 × 900</option>
+        <option value="1280">1280 × 800</option>
+        <option value="1080">1080 × 680</option>
+      </select>
+    </label>
+  </header>
+
+  <main id="canvas">
+    <div id="desktop">
+      <nav aria-label="页面预览">
+        <svg aria-hidden="true" class="brand" viewBox="0 0 64 64" fill="none">
+          <path fill="var(--brand-tab, #d4eee2)" d="M38.6 9.0 A24 24 0 1 0 33.4 55.9 C24.4 51.0 20.8 42.6 20.8 32.0 C20.8 21.2 25.6 13.0 38.6 9.0 Z"/>
+          <path fill="var(--brand-tab, #d4eee2)" fill-opacity="0.26" d="M26.8 41.2 C33.4 35.0 42.6 33.6 55.0 37.6 A24 24 0 0 1 53.2 43.2 C44.6 40.4 35.8 41.0 29.0 45.8 C27.8 44.4 27.1 42.8 26.8 41.2 Z"/>
+          <path fill="var(--brand-tab, #d4eee2)" fill-opacity="0.46" d="M29.0 45.8 C35.8 41.0 44.6 40.4 53.2 43.2 A24 24 0 0 1 37.6 55.3 C33.0 52.6 30.2 49.4 29.0 45.8 Z"/>
+          <circle cx="44.0" cy="22.8" r="7.2" fill="#e89a5c"/>
+        </svg>
+        <button type="button" data-screen="home"><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-home"/></svg>首页</button>
+        <button type="button" data-screen="courses"><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-courses"/></svg>课程</button>
+        <button type="button" data-screen="library"><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-files"/></svg>资料</button>
+        <button type="button" data-screen="notes"><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-note"/></svg>笔记</button>
+        <hr>
+        <div>
+          <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-workspace"/></svg>空间
+        </div>
+        <div>
+          <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-search"/></svg>检索
+        </div>
+        <div>
+          <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-settings"/></svg>设置
+        </div>
+      </nav>
+      <div class="page page0" id="home" hidden>
+        <section>
+          <div class="landing">
+            <div class="line">
+              <img src="brand/svg/carrel-lockup-light.svg" alt="Carrel" height="44" />
+              <div class="more">待解决的疑问　1</div>
+            </div>
+            <div class="resume">
+              <div class="readinfo">
+                <div class="sub">继续学习</div>
+                <h1>导数与微分</h1>
+                <div class="meta">高等数学　 /　 第二章</div>
+                <div class="pos">
+                  <div class="track"><i></i></div>
+                  <small>第 8 / 24 页</small>
+                </div>
+                <div class="action">继续阅读</div>
+              </div>
+              <div class="stack">
+                <div class="folio f0">
+                  <em>Calculus　 /　 02</em><b>导数与微分</b>
+                  <div class="art"></div></div>
+                <div class="docpage">
+                  <div class="rule">Calculus<span>08</span></div>
+                  <h4>2.1　导数的几何意义</h4><mark>函数在一点的导数，等于曲线在该点的切线斜率。</mark><svg aria-hidden="true" class="chart" viewBox="0 0 380 174"><use href="#curve"/></svg>固定曲线上的一点 P，让另一点沿曲线逐渐靠近，观察割线斜率的变化。
+                  <div class="fake"></div></div>
+              </div>
+            </div>
+            <div class="homeShelf">
+              <div class="line">
+                <h2>我的课程</h2>
+                <div class="more">全部课程</div>
+              </div>
+              <div class="flex">
+                <div class="flex"><div class="bk a tiny"></div>
+                  <div>
+                    <h3>高等数学</h3>
+                    <div class="sub">3 资料 · 2 笔记</div>
+                  </div>
+                </div>
+                <div class="flex">
+                  <div class="bk bx tiny"><svg aria-hidden="true" class="pattern" viewBox="0 0 320 290"><use href="#layers"/></svg></div>
+                  <div>
+                    <h3>数据结构</h3>
+                    <div class="sub">2 资料 · 1 笔记</div>
+                  </div>
+                </div>
+                <div class="flex">
+                  <div class="bk c tiny"><svg aria-hidden="true" class="pattern" viewBox="0 0 320 290"><use href="#letter"/></svg></div>
+                  <div>
+                    <h3>大学英语</h3>
+                    <div class="sub">1 资料 · 0 笔记</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="paired">
+              <div class="line">
+                <h2>最近笔记</h2>
+                <div class="more">全部笔记</div>
+              </div>
+              <div class="duo">
+                <div class="memo">
+                  <div class="flex"><h3>导数的几何意义</h3></div>
+                  <p>函数在一点的导数，等于曲线在该点的切线斜率。</p>
+                  <div class="line">
+                    <div class="sub"><i class="dot" style="--tone:#2a7963"></i>高等数学</div>
+                    <div class="sub">来源 · 第 8 页</div>
+                  </div>
+                </div>
+                <div class="memo">
+                  <div class="flex"><h3>线性表复习提纲</h3></div>
+                  <p>顺序表支持随机访问，链表插入时只需改变相邻节点的指针。</p>
+                  <div class="line">
+                    <div class="sub"><i class="dot" style="--tone:#3856a4"></i>数据结构</div>
+                    <div class="sub">来源 · 第 3 页</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <aside>
+          <div class="search">
+            <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-search"/></svg>搜索资料、会话与笔记<span>Ctrl F</span>
+          </div>
+          <div class="date">
+            <div class="line">
+              <div class="flex">
+                <div class="number">29</div>
+                <div>
+                  <h3>十二月</h3><small>2026　星期二</small>
+                </div>
+              </div>
+              <div class="action">导入资料</div>
+            </div>
+          </div>
+          <div class="history">
+            <div class="line">
+              <h2>最近阅读</h2>
+              <div class="more">资料库</div>
+            </div>
+          </div>
+          <div class="recent">
+            <div class="tile" style="--tone:#235f4d;--pale:#e1eee3">PDF</div>
+            <div>
+              <h3>第二章　导数与微分</h3>
+              <div class="sub">高等数学　·　第 8 页</div>
+            </div>
+            <div class="end">15:34</div>
+          </div>
+          <div class="recent">
+            <div class="tile" style="--tone:#3856a4;--pale:#e8edfa">PPT</div>
+            <div>
+              <h3>线性表与链表</h3>
+              <div class="sub">数据结构　·　第 3 页</div>
+            </div>
+            <div class="end">昨天</div>
+          </div>
+          <div class="recent">
+            <div class="tile" style="--tone:#94471f;--pale:#f7e6d9">PPT</div>
+            <div>
+              <h3>Unit 3　The Art of Reading</h3>
+              <div class="sub">大学英语　·　第 6 页</div>
+            </div>
+            <div class="end">周日</div>
+          </div>
+          <div class="history">
+            <div class="line">
+              <h2>最近会话</h2>
+              <div class="more">全部会话</div>
+            </div>
+          </div>
+          <div class="thread">
+            <div class="line">
+              <div class="flex"><h3>可导和连续有什么关系？</h3></div>
+              <small>15:40</small>
+            </div>
+            <p>可导必然连续。反过来，连续的函数在某一点可能没有导数，比如绝对值函数。</p>
+          </div>
+          <div class="thread">
+            <div class="line">
+              <div class="flex"><h3>怎么判断链表里有没有环？</h3></div>
+              <small>昨天</small>
+            </div>
+            <p>让快慢指针同时从表头出发，观察它们会不会在链表中再次相遇。</p>
+          </div>
+        </aside>
+      </div>
+
+      <div class="page page1" id="courses" hidden>
+        <section>
+          <div class="line">
+            <h1>课程</h1>
+            <div class="action">新建课程</div>
+          </div>
+          <div class="term">
+            <div class="line">
+              <div class="flex">2026–2027 秋季学期<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-expand"/></svg></div>
+              <small>3 门课程</small>
+            </div>
+          </div>
+          <div class="index">
+            <div class="entry chosen"><div class="bk a tiny"></div>
+              <div>
+                <h2>高等数学</h2>
+                <div class="minor">3 资料　2 会话　2 笔记</div>
+              </div>
+              <div class="end"><span class="dots">···</span></div>
+            </div>
+            <div class="entry ">
+              <div class="bk bx tiny"><svg aria-hidden="true" class="pattern" viewBox="0 0 320 290"><use href="#layers"/></svg></div>
+              <div>
+                <h2>数据结构</h2>
+                <div class="minor">2 资料　1 会话　1 笔记</div>
+              </div>
+              <div class="end"><span class="dots">···</span></div>
+            </div>
+            <div class="entry ">
+              <div class="bk c tiny"><svg aria-hidden="true" class="pattern" viewBox="0 0 320 290"><use href="#letter"/></svg></div>
+              <div>
+                <h2>大学英语</h2>
+                <div class="minor">1 资料　0 会话　0 笔记</div>
+              </div>
+              <div class="end"><span class="dots">···</span></div>
+            </div>
+          </div>
+          <div class="arch">
+            <div class="line">
+              <div class="flex">已归档课程</div>
+              <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-right"/></svg>
+            </div>
+          </div>
+        </section>
+        <aside>
+          <div class="overview">
+            <div class="coursehead"><div class="mast art"></div>
+              <div class="overTitle"><small>2026–2027 秋季学期</small><h1>高等数学</h1></div>
+            </div>
+            <div class="cnav">
+              <div class="flex"><b>概览</b><span>资料</span><span>会话</span><span>笔记</span><span>疑问</span><span>学习工坊</span></div>
+              <span class="dots">···</span>
+            </div>
+            <div class="line">
+              <h2>课程资料</h2>
+              <div class="more">全部 3 份</div>
+            </div>
+            <div class="previews">
+              <div class="paperfile">
+                <div class="base">
+                  <div class="folio f0">
+                    <em>Calculus　 /　 02</em><b>导数与微分</b>
+                    <div class="art"></div></div>
+                </div>
+                <h3>第二章　导数与微分</h3>
+                <div class="sub">PDF　·　24 页</div>
+              </div>
+              <div class="paperfile">
+                <div class="base">
+                  <div class="folio f5 slide">
+                    <em>Calculus　 /　 03</em><b>定积分及其应用</b><svg viewBox="0 0 230 55"><rect fill="#ab582a" x="0" width="7" y="6" height="55"/><rect fill="#ab582a" x="8" width="7" y="7.1168208021863" height="55"/><rect fill="#ab582a" x="16" width="7" y="10.35389332654556" height="55"/><rect fill="#ab582a" x="24" width="7" y="15.382560306405953" height="55"/><rect fill="#ab582a" x="32" width="7" y="21.692265388096978" height="55"/><rect fill="#ab582a" x="40" width="7" y="28.642389490628354" height="55"/><rect fill="#ab582a" x="48" width="7" y="35.52729232531976" height="55"/><rect fill="#ab582a" x="56" width="7" y="41.64795546427896" height="55"/><rect fill="#ab582a" x="64" width="7" y="46.38295309689097" height="55"/><rect fill="#ab582a" x="72" width="7" y="49.251544872755446" height="55"/><rect fill="#ab582a" x="80" width="7" y="49.962485067484565" height="55"/><rect fill="#ab582a" x="88" width="7" y="48.443592517570714" height="55"/><rect fill="#ab582a" x="96" width="7" y="44.84907911356203" height="55"/><rect fill="#ab582a" x="104" width="7" y="39.54389279576162" height="55"/><rect fill="#ab582a" x="112" width="7" y="33.066664695005294" height="55"/><rect fill="#ab582a" x="120" width="7" y="26.075022364332177" height="55"/><rect fill="#ab582a" x="128" width="7" y="19.278821403409708" height="55"/><rect fill="#ab582a" x="136" width="7" y="13.368074413055778" height="55"/><rect fill="#ab582a" x="144" width="7" y="8.942894592841977" height="55"/><rect fill="#ab582a" x="152" width="7" y="6.452566749734636" height="55"/><rect fill="#ab582a" x="160" width="7" y="6.149931787319762" height="55"/><rect fill="#ab582a" x="168" width="7" y="8.065715980278608" height="55"/><rect fill="#ab582a" x="176" width="7" y="12.00541136141153" height="55"/><rect fill="#ab582a" x="184" width="7" y="17.569023952907024" height="55"/><rect fill="#ab582a" x="192" width="7" y="24.191684820448003" height="55"/><rect fill="#ab582a" x="200" width="7" y="31.2010007437895" height="55"/><rect fill="#ab582a" x="208" width="7" y="37.885321738178455" height="55"/><rect fill="#ab582a" x="216" width="7" y="43.56599428224904" height="55"/><rect fill="#ab582a" x="224" width="7" y="47.66626444258063" height="55"/><rect fill="#ab582a" x="232" width="7" y="49.76983521829669" height="55"/></svg>
+                  </div>
+                </div>
+                <h3>第三章　定积分及其应用</h3>
+                <div class="sub">PPT　·　18 页</div>
+              </div>
+              <div class="paperfile">
+                <div class="base">
+                  <div class="folio f3">
+                    <strong>#</strong><b>微分中值定理</b><strong>一、罗尔定理</strong><br>闭区间上连续，开区间内可导，两个端点的函数值相等。<br><br><strong>二、拉格朗日中值定理</strong>
+                    <div class="fake"></div></div>
+                </div>
+                <h3>微分中值定理复习提纲</h3>
+                <div class="sub">Markdown</div>
+              </div>
+            </div>
+            <div class="duo">
+              <div class="leftCol">
+                <div class="line">
+                  <h2>会话</h2>
+                  <div class="more">全部 2 场</div>
+                </div>
+                <div class="question">
+                  <div class="flex"><h3>可导和连续有什么关系？</h3></div>
+                  <p>可导必连续。反过来，连续的函数在某一点可能没有导数。</p>
+                </div>
+                <div class="question">
+                  <div class="flex"><h3>例题 4 为什么要用链式法则？</h3></div>
+                  <p>从复合函数的结构入手，先看外层函数，再对内层求导。</p>
+                </div>
+              </div>
+              <div class="rightCol">
+                <div class="line">
+                  <h2>笔记</h2>
+                  <div class="more">全部 2 篇</div>
+                </div>
+                <div class="miniMemo">
+                  <div class="flex"><h3>导数的几何意义</h3></div>
+                  <p>函数在一点的导数，等于曲线在该点的切线斜率。</p>
+                </div>
+                <div class="miniMemo">
+                  <div class="flex"><h3>积分的两种理解</h3></div>
+                  <p>从面积的累加理解定积分，再用原函数计算。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="page page2" id="library" hidden>
+        <section>
+          <div class="head">
+            <div class="line">
+              <h1>资料</h1>
+              <div class="flex">
+                <div class="search"><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-search"/></svg>搜索文件名</div>
+                <div class="action">导入资料</div>
+              </div>
+            </div>
+          </div>
+          <div class="filters">
+            <div class="line">
+              <div class="flex">
+                全部课程 <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-expand"/></svg>　全部格式 <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-expand"/></svg>
+                <div class="sub">仅看收藏</div>
+              </div>
+              <div class="flex">
+                <div class="sub">最近打开<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-expand"/></svg></div>
+                <div class="on"><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-grid-view"/></svg></div>
+                <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-list"/></svg>
+              </div>
+            </div>
+          </div>
+          <div class="desk">
+            <div class="sample">
+              <div class="plinth picked">
+                <div class="folio f0">
+                  <em>Calculus　 /　 02</em><b>导数与微分</b>
+                  <div class="art"></div></div>
+                <div class="pick"><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-check"/></svg></div>
+              </div>
+              <div class="line"><h3>第二章　导数与微分</h3><span class="dots">···</span></div>
+              <div class="sub"><i class="dot" style="--tone:#2a7963"></i>高等数学　·　PDF　·　24 页</div>
+            </div>
+            <div class="sample">
+              <div class="plinth ">
+                <div class="folio f1 slide">
+                  <em>Data Structures</em><b>线性表与链表</b>第二讲<svg aria-hidden="true" class="pattern" viewBox="0 0 320 290"><use href="#layers"/></svg>
+                </div>
+              </div>
+              <div class="line"><h3>线性表与链表</h3><span class="dots">···</span></div>
+              <div class="sub"><i class="dot" style="--tone:#3856a4"></i>数据结构　·　PPT　·　32 页</div>
+            </div>
+            <div class="sample">
+              <div class="plinth ">
+                <div class="folio f2 slide">
+                  <em>Unit 3</em><b>The Art of<br>Reading</b><svg aria-hidden="true" class="pattern" viewBox="0 0 320 290"><use href="#letter"/></svg>
+                </div>
+              </div>
+              <div class="line"><h3>Unit 3　The Art of Reading</h3><span class="dots">···</span></div>
+              <div class="sub"><i class="dot" style="--tone:#cf622d"></i>大学英语　·　PPT　·　26 页</div>
+            </div>
+            <div class="sample">
+              <div class="plinth ">
+                <div class="folio f3">
+                  <strong>#</strong><b>微分中值定理</b><strong>一、罗尔定理</strong><br>闭区间上连续，开区间内可导，两个端点的函数值相等。<br><br><strong>二、拉格朗日中值定理</strong>
+                  <div class="fake"></div></div>
+              </div>
+              <div class="line"><h3>微分中值定理复习提纲</h3><span class="dots">···</span></div>
+              <div class="sub"><i class="dot" style="--tone:#2a7963"></i>高等数学　·　MD　·　12 月 24 日</div>
+            </div>
+            <div class="sample">
+              <div class="plinth ">
+                <div class="folio f4"><div class="bar"></div>
+                  <b>实验一　单链表</b>实验目的与要求
+                  <div class="fake"></div>
+                  <pre>struct Node {
+  int data;
+  Node *next;
+};</pre>实验步骤
+                </div>
+              </div>
+              <div class="line"><h3>实验一　单链表的实现</h3><span class="dots">···</span></div>
+              <div class="sub"><i class="dot" style="--tone:#3856a4"></i>数据结构　·　DOCX　·　6 页</div>
+            </div>
+            <div class="sample">
+              <div class="plinth ">
+                <div class="folio f5 slide">
+                  <em>Calculus　 /　 03</em><b>定积分及其应用</b><svg viewBox="0 0 230 55"><rect fill="#ab582a" x="0" width="7" y="6" height="55"/><rect fill="#ab582a" x="8" width="7" y="7.1168208021863" height="55"/><rect fill="#ab582a" x="16" width="7" y="10.35389332654556" height="55"/><rect fill="#ab582a" x="24" width="7" y="15.382560306405953" height="55"/><rect fill="#ab582a" x="32" width="7" y="21.692265388096978" height="55"/><rect fill="#ab582a" x="40" width="7" y="28.642389490628354" height="55"/><rect fill="#ab582a" x="48" width="7" y="35.52729232531976" height="55"/><rect fill="#ab582a" x="56" width="7" y="41.64795546427896" height="55"/><rect fill="#ab582a" x="64" width="7" y="46.38295309689097" height="55"/><rect fill="#ab582a" x="72" width="7" y="49.251544872755446" height="55"/><rect fill="#ab582a" x="80" width="7" y="49.962485067484565" height="55"/><rect fill="#ab582a" x="88" width="7" y="48.443592517570714" height="55"/><rect fill="#ab582a" x="96" width="7" y="44.84907911356203" height="55"/><rect fill="#ab582a" x="104" width="7" y="39.54389279576162" height="55"/><rect fill="#ab582a" x="112" width="7" y="33.066664695005294" height="55"/><rect fill="#ab582a" x="120" width="7" y="26.075022364332177" height="55"/><rect fill="#ab582a" x="128" width="7" y="19.278821403409708" height="55"/><rect fill="#ab582a" x="136" width="7" y="13.368074413055778" height="55"/><rect fill="#ab582a" x="144" width="7" y="8.942894592841977" height="55"/><rect fill="#ab582a" x="152" width="7" y="6.452566749734636" height="55"/><rect fill="#ab582a" x="160" width="7" y="6.149931787319762" height="55"/><rect fill="#ab582a" x="168" width="7" y="8.065715980278608" height="55"/><rect fill="#ab582a" x="176" width="7" y="12.00541136141153" height="55"/><rect fill="#ab582a" x="184" width="7" y="17.569023952907024" height="55"/><rect fill="#ab582a" x="192" width="7" y="24.191684820448003" height="55"/><rect fill="#ab582a" x="200" width="7" y="31.2010007437895" height="55"/><rect fill="#ab582a" x="208" width="7" y="37.885321738178455" height="55"/><rect fill="#ab582a" x="216" width="7" y="43.56599428224904" height="55"/><rect fill="#ab582a" x="224" width="7" y="47.66626444258063" height="55"/><rect fill="#ab582a" x="232" width="7" y="49.76983521829669" height="55"/></svg>
+                </div>
+              </div>
+              <div class="line"><h3>第三章　定积分及其应用</h3><span class="dots">···</span></div>
+              <div class="sub"><i class="dot" style="--tone:#2a7963"></i>高等数学　·　PPT　·　18 页</div>
+            </div>
+          </div>
+        </section>
+        <aside>
+          <div class="line">
+            <h3>资料详情</h3>
+            <div class="flex">
+              <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-star"/></svg>　<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-files"/></svg>　<span class="dots">···</span>
+            </div>
+          </div>
+          <div class="view">
+            <div class="docpage">
+              <div class="rule">Calculus<span>08</span></div>
+              <h4>2.1　导数的几何意义</h4><mark>函数在一点的导数，等于曲线在该点的切线斜率。</mark><svg aria-hidden="true" class="chart" viewBox="0 0 380 174"><use href="#curve"/></svg>固定曲线上的一点 P，让另一点沿曲线逐渐靠近，观察割线斜率的变化。
+              <div class="fake"></div></div>
+          </div>
+          <h2>第二章　导数与微分</h2>
+          <div class="sub">
+            <i class="dot" style="--tone:#2a7963"></i>高等数学 <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-expand"/></svg>　·　PDF　·　2.4 MB
+          </div>
+          <div class="progress">
+            <div class="line"><small>上次读到第 8 页</small><small>8 / 24</small></div>
+            <div class="track"><i></i></div>
+          </div>
+          <div class="action">继续阅读</div>
+          <div class="rel">
+            <div class="line">
+              <h3>关联内容</h3>
+              <div class="more">全部关联</div>
+            </div>
+          </div>
+          <div class="ref">
+            <div class="line">
+              <div class="flex">导数的几何意义</div>
+              <div class="sub">笔记<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-right"/></svg></div>
+            </div>
+          </div>
+          <div class="ref">
+            <div class="line">
+              <div class="flex">可导和连续有什么关系？</div>
+              <div class="sub">会话<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-right"/></svg></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="page page3" id="notes" hidden>
+        <section>
+          <div class="line">
+            <h1>笔记</h1>
+            <div class="action">新建</div>
+          </div>
+          <div class="search"><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-search"/></svg>搜索笔记</div>
+          <div class="line">
+            <div class="flex">全部课程<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-expand"/></svg></div>
+            <small>3 篇</small>
+          </div>
+          <div class="nr active">
+            <div class="line"><h3>导数的几何意义</h3><span class="dots">···</span></div>
+            <p>函数在一点的导数，等于曲线在该点的切线斜率。</p>
+            <div class="sub"><i class="dot" style="--tone:#2a7963"></i>高等数学　·　今天 15:48</div>
+          </div>
+          <div class="nr ">
+            <div class="line"><h3>线性表复习提纲</h3><span class="dots">···</span></div>
+            <p>顺序表支持随机访问。链表插入时只需改变相邻节点的指针。</p>
+            <div class="sub"><i class="dot" style="--tone:#3856a4"></i>数据结构　·　昨天</div>
+          </div>
+          <div class="nr ">
+            <div class="line"><h3>积分的两种理解</h3><span class="dots">···</span></div>
+            <p>从面积的累加理解定积分，再用原函数计算。</p>
+            <div class="sub"><i class="dot" style="--tone:#2a7963"></i>高等数学　·　12 月 25 日</div>
+          </div>
+          <div class="arch">
+            <div class="sub">回收站</div>
+          </div>
+        </section>
+        <aside>
+          <div class="tools">
+            正文 <svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-expand"/></svg><i></i><b>B</b><em>I</em><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-link"/></svg><svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-list"/></svg><i></i>∑　表格　图片<span class="end"></span>
+            <div class="sub">已保存</div>
+            AI 整理<span class="dots">···</span>
+          </div>
+          <div class="note">
+            <div class="sub">
+              <i class="dot" style="--tone:#2a7963"></i>高等数学<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-expand"/></svg>　/　12 月 29 日
+            </div>
+            <h1>导数的几何意义</h1>
+            <div class="quote">函数在一点的导数，等于曲线在该点的切线斜率。<sup> 1</sup></div>
+            <h2>从割线到切线</h2><p>固定曲线上的点 P，让另一点沿曲线向它靠近。两点之间的平均变化率，逐渐接近 P 点的瞬时变化率。</p>
+            <div class="figure">
+              <svg aria-hidden="true" class="chart" viewBox="0 0 380 174"><use href="#curve"/></svg>
+              <div class="eq">f ′(x₀) = lim<sub> h → 0</sub>　[ f (x₀ + h) − f (x₀) ] / h</div>
+            </div>
+            <h2>一个容易混淆的地方</h2><p>可导一定连续。反过来，连续的曲线也可能有尖角，比如绝对值函数在原点的左右导数不同。</p>
+          </div>
+          <div class="margin">
+            <div class="source">来源 1</div>
+            <div class="docpage">
+              <div class="rule">Calculus<span>08</span></div>
+              <h4>2.1　导数的几何意义</h4><mark>函数在一点的导数，等于曲线在该点的切线斜率。</mark><svg aria-hidden="true" class="chart" viewBox="0 0 380 174"><use href="#curve"/></svg>固定曲线上的一点 P，让另一点沿曲线逐渐靠近，观察割线斜率的变化。
+              <div class="fake"></div></div>
+            <h3>第二章　导数与微分</h3>
+            <div class="sub">高等数学　·　第 8 页</div>
+            <div class="flex">回到原文<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><use href="#icon-jump"/></svg></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <section id="palette" hidden>
+      <div class="line">
+        <h1>主题色</h1>
+        <span class="sub">浅色界面　/　6 组配色</span>
+      </div>
+      <p>选择颜色后，切换页面查看效果。课程封面、文档和标注保留原色。</p>
+      <div id="chips"></div>
+      <section class="spec">
+        <h2 id="theme-name"></h2>
+        <div id="roles"></div>
+        <div class="examples">
+          <span class="action">导入资料</span>
+          <span class="hover">悬停</span>
+          <span class="pressed">按下</span>
+          <span class="focus">键盘焦点</span>
+          <span class="selected">选中课程</span>
+          <span class="evidence">来源 1</span>
+          <span class="ai">AI 整理</span>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer>视觉样稿 · 使用顶部控件切换页面、主题和画布尺寸。页面内的业务内容均为示例。</footer>
+</body>
+</html>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <title>Carrel Brand Mark (Monochrome Ink)</title>
+  <path fill="#163a2c" d="M38.6 9.0 A24 24 0 1 0 33.4 55.9 C24.4 51.0 20.8 42.6 20.8 32.0 C20.8 21.2 25.6 13.0 38.6 9.0 Z"/>
+  <path fill="#163a2c" fill-opacity="0.25" d="M26.8 41.2 C33.4 35.0 42.6 33.6 55.0 37.6 A24 24 0 0 1 53.2 43.2 C44.6 40.4 35.8 41.0 29.0 45.8 C27.8 44.4 27.1 42.8 26.8 41.2 Z"/>
+  <path fill="#163a2c" fill-opacity="0.46" d="M29.0 45.8 C35.8 41.0 44.6 40.4 53.2 43.2 A24 24 0 0 1 37.6 55.3 C33.0 52.6 30.2 49.4 29.0 45.8 Z"/>
+  <circle cx="44.0" cy="22.8" r="7.2" fill="#163a2c"/>
+</svg>

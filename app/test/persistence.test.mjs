@@ -409,3 +409,16 @@ test('timeout never forces exit and discarding changes requires an explicit choi
   await nextTurn()
   assert.equal(win.isDestroyed(), true)
 })
+
+test('probe caches large file hashes across identical stats and invalidates on modification', async (t) => {
+  const { probe, dir } = isolatedStore(t)
+  const target = path.join(dir, 'deck.pdf')
+  fs.writeFileSync(target, Buffer.alloc(70 * 1024, 1))
+  const first = await probe(target)
+  const second = await probe(target)
+  assert.equal(second.hash, first.hash)
+
+  fs.writeFileSync(target, Buffer.alloc(72 * 1024, 2))
+  const modified = await probe(target)
+  assert.notEqual(modified.hash, first.hash)
+})

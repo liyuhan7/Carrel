@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 300 400">
+<title>鹤归</title>
+<rect x="0" y="0" width="300" height="400" fill="#c35238" />
+<ellipse cx="170" cy="190" rx="122" ry="122" fill="#e59a65" /><path fill="#253b40" d="M-5 301Q47 220 102 217Q75 155 93 62Q115 153 186 209L237 242Q113 229 -5 301" /><path fill="#f9ead0" d="M-10 298Q63 180 139 210Q130 155 183 78L203 62L182 103L211 83L189 130L221 115L194 157L221 154L183 218Q102 221 -10 298" /><path fill="none" d="M148 214Q218 206 225 165T267 132" stroke="#f9ead0" stroke-width="13" /><path fill="#293239" d="M263 125L309 160L259 137" /><ellipse cx="258" cy="126" rx="6" ry="6" fill="#9e3126" /><path fill="none" d="M116 235L-5 350M121 234L5 365" stroke="#28383b" stroke-width="3" />
+<filter id="print" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="3" intercept="-1"/><feFuncG type="linear" slope="3" intercept="-1"/><feFuncB type="linear" slope="3" intercept="-1"/></feComponentTransfer></filter>
+<rect width="300" height="400" filter="url(#print)" opacity=".19" style="mix-blend-mode:overlay"/>
+</svg>

@@ -2,7 +2,7 @@ import { showRelationEntries } from './relationVisibility'
 import { useMemo } from 'react'
 import { useStore } from '../store'
 import type { FileKind, Note } from '../types'
-import { displayFileName, formatBytes, formatTime } from '../lib/format'
+import { compareFileNames, displayFileName, formatBytes, formatTime } from '../lib/format'
 import { DocIcon, TypeBadge } from './TypeBadge'
 import { FilePreview } from './FilePreview'
 import { Select } from './Select'
@@ -55,7 +55,7 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
         matchesCourse(course, file.courseId) &&
         (!keyword || file.name.toLowerCase().includes(keyword))
       )
-      .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'zh-CN') : b.lastOpenedAt - a.lastOpenedAt))
+      .sort((a, b) => (sort === 'name' ? compareFileNames(a.name, b.name) : b.lastOpenedAt - a.lastOpenedAt))
   }, [files, query, type, course, favoritesOnly, sort])
 
   const noFavorites = favoritesOnly && filtered.length === 0 && !files.some(file => file.favorite)
@@ -123,8 +123,8 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
             <label className="lib-select">
               <span className="lib-select-label">排序</span>
               <Select value={sort} onChange={(event) => updateLibrary({ sort: event.target.value as typeof sort })} aria-label="排序方式">
-                <option value="opened">最近打开</option>
                 <option value="name">名称</option>
+                <option value="opened">最近打开</option>
               </Select>
             </label>
           </div>

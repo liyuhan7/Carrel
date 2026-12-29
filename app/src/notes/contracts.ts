@@ -19,6 +19,7 @@ export interface WritingPosition {
 export type CapturePlacement =
   | { kind: 'after-block'; blockId: string }
   | { kind: 'at-empty-block'; blockId: string }
+  | { kind: 'prepend' }
   | { kind: 'append' }
 
 export interface NoteSourceCandidate {

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 300 400">
+<title>层叠</title>
+<rect x="0" y="0" width="300" height="400" fill="#284893" />
+<path fill="#e5e6ca" d="M150 12l152 64 -152 65 -152 -65Z" stroke="#233e86" stroke-width="4"/><path fill="#c4dcf0" d="M150 64l152 64 -152 65 -152 -65Z" stroke="#233e86" stroke-width="4"/><path fill="#a9cef5" d="M150 116l152 64 -152 65 -152 -65Z" stroke="#233e86" stroke-width="4"/><path fill="#8bb7e7" d="M150 168l152 64 -152 65 -152 -65Z" stroke="#233e86" stroke-width="4"/><path fill="#6c9fe1" d="M150 220l152 64 -152 65 -152 -65Z" stroke="#233e86" stroke-width="4"/><path fill="#b5d6f6" d="M150 272l152 64 -152 65 -152 -65Z" stroke="#233e86" stroke-width="4"/>
+<filter id="print" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="3" intercept="-1"/><feFuncG type="linear" slope="3" intercept="-1"/><feFuncB type="linear" slope="3" intercept="-1"/></feComponentTransfer></filter>
+<rect width="300" height="400" filter="url(#print)" opacity=".19" style="mix-blend-mode:overlay"/>
+</svg>

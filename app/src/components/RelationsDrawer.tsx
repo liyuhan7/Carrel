@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { relationsForDocument, relationsForNote } from '../shared/services/relations'
 import { formatTime, truncate } from '../lib/format'
-import { IconClose, IconPlus } from './Icons'
+import { IconClose, IconPenTool, IconPlus } from './Icons'
+import { RenameSessionDialog } from './RenameSessionDialog'
 import { useNoteUi } from '../notes/ui'
 import { openNewNote } from '../notes/openNote'
 import '../relations.css'
@@ -36,11 +37,13 @@ export function RelationsDrawer ({ open, onClose }: { open: boolean; onClose: ()
   const activeFile = files.find((f) => f.id === workspace.activeTab) ?? null
   const activeNote = notes.find((n) => n.id === workspace.activeNoteId)
   const [tab, setTab] = useState<DrawerTab>(() => (activeFile ? 'file' : 'note'))
+  const [renamingSession, setRenamingSession] = useState<string | null>(null)
+  const renameTarget = sessions.find((session) => session.id === renamingSession)
 
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !document.querySelector('dialog:modal')) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -87,6 +90,9 @@ export function RelationsDrawer ({ open, onClose }: { open: boolean; onClose: ()
 
   return (
     <div className="rel-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      {renameTarget && (
+        <RenameSessionDialog session={renameTarget} onClose={() => setRenamingSession(null)} />
+      )}
       <aside className="rel-drawer" role="dialog" aria-label="关联脉络">
         <div className="rel-head">
           <div className="rel-head-title">
@@ -132,23 +138,34 @@ export function RelationsDrawer ({ open, onClose }: { open: boolean; onClose: ()
                   ) : (
                     <div className="rel-list">
                       {docRel.sessions.map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          className={`rel-item${s.id === workspace.activeSessionId ? ' is-active' : ''}`}
-                          onClick={() => {
-                            void selectSession(s.id)
-                            onClose()
-                          }}
-                        >
-                          <div className="rel-item-main">
-                            <span className="rel-item-title">{s.title}</span>
-                            {s.scopeFileIds.length > 1 ? (
-                              <span className="rel-badge">跨 {s.scopeFileIds.length} 份资料</span>
-                            ) : null}
-                          </div>
-                          <span className="rel-item-meta">{formatTime(s.updatedAt)}</span>
-                        </button>
+                        <div key={s.id} className="rel-item-row">
+                          <button
+                            type="button"
+                            className={`rel-item${s.id === workspace.activeSessionId ? ' is-active' : ''}`}
+                            onClick={() => {
+                              void selectSession(s.id)
+                              onClose()
+                            }}
+                          >
+                            <div className="rel-item-main">
+                              <span className="rel-item-title">{s.title}</span>
+                              {s.scopeFileIds.length > 1 ? (
+                                <span className="rel-badge">跨 {s.scopeFileIds.length} 份资料</span>
+                              ) : null}
+                            </div>
+                            <span className="rel-item-meta">{formatTime(s.updatedAt)}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="rel-item-action"
+                            title="重命名会话"
+                            aria-label={`重命名会话 ${s.title}`}
+                            aria-haspopup="dialog"
+                            onClick={() => setRenamingSession(s.id)}
+                          >
+                            <IconPenTool size={13} />
+                          </button>
+                        </div>
                       ))}
                     </div>
                   )}

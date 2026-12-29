@@ -3,7 +3,8 @@ import { answerSources } from '../src/notes/answerSources.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseBlocks, reconcileBlocks, revisionOf, blockAtOffset } from '../src/notes/blocks.ts'
-import { computeInsertion, placementFromPosition, removeInsertion } from '../src/notes/placement.ts'
+import { computeInsertion, placementFromPosition, placementLabel, removeInsertion } from '../src/notes/placement.ts'
+import { editorSelectionToMarkdownOffset } from '../src/notes/markdownCodec.ts'
 import { createNoteInsertService } from '../src/notes/insertService.ts'
 import { buildAnswerCaptureMarkdown, buildCaptureMarkdown, captureTargetNoteId, sourceGroups, citationMarkers, stripCiteMarkers } from '../src/notes/capture.ts'
 import { createResourceRegistry } from '../src/shared/services/resources.ts'
@@ -11,6 +12,8 @@ import { createTransactionService, draftOf } from '../src/shared/services/transa
 import { sourceStatus } from '../src/notes/sourceStatus.ts'
 import { createNoteSessionManager } from '../src/notes/session.ts'
 import { matchesRewriteTarget, touchesSourceLink } from '../src/notes/rewrite.ts'
+import { BLOCK_FORMATS, activeBlockFormat, applyBlockFormat, blockFormatOf } from '../src/notes/blockFormats.ts'
+import { CODE_LANGUAGES, canonicalCodeLanguage, highlightCodeSpans } from '../src/lib/highlight.ts'
 
 test('rewrite preview is bound to the note, editor mode, exact body and selected source text', () => {
   const note = { id: 'a', body: '111222333' }
@@ -818,4 +821,86 @@ test('disambiguates two sources with the same filename in the draft and the foot
   const body = buildAnswerCaptureMarkdown({ content: '原文', ...sources })
   assert.match(body, /D1 · 同名.pdf · 第 1 页/)
   assert.match(body, /D2 · 同名.pdf · 第 1 页/)
+})
+
+test('block format helpers detect active block and run clearNodes before switching format', () => {
+  assert.equal(BLOCK_FORMATS.length, 9)
+  assert.equal(blockFormatOf('h2').shortLabel, 'H2')
+  assert.equal(activeBlockFormat(null), 'paragraph')
+  assert.equal(activeBlockFormat({ isActive: (name, attrs) => name === 'heading' && attrs?.level === 2 }), 'h2')
+  assert.equal(activeBlockFormat({ isActive: (name) => name === 'codeBlock' }), 'codeBlock')
+  assert.equal(activeBlockFormat({ isActive: (name) => name === 'taskList' }), 'taskList')
+
+  const calls = []
+  const chain = {
+    focus: () => (calls.push('focus'), chain),
+    clearNodes: () => (calls.push('clearNodes'), chain),
+    setParagraph: () => (calls.push('setParagraph'), chain),
+    setHeading: (attrs) => (calls.push(`setHeading:${attrs.level}`), chain),
+    toggleBulletList: () => (calls.push('toggleBulletList'), chain),
+    toggleOrderedList: () => (calls.push('toggleOrderedList'), chain),
+    toggleTaskList: () => (calls.push('toggleTaskList'), chain),
+    setBlockquote: () => (calls.push('setBlockquote'), chain),
+    setCodeBlock: () => (calls.push('setCodeBlock'), chain),
+    run: () => (calls.push('run'), true)
+  }
+  const editor = { chain: () => chain }
+
+  assert.equal(applyBlockFormat(editor, 'h1'), true)
+  assert.deepEqual(calls.splice(0), ['focus', 'clearNodes', 'setHeading:1', 'run'])
+
+  assert.equal(applyBlockFormat(editor, 'bulletList'), true)
+  assert.deepEqual(calls.splice(0), ['focus', 'clearNodes', 'toggleBulletList', 'run'])
+
+  assert.equal(applyBlockFormat(editor, 'paragraph'), true)
+  assert.deepEqual(calls.splice(0), ['focus', 'clearNodes', 'setParagraph', 'run'])
+
+  assert.equal(applyBlockFormat(editor, 'codeBlock'), true)
+  assert.deepEqual(calls.splice(0), ['focus', 'clearNodes', 'setCodeBlock', 'run'])
+})
+
+test('prepend placement inserts at the start of a note and editorSelectionToMarkdownOffset maps block indices', () => {
+  const body = '# 标题\n\n第一段\n\n第二段'
+  const blocks = makeBlocks(body)
+  assert.equal(placementLabel({ kind: 'prepend' }, blocks), '插入到开头')
+  const ins = computeInsertion(body, blocks, { kind: 'prepend' }, '![截图](note-asset:a.png)')
+  assert.ok(ins.body.startsWith('![截图](note-asset:a.png)\n\n# 标题'))
+
+  const doc = {
+    type: 'doc',
+    content: [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: '标题' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '第一段' }] },
+      { type: 'paragraph' },
+      { type: 'paragraph', content: [{ type: 'text', text: '第二段' }] }
+    ]
+  }
+  const atHeading = editorSelectionToMarkdownOffset(doc, 0, body)
+  assert.equal(blockAtOffset(blocks, atHeading)?.text, '# 标题')
+  const atFirst = editorSelectionToMarkdownOffset(doc, 1, body)
+  assert.equal(blockAtOffset(blocks, atFirst)?.text, '第一段')
+  const atEmptyAfterFirst = editorSelectionToMarkdownOffset(doc, 2, body)
+  assert.equal(blockAtOffset(blocks, atEmptyAfterFirst)?.text, '第一段')
+  const atLast = editorSelectionToMarkdownOffset(doc, 3, body)
+  assert.equal(blockAtOffset(blocks, atLast)?.text, '第二段')
+})
+
+test('highlightCodeSpans computes accurate UTF-16 token spans and normalizes aliases', () => {
+  assert.equal(canonicalCodeLanguage('py'), 'python')
+  assert.equal(canonicalCodeLanguage('JS'), 'javascript')
+  assert.equal(canonicalCodeLanguage('c++'), 'cpp')
+  assert.ok(CODE_LANGUAGES.some((item) => item.value === 'python'))
+
+  const code = 'const x = a < b && "hi"\nreturn x'
+  const spans = highlightCodeSpans(code, 'js')
+  assert.ok(spans.length > 0)
+  for (const span of spans) {
+    assert.ok(span.from >= 0 && span.to <= code.length && span.to > span.from)
+    assert.ok(span.className.includes('hljs-'))
+  }
+  const kw = spans.find((span) => code.slice(span.from, span.to) === 'const')
+  assert.ok(kw && kw.className.includes('hljs-keyword'))
+  const str = spans.find((span) => code.slice(span.from, span.to) === '"hi"')
+  assert.ok(str && str.className.includes('hljs-string'))
+  assert.deepEqual(highlightCodeSpans(code, ''), [])
 })

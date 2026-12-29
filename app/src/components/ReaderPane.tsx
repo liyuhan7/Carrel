@@ -9,6 +9,7 @@ import type { Rect } from '../types'
 import { PdfViewer, type PdfPointPayload, type PdfRegionPayload, type PdfSelectPayload, type PdfViewState } from './PdfViewer'
 import { DocViewer } from './DocViewer'
 import { DocIcon } from './TypeBadge'
+import { Popover } from './Popover'
 import { WorkspaceTabs } from './WorkspaceTabs'
 import {
   IconArrowDown,
@@ -20,7 +21,7 @@ import {
   IconPlus,
   IconSearch
 } from './Icons'
-import { displayFileName, uid } from '../lib/format'
+import { compareFileNames, displayFileName, stripFileTermSuffix, uid } from '../lib/format'
 import { cropBounds } from '../region/bounds'
 import { captureTargetNoteId } from '../notes/capture'
 import { useCaptureInsert } from '../notes/useCaptureInsert'
@@ -85,6 +86,7 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
   onCollapse: () => void
 }) {
   const files = useStore((s) => s.files)
+  const courses = useStore((s) => s.courses)
   const workspace = useStore((s) => s.workspace)
   const annotations = useStore((s) => s.annotations)
   const anchors = useStore((s) => s.anchors)
@@ -677,6 +679,13 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
 
   // <<< integration:course-reading-annotation
 
+  const activeCourse = file?.courseId
+    ? courses.find((course) => course.id === file.courseId) ?? null
+    : null
+  const quickFiles = [...(activeCourse
+    ? files.filter((item) => item.courseId === activeCourse.id)
+    : files)].sort((a, b) => compareFileNames(a.name, b.name))
+
   return (
     <section className="pane reader-pane" ref={paneRef}>
       <div className="pane-head reader-head">
@@ -690,9 +699,59 @@ export function ReaderPane ({ collapsed, canCollapse = true, onExpand, onCollaps
           onSelect={openFile}
           onClose={closeTab}
         />
-        <button type="button" className="tab-add" title="导入资料（Ctrl+O）" aria-label="导入资料" onClick={() => void importDialog()}>
-          <IconPlus size={14} />
-        </button>
+        <Popover
+          triggerLabel="打开课程资料或导入"
+          align="left"
+          width={280}
+          dismissOnClick
+          className="reader-add-menu"
+          trigger={() => (
+            <span className="tab-add" title="打开课程资料或导入（Ctrl+O）">
+              <IconPlus size={14} />
+            </span>
+          )}
+        >
+          <p className="menu-group">{activeCourse ? `${activeCourse.name} · 资料` : '最近资料'}</p>
+          {quickFiles.length === 0 ? (
+            <p className="menu-group reader-add-empty">暂无可打开的资料</p>
+          ) : (
+            <div className="reader-add-list">
+              {quickFiles.map((item) => {
+                const isActive = item.id === workspace.activeTab
+                const isOpen = workspace.tabs.includes(item.id)
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`menu-item reader-add-item${isActive ? ' is-active' : ''}`}
+                    disabled={item.missing}
+                    onClick={() => void openFile(item.id)}
+                  >
+                    <DocIcon kind={item.kind} size={15} />
+                    <span className="menu-name" title={item.name}>{stripFileTermSuffix(displayFileName(item.name))}</span>
+                    {isActive ? (
+                      <span className="menu-meta">当前</span>
+                    ) : isOpen ? (
+                      <span className="menu-meta">已打开</span>
+                    ) : item.missing ? (
+                      <span className="menu-meta">缺失</span>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          <div className="menu-sep" />
+          <button
+            type="button"
+            className="menu-item reader-add-import"
+            onClick={() => void importDialog(activeCourse?.id ?? null)}
+          >
+            <IconPlus size={14} />
+            <span className="menu-name">导入本地资料</span>
+            <span className="menu-meta">Ctrl+O</span>
+          </button>
+        </Popover>
         <button
           type="button"
           className="icon-btn"

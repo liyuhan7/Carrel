@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { currentTerm, groupCourses, type CourseGroup } from '../courses/terms'
 import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
-import { courseInitials, formatTime } from '../lib/format'
+import { formatTime } from '../lib/format'
+import { CourseBook } from './CourseCover'
 import { recentActivity } from './CourseSelect'
 import { IconChevronRight } from './Icons'
 import { NewCourseDialog } from './NewCourseDialog'
@@ -66,15 +67,10 @@ export function CoursesPage () {
             ref={pendingId === course.id ? pendingCard : undefined}
             type="button"
             className={`course-shelf-card${isArchived ? ' is-archived' : ''}`}
-            style={{ ['--spine-color' as string]: course.color }}
             onClick={() => openCourse(course.id)}
           >
-            <div className="course-shelf-top">
-              <span className="course-monogram course-monogram-lg" aria-hidden="true">
-                {courseInitials(course.name)}
-              </span>
-              {isArchived ? <CourseTermBadge term={course.term} /> : null}
-            </div>
+            <CourseBook course={course} />
+            {isArchived && <CourseTermBadge term={course.term} />}
             <h4 className="course-shelf-name">{course.name}</h4>
             <div className="course-shelf-metrics">
               <span><strong>{row.files}</strong> 资料</span>

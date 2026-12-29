@@ -413,6 +413,14 @@ export function IconSlash (props: IconProps) {
   )
 }
 
+export function IconCode (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5.6 4.5 2.4 8l3.2 3.5M10.4 4.5 13.6 8l-3.2 3.5M9.1 3.6 6.9 12.4" />
+    </Svg>
+  )
+}
+
 export function IconBookmark ({ filled = false, ...props }: IconProps & { filled?: boolean }) {
   return (
     <Svg {...props}>

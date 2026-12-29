@@ -41,6 +41,7 @@ export interface Course {
   id: string
   name: string
   term?: string
+  coverId?: string
   color: string
   createdAt: number
   archivedAt?: number

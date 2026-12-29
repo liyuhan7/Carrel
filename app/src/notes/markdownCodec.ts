@@ -374,3 +374,16 @@ export function docToMarkdown (doc: ProseNode): string {
   if (!doc || !doc.content) return ''
   return serializeBlocks(doc.content)
 }
+
+/** Map a top-level ProseMirror block index back to its character offset in the serialized Markdown. */
+export function editorSelectionToMarkdownOffset (
+  docJson: ProseNode,
+  topIndex: number,
+  markdown: string
+): number {
+  const children = docJson.content ?? []
+  if (!children.length || !markdown) return 0
+  const clamped = Math.max(0, Math.min(topIndex, children.length - 1))
+  const prefix = docToMarkdown({ type: 'doc', content: children.slice(0, clamped + 1) })
+  return Math.min(prefix.length, markdown.length)
+}

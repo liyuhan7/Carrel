@@ -102,6 +102,42 @@
   gap: var(--space-2);
 }
 
+.rel-item-row {
+  position: relative;
+}
+
+.rel-item-row .rel-item {
+  padding-right: 34px;
+}
+
+.rel-item-action {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-icon);
+  background: transparent;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity var(--motion-fast), background var(--motion-fast), color var(--motion-fast);
+}
+
+.rel-item-row:hover .rel-item-action,
+.rel-item-row:focus-within .rel-item-action {
+  opacity: 1;
+}
+
+.rel-item-action:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
 .rel-item {
   width: 100%;
   text-align: left;

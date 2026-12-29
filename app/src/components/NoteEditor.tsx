@@ -5,7 +5,7 @@ import type { Note, RewriteTarget } from '../types'
 import { matchesRewriteTarget, touchesSourceLink } from '../notes/rewrite'
 import { truncate } from '../lib/format'
 import { CourseSelect } from './CourseSelect'
-import { IconFormula, IconImage, IconMore, IconSlash, IconSource, IconTable } from './Icons'
+import { IconCode, IconFormula, IconImage, IconMore, IconSlash, IconSource, IconTable } from './Icons'
 import { TrashDialog } from './TrashDialog'
 // >>> integration:note-capture-editing
 import { noteSessions } from '../notes/session'
@@ -356,14 +356,17 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
       <div className="note-toolbar">
         {sourceMode ? <span className="hint">Markdown</span> : (
           <div className="note-tools" aria-label="插入块">
-            <button type="button" className="icon-label" title="插入内容块（或输入 /）" onClick={() => wysiwygRef.current?.triggerSlash()}>
+            <button type="button" className="icon-label" title="插入内容块（或输入 /）" onMouseDown={(event) => event.preventDefault()} onClick={() => wysiwygRef.current?.triggerSlash()}>
               <IconSlash size={13} /><span>插入</span>
             </button>
-            <button type="button" className="icon-label" title="插入表格" onClick={() => wysiwygRef.current?.insertTable()}>
+            <button type="button" className="icon-label" title="插入表格" onMouseDown={(event) => event.preventDefault()} onClick={() => wysiwygRef.current?.insertTable()}>
               <IconTable size={13} /><span>表格</span>
             </button>
-            <button type="button" className="icon-label" title="插入数学公式" onClick={() => wysiwygRef.current?.insertMathBlock()}>
+            <button type="button" className="icon-label" title="插入数学公式" onMouseDown={(event) => event.preventDefault()} onClick={() => wysiwygRef.current?.insertMathBlock()}>
               <IconFormula size={13} /><span>公式</span>
+            </button>
+            <button type="button" className="icon-label" title="插入代码块" onMouseDown={(event) => event.preventDefault()} onClick={() => wysiwygRef.current?.insertCodeBlock()}>
+              <IconCode size={13} /><span>代码</span>
             </button>
             <button type="button" className="icon-label" title="插入本地图片（也支持直接粘贴截图）" onClick={() => void pickImage()}>
               <IconImage size={13} /><span>图片</span>
@@ -518,7 +521,11 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
               onRequestInsertSource={() => setSourceTriggerTick((t) => t + 1)}
               onRequestPickImage={() => void pickImage()}
               onNotify={notify}
-              onFocusChange={(focused) => noteSessions.setFocused(note.id, focused)}
+              onFocusChange={(focused) => {
+                noteSessions.setFocused(note.id, focused)
+                if (!focused) noteSessions.flush(note.id)
+              }}
+              onSelectionOffset={(offset) => noteSessions.setSelection(note.id, offset, offset)}
               onScroll={(top) => noteSessions.setScroll(note.id, top)}
               onUndo={() => void undoNoteEdit(note.id)}
               onRedo={() => redoNoteEdit(note.id)}

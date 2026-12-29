@@ -1,13 +1,16 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useResume } from '../navigation/useResume'
 import { displayTerm } from '../courses/terms'
+import { SESSION_TITLE_MAX_LENGTH, normalizeSessionTitle } from '../courses/sessionTitle'
 import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
 import { openNewNote } from '../notes/openNote'
 import type { Session } from '../types'
-import { displayFileName, formatTime } from '../lib/format'
+import { compareFileNames, displayFileName, formatTime } from '../lib/format'
 import { Popover } from './Popover'
 import { ActionDialog } from './ActionDialog'
+import { CourseCoverDialog, coverStyle } from './CourseCover'
+import { courseCover } from '../courses/covers'
 import { TermSelect } from './TermSelect'
 import { CourseSelect } from './CourseSelect'
 import { FileTrashButton } from './TrashDialog'
@@ -27,6 +30,36 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'doubts', label: '疑问' },
   { id: 'studio', label: '学习工坊' }
 ]
+
+function SessionTitleInput ({ session, onDone }: { session: Session; onDone: (next?: string) => void }) {
+  const doneRef = useRef(false)
+  const finish = (next?: string) => {
+    if (doneRef.current) return
+    doneRef.current = true
+    onDone(next)
+  }
+  return (
+    <input
+      className="session-title-input"
+      autoFocus
+      maxLength={SESSION_TITLE_MAX_LENGTH}
+      defaultValue={session.title}
+      aria-label="会话名称"
+      onClick={(event) => event.stopPropagation()}
+      onFocus={(event) => event.currentTarget.select()}
+      onBlur={(event) => finish(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          event.preventDefault()
+          finish(event.currentTarget.value)
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          finish()
+        }
+      }}
+    />
+  )
+}
 
 export function CoursePage () {
   const courseId = useStore((s) => s.courseId)
@@ -57,7 +90,7 @@ export function CoursePage () {
   const setNoteCourse = useStore((s) => s.setNoteCourse)
   const selectNote = useStore((s) => s.selectNote)
   const setView = useStore((s) => s.setView)
-  const renameCourse = useStore((s) => s.renameCourse)
+  const updateCourse = useStore((s) => s.updateCourse)
   const archiveCourse = useStore((s) => s.archiveCourse)
   const restoreCourse = useStore((s) => s.restoreCourse)
   const deleteCourse = useStore((s) => s.deleteCourse)
@@ -68,12 +101,10 @@ export function CoursePage () {
     if (found && (courseId || found.id === 'sessions' || found.id === 'studio')) setTab(found.id)
   })
   const [renamingCourse, setRenamingCourse] = useState(false)
+  const [choosingCover, setChoosingCover] = useState(false)
   const [draftName, setDraftName] = useState('')
   const [draftTerm, setDraftTerm] = useState<string | null>(null)
   const [editingSession, setEditingSession] = useState<string | null>(null)
-  const [selectedFileId, setSelectedFileId] = useState<string | null>(null)
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null)
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [pending, setPending] = useState<{ kind: 'course' | 'session'; id: string; title: string } | null>(null)
 
@@ -81,7 +112,7 @@ export function CoursePage () {
   const term = displayTerm(course?.term)
   const courseFiles = files
     .filter((file) => (file.courseId ?? null) === courseId)
-    .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt)
+    .sort((a, b) => compareFileNames(a.name, b.name))
   const courseSessions = sessions.filter((session) => (session.courseId ?? null) === courseId)
   const doubts = useDoubts(courseFiles)
   const studioCount = quizzes.filter(q => q.courseId === courseId).length + mindMaps.filter(m => m.courseId === courseId).length
@@ -103,7 +134,10 @@ export function CoursePage () {
   ].filter((group) => group.items.length > 0)
 
   const startSession = () => {
-    const recent = courseFiles[0]
+    const recent = courseFiles.reduce<typeof courseFiles[number] | undefined>(
+      (best, item) => (!best || item.lastOpenedAt > best.lastOpenedAt ? item : best),
+      undefined
+    )
     if (!recent) return
     if (useStore.getState().streaming) {
       useStore.getState().notify('正在生成回答，结束后再新建会话', 'error')
@@ -121,9 +155,11 @@ export function CoursePage () {
       : file.name
   }
 
-  const commitRename = (session: Session, value: string) => {
+  const commitRename = (session: Session, value?: string) => {
     setEditingSession(null)
-    if (value.trim() && value.trim() !== session.title) renameSession(session.id, value)
+    if (value === undefined) return
+    const next = normalizeSessionTitle(value)
+    if (next && next !== session.title) renameSession(session.id, next)
   }
 
   const sessionCourse = (session: Session) => (
@@ -147,7 +183,7 @@ export function CoursePage () {
           onClose={() => setDraftTerm(null)}
           onConfirm={() => {
             const updated = { term: draftTerm || undefined }
-            renameCourse(course.id, updated)
+            updateCourse(course.id, updated)
             useCourseListUi.getState().reveal({ ...course, ...updated })
             setDraftTerm(null)
           }}
@@ -180,38 +216,6 @@ export function CoursePage () {
         <button type="button" className="link icon-label" onClick={() => setView(back)}>
           <IconArrowLeft size={14} />{back === 'workspace' ? '学习空间' : back === 'home' ? '首页' : '课程'}
         </button>
-      </div>
-
-      <header className="page-head">
-        <div>
-          {renamingCourse && course ? (
-            <input
-              className="course-name-input"
-              autoFocus
-              value={draftName}
-              onChange={(event) => setDraftName(event.target.value)}
-              onBlur={() => {
-                renameCourse(course.id, { name: draftName })
-                setRenamingCourse(false)
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  renameCourse(course.id, { name: draftName })
-                  setRenamingCourse(false)
-                } else if (event.key === 'Escape') {
-                  setRenamingCourse(false)
-                }
-              }}
-            />
-          ) : (
-            <h1>{course?.name ?? '未归类'}</h1>
-          )}
-          <p className="page-sub">
-            {course
-              ? `${term || '未指定学期'} · ${courseFiles.length} 份资料 · ${courseSessions.length} 场会话 · ${courseNotes.length} 篇笔记`
-              : '在这里管理尚未归入课程的会话、题库和导图。'}
-          </p>
-        </div>
         {course ? (
           <div className="course-actions">
             <button
@@ -247,6 +251,9 @@ export function CoursePage () {
               >
                 <span className="menu-name">重命名</span>
               </button>
+              <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setChoosingCover(true)}>
+                <span className="menu-name">更换书封</span>
+              </button>
               <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setDraftTerm(term)}>
                 <span className="menu-name">修改学期</span>
               </button>
@@ -263,6 +270,40 @@ export function CoursePage () {
             </Popover>
           </div>
         ) : null}
+      </div>
+
+      {course && choosingCover && <CourseCoverDialog course={course} onClose={() => setChoosingCover(false)} />}
+      <header className={course ? 'page-head course-banner' : 'page-head'}
+        style={course ? coverStyle(courseCover(course), true) : undefined}>
+        <div>
+          {renamingCourse && course ? (
+            <input
+              className="course-name-input"
+              autoFocus
+              value={draftName}
+              onChange={(event) => setDraftName(event.target.value)}
+              onBlur={() => {
+                updateCourse(course.id, { name: draftName })
+                setRenamingCourse(false)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  updateCourse(course.id, { name: draftName })
+                  setRenamingCourse(false)
+                } else if (event.key === 'Escape') {
+                  setRenamingCourse(false)
+                }
+              }}
+            />
+          ) : (
+            <h1>{course?.name ?? '未归类'}</h1>
+          )}
+          <p className="page-sub">
+            {course
+              ? `${term || '未指定学期'} · ${courseFiles.length} 份资料 · ${courseSessions.length} 场会话 · ${courseNotes.length} 篇笔记`
+              : '在这里管理尚未归入课程的会话、题库和导图。'}
+          </p>
+        </div>
       </header>
 
       <div className="page-tabs" role="tablist" aria-label={course ? '课程内容' : '未归类内容'}>
@@ -336,9 +377,7 @@ export function CoursePage () {
                   return (
                   <tr
                     key={file.id}
-                    className={selectedFileId === file.id ? 'is-selected' : undefined}
-                    onClick={() => setSelectedFileId(file.id)}
-                    onDoubleClick={(event) => {
+                    onClick={(event) => {
                       if ((event.target as HTMLElement).closest('.row-actions')) return
                       void openFile(file.id)
                     }}
@@ -347,13 +386,6 @@ export function CoursePage () {
                       <button
                         type="button"
                         className="name-cell"
-                        aria-current={selectedFileId === file.id ? 'true' : undefined}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault()
-                            void openFile(file.id)
-                          }
-                        }}
                       >
                         <DocIcon kind={file.kind} size={20} />
                         <span className="name" title={file.name}>{displayFileName(file.name)}</span>
@@ -410,9 +442,8 @@ export function CoursePage () {
                   {group.items.map((session) => (
                     <div
                       key={session.id}
-                      className={`session-row${selectedSessionId === session.id ? ' is-selected' : ''}`}
-                      onClick={() => setSelectedSessionId(session.id)}
-                      onDoubleClick={(event) => {
+                      className="session-row"
+                      onClick={(event) => {
                         if (editingSession === session.id) return
                         if ((event.target as HTMLElement).closest('input, select, .session-actions')) return
                         void selectSession(session.id)
@@ -420,16 +451,7 @@ export function CoursePage () {
                     >
                       {editingSession === session.id ? (
                         <div className="session-main">
-                          <input
-                            className="session-title-input"
-                            autoFocus
-                            defaultValue={session.title}
-                            onBlur={(event) => commitRename(session, event.currentTarget.value)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter') commitRename(session, event.currentTarget.value)
-                              if (event.key === 'Escape') setEditingSession(null)
-                            }}
-                          />
+                          <SessionTitleInput session={session} onDone={(value) => commitRename(session, value)} />
                           <span className="session-meta">
                             {scopeLabel(session)} · {formatTime(session.updatedAt)}
                           </span>
@@ -438,13 +460,6 @@ export function CoursePage () {
                         <button
                           type="button"
                           className="session-main"
-                          aria-current={selectedSessionId === session.id ? 'true' : undefined}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') {
-                              event.preventDefault()
-                              void selectSession(session.id)
-                            }
-                          }}
                         >
                           <span className="session-title">{session.title}</span>
                           <span className="session-meta">
@@ -488,31 +503,36 @@ export function CoursePage () {
                     ? archivedSessions.map((session) => (
                         <div
                           key={session.id}
-                          className={`session-row${selectedSessionId === session.id ? ' is-selected' : ''}`}
-                          onClick={() => setSelectedSessionId(session.id)}
-                          onDoubleClick={(event) => {
-                            if ((event.target as HTMLElement).closest('select, .session-actions')) return
+                          className="session-row"
+                          onClick={(event) => {
+                            if (editingSession === session.id) return
+                            if ((event.target as HTMLElement).closest('input, select, .session-actions')) return
                             void selectSession(session.id)
                           }}
                         >
-                          <button
-                            type="button"
-                            className="session-main"
-                            aria-current={selectedSessionId === session.id ? 'true' : undefined}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter') {
-                                event.preventDefault()
-                                void selectSession(session.id)
-                              }
-                            }}
-                          >
-                            <span className="session-title">{session.title}</span>
-                            <span className="session-meta">
-                              {scopeLabel(session)} · {messages.filter((message) => message.sessionId === session.id).length} 条
-                            </span>
-                          </button>
+                          {editingSession === session.id ? (
+                            <div className="session-main">
+                              <SessionTitleInput session={session} onDone={(value) => commitRename(session, value)} />
+                              <span className="session-meta">
+                                {scopeLabel(session)} · {messages.filter((message) => message.sessionId === session.id).length} 条
+                              </span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="session-main"
+                            >
+                              <span className="session-title">{session.title}</span>
+                              <span className="session-meta">
+                                {scopeLabel(session)} · {messages.filter((message) => message.sessionId === session.id).length} 条
+                              </span>
+                            </button>
+                          )}
                           {sessionCourse(session)}
                           <div className="session-actions" onClick={(event) => event.stopPropagation()}>
+                            <button type="button" title="重命名" aria-label="重命名" onClick={() => setEditingSession(session.id)}>
+                              <IconPenTool size={14} />
+                            </button>
                             <button type="button" title="恢复" aria-label="恢复" onClick={() => restoreSession(session.id)}>
                               <IconRotateCcw size={14} />
                             </button>
@@ -570,9 +590,7 @@ export function CoursePage () {
                   <tr
                     key={note.id}
                     tabIndex={0}
-                    className={selectedNoteId === note.id ? 'is-selected' : undefined}
-                    onClick={() => setSelectedNoteId(note.id)}
-                    onDoubleClick={(event) => {
+                    onClick={(event) => {
                       if ((event.target as HTMLElement).closest('select')) return
                       selectNote(note.id)
                       setView('notes')

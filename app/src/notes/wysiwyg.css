@@ -25,12 +25,12 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4) var(--space-4) 44px;
+  padding: var(--space-4) var(--space-4) 45vh;
   background: transparent;
 }
 
 .note-editor-page .wysiwyg-host {
-  padding: 20px 36px 56px;
+  padding: 20px 36px 45vh;
 }
 
 .note-editor-page .wysiwyg-prose {
@@ -213,6 +213,75 @@
   background: transparent;
   padding: 0;
   color: var(--ink);
+}
+
+.wysiwyg-code-block {
+  margin: 10px 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.wysiwyg-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border-surface);
+  background: var(--bg-inset);
+}
+
+.wysiwyg-code-lang {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-icon);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--type-meta);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.wysiwyg-code-lang:hover,
+.wysiwyg-code-lang:focus-visible {
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+  color: var(--ink);
+}
+
+.wysiwyg-code-copy {
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-icon);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--type-meta);
+  cursor: pointer;
+}
+
+.wysiwyg-code-copy:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+
+.wysiwyg-prose .wysiwyg-code-block pre.hljs {
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.wysiwyg-prose .wysiwyg-code-block pre.hljs .wysiwyg-code-content,
+.wysiwyg-prose .wysiwyg-code-block pre.hljs code {
+  font-family: var(--font-code, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
 }
 
 .wysiwyg-prose hr {
@@ -463,6 +532,38 @@
   overflow: hidden;
   border: 1px solid var(--line);
   background: var(--bg-inset);
+  cursor: grab;
+}
+
+.wysiwyg-image-figure:active {
+  cursor: grabbing;
+}
+
+.wysiwyg-image-drag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(31, 38, 34, 0.72);
+  color: var(--text-inverse);
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: -1px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.wysiwyg-image-figure:hover .wysiwyg-image-drag,
+.wysiwyg-image-wrap.is-selected .wysiwyg-image-drag {
+  opacity: 1;
+}
+
+.ProseMirror-dropcursor {
+  background: var(--brand-primary) !important;
+  border-radius: 2px;
 }
 
 .wysiwyg-image-wrap.is-selected .wysiwyg-image-figure {
@@ -558,6 +659,81 @@
   height: 16px;
   background: var(--border-default);
   margin: 0 3px;
+}
+
+.wysiwyg-bubble-format {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.wysiwyg-bubble .wysiwyg-bubble-format-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 6px 4px 7px;
+  font-weight: 500;
+}
+
+.wysiwyg-bubble .wysiwyg-bubble-format-btn.is-open {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+
+.wysiwyg-bubble-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -4px;
+  z-index: 26;
+  width: 184px;
+  padding: 5px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-pop);
+}
+
+.wysiwyg-bubble-menu.is-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.wysiwyg-bubble .wysiwyg-bubble-menu .note-format-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border: none;
+  border-radius: var(--radius-icon);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--type-control);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.wysiwyg-bubble .wysiwyg-bubble-menu .note-format-item:hover,
+.wysiwyg-bubble .wysiwyg-bubble-menu .note-format-item:focus-visible {
+  background: var(--bg-hover);
+}
+
+.wysiwyg-bubble .wysiwyg-bubble-menu .note-format-item.is-active {
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-weight: 600;
+}
+
+.wysiwyg-bubble-menu .note-format-hint {
+  font-size: var(--type-meta);
+  color: var(--faint);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.wysiwyg-bubble-menu .note-format-item.is-active .note-format-hint {
+  color: var(--brand-strong);
 }
 
 /* Slash command menu */

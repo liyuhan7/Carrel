@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 300 400">
+<title>剪纸</title>
+<rect x="0" y="0" width="300" height="400" fill="#f2dfbc" />
+<path fill="#274e83" d="M0 0H167Q135 69 166 126Q54 169 30 242L0 260" /><ellipse cx="199" cy="108" rx="68" ry="68" fill="#da5434" /><path fill="#de9f38" d="M300 221Q128 170 33 414H300" /><path fill="#203d40" d="M139 400Q144 321 81 270Q203 318 200 400ZM154 348Q136 207 55 196Q159 179 154 348ZM149 303Q132 212 227 164Q224 251 149 303M174 352Q199 244 294 249Q238 343 174 352" />
+<filter id="print" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="3" intercept="-1"/><feFuncG type="linear" slope="3" intercept="-1"/><feFuncB type="linear" slope="3" intercept="-1"/></feComponentTransfer></filter>
+<rect width="300" height="400" filter="url(#print)" opacity=".19" style="mix-blend-mode:overlay"/>
+</svg>

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useStore } from '../store'
 import { homeCourseCards } from '../courses/homeCourses'
-import { courseInitials } from '../lib/format'
-import { IconChevronLeft, IconChevronRight, IconPlus } from './Icons'
+import { CourseBook } from './CourseCover'
+import { IconChevronLeft, IconChevronRight } from './Icons'
 import { NewCourseDialog } from './NewCourseDialog'
 import { CourseTermBadge } from './TermSelect'
 
@@ -118,8 +118,8 @@ export function HomeCourses () {
       <div className="section-head">
         <h3 id="home-courses-heading">我的课程</h3>
         <div className="home-section-actions">
-          <button type="button" className="link icon-label" aria-haspopup="dialog" onClick={() => setCreating(true)}>
-            <IconPlus size={14} />新建课程
+          <button type="button" className="link" aria-haspopup="dialog" onClick={() => setCreating(true)}>
+            新建课程
           </button>
           <button type="button" className="link" onClick={() => setView('courses')}>全部课程</button>
           {(!edges.start || !edges.end) && (
@@ -146,16 +146,15 @@ export function HomeCourses () {
               key={course.id}
               type="button"
               className="course-book-card"
-              style={{ ['--spine-color' as string]: course.color }}
               title={course.name}
               onClick={() => openCourse(course.id)}
             >
-              <span className="course-book-top">
-                <span className="course-monogram" aria-hidden="true">{courseInitials(course.name)}</span>
+              <CourseBook course={course} />
+              <span className="course-book-info">
                 <CourseTermBadge term={course.term} />
+                <span className="course-book-name">{course.name}</span>
+                <span className="course-book-meta">{files} 资料 · {sessions} 会话 · {notes} 笔记</span>
               </span>
-              <span className="course-book-name">{course.name}</span>
-              <span className="course-book-meta">{files} 资料 · {sessions} 会话 · {notes} 笔记</span>
             </button>
           ))}
         </div>

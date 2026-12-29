@@ -55,7 +55,10 @@ export function computeInsertion (
   let removeTo = insertAt
   let fallback = false
 
-  if (placement.kind !== 'append') {
+  if (placement.kind === 'prepend') {
+    insertAt = 0
+    removeTo = 0
+  } else if (placement.kind !== 'append') {
     const block = findBlock(blocks, placement.blockId)
     if (!block) {
       fallback = true
@@ -113,6 +116,7 @@ export function removeInsertion (body: string, insertion: Insertion) {
 
 /** Human-readable placement preview used by the capture menu. */
 export function placementLabel (placement: CapturePlacement, blocks: NoteBlock[]): string {
+  if (placement.kind === 'prepend') return '插入到开头'
   if (placement.kind === 'append') return '插入到文末'
   const block = findBlock(blocks, placement.blockId)
   if (!block) return '插入到文末（原位置已失效）'

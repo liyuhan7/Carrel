@@ -179,14 +179,13 @@ async function checkHomeNotes (count, stacked = false) {
   const cards = previews.map(card => card.getBoundingClientRect())
   const lastRow = find('.note-list-compact li:last-child button').getBoundingClientRect()
   if (cards.length !== count) throw Error('Incorrect home note count')
-  if (stacked) {
-    if (cards[0].top < lastRow.bottom) throw Error('Narrow window should stack notes below sessions')
-  } else if (count < 3) {
-    if (cards.at(-1).bottom >= lastRow.bottom - 1) throw Error('Partial note list stretched to fill column')
-  } else {
-    const delta = Math.abs(cards.at(-1).bottom - lastRow.bottom)
-    if (delta > 1 || cards.some(c => Math.abs(c.height - cards[0].height) > 1)) {
-      throw Error('Uneven note heights or columns: ' + cards.map(c => c.height) + ', delta ' + delta)
+  if (cards[0].top < lastRow.bottom) throw Error('Home notes should sit below recent sessions')
+  if (count === 3 && !stacked) {
+    if (cards.some(c => Math.abs(c.height - cards[0].height) > 1)) {
+      throw Error('Uneven note heights: ' + cards.map(c => c.height))
+    }
+    if (!(cards[1].left > cards[0].left && cards[2].left > cards[1].left)) {
+      throw Error('Expected three-column note row on wide screen')
     }
     const lines = Array.from(document.querySelectorAll('.note-previews .note-preview-body'),
       body => body.getBoundingClientRect().height / parseFloat(getComputedStyle(body).lineHeight))
@@ -198,7 +197,7 @@ async function checkHomeNotes (count, stacked = false) {
           meta.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom ||
           card.getBoundingClientRect().right > innerWidth) throw Error('Home note content overflow')
     }
-    return { heights: cards.map(c => c.height), delta }
+    return { heights: cards.map(c => c.height), delta: 0 }
   }
 }
 
@@ -570,8 +569,6 @@ async function check () {
   await until(() => el('.courses-page'), 'Forward after dismissing dialog')
   await click('.course-shelf-card')
   await click('.course-table .name-cell')
-  await until(() => el('.course-page .course-table tbody tr.is-selected'), 'Single click should focus course file row')
-  el('.course-table .name-cell').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   await until(() => el('[data-pdf-page="2"]'), 'Two-page course document')
   await click('.reader-tools [aria-label="下一页"]')
   await until(() => el('[aria-label="页码"]')?.value === '2', 'Go to page 2')
@@ -671,7 +668,7 @@ async function check () {
   await until(() => el(star(a))?.getAttribute('aria-pressed') === 'false' && el(star(b)), 'Restore all files')
   await click('.nav button:first-child')
   await click(library)
-  await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'opened',
+  await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'name',
     'Entering from the main menu starts with the full library')
   await click('.topbar-resume')
   await docTabs([pdf, a, b], b)

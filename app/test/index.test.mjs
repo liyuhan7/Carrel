@@ -733,3 +733,36 @@ test('NoteRef migration keeps snapshots when the file is gone and skips empty qu
   assert.equal(skipped.createdLinkIds.length, 0)
   assert.deepEqual(skipped.skippedRefIds, ['r2'])
 })
+
+test('renaming a session updates its synced conversation resource title and search match', () => {
+  const session = {
+    id: 'ses-1',
+    courseId: null,
+    scopeFileIds: [],
+    lastFileId: null,
+    title: '初始会话名',
+    createdAt: 1,
+    updatedAt: 1
+  }
+  const messages = [{ id: 'm1', sessionId: 'ses-1', role: 'user', content: '解释概念', createdAt: 1 }]
+  const first = planResourceSync({ resources: {}, files: [], notes: [], sessions: [session], messages, now: 1 })
+  const convId = first.bySource.conversation.get('ses-1')
+  assert.equal(first.resources[convId].title, '初始会话名')
+
+  const renamed = planResourceSync({
+    resources: first.resources,
+    files: [],
+    notes: [],
+    sessions: [{ ...session, title: 'HCI 期末重点梳理' }],
+    messages,
+    now: 2
+  })
+  assert.equal(renamed.upserts.length, 1)
+  assert.equal(renamed.resources[convId].title, 'HCI 期末重点梳理')
+
+  const index = createContentIndex()
+  const units = messageUnits(convId, renamed.resources[convId].revision, messages)
+  index.replaceUnits(convId, renamed.resources[convId].revision, { kind: 'conversation', title: renamed.resources[convId].title }, units)
+  assert.equal(index.search({ text: '期末重点梳理', resourceKinds: ['conversation'] }).length, 1)
+  assert.equal(index.search({ text: '初始会话名', resourceKinds: ['conversation'] }).length, 0)
+})

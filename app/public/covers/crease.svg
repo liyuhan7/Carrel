@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 300 400">
+<title>折纸</title>
+<rect x="0" y="0" width="300" height="400" fill="#b6c3b4" />
+<path fill="#5a776c" d="M0 270L300 72V400H0" /><path fill="#f2edd5" d="M300 72V320L95 208Z" /><path fill="#2f4e47" d="M95 208L300 320V400H246Z" />
+<filter id="print" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="3" intercept="-1"/><feFuncG type="linear" slope="3" intercept="-1"/><feFuncB type="linear" slope="3" intercept="-1"/></feComponentTransfer></filter>
+<rect width="300" height="400" filter="url(#print)" opacity=".19" style="mix-blend-mode:overlay"/>
+</svg>

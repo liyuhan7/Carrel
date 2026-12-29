@@ -16,10 +16,11 @@ import { MessageContent } from './chat/MessageContent'
 import { Popover, PopoverSubmenu } from './Popover'
 import {
   IconArrowUp, IconCheck, IconChevronRight, IconClose, IconDisclosure, IconExternalLink,
-  IconGlobe, IconImage, IconLayoutCards, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
+  IconGlobe, IconImage, IconLayoutCards, IconPenTool, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
 } from './Icons'
 import { courseNameOf } from './CourseSelect'
 import { MoveToCourseDialog } from './MoveToCourseDialog'
+import { RenameSessionDialog } from './RenameSessionDialog'
 import { notesLinkedToMessage } from '../shared/services/relations'
 // >>> integration:note-capture-editing
 import { formatTime, uid } from '../lib/format'
@@ -125,6 +126,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const input = draft?.text ?? ''
   const [sessionQuery, setSessionQuery] = useState('')
   const [movingSession, setMovingSession] = useState<string | null>(null)
+  const [renamingSession, setRenamingSession] = useState<string | null>(null)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [plusSub, setPlusSub] = useState<'scope' | 'sources' | null>(null)
   const subCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -158,6 +160,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const includeAnnotations = activeSession?.includeAnnotations ?? true
   const answeringHere = streaming && streaming.sessionId === workspace.activeSessionId
   const moveTarget = sessions.find(session => session.id === movingSession)
+  const renameTarget = sessions.find(session => session.id === renamingSession)
   const blocked = activeFile ? questionBlockReason(workspace.activeSessionId, activeSession, activeFile.id) : null
   const courseSessions = activeFile
     ? sessions
@@ -281,6 +284,9 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
         <MoveToCourseDialog kind="会话" title={moveTarget.title} courseId={moveTarget.courseId}
           onMove={id => setSessionCourse(moveTarget.id, id)} onClose={() => setMovingSession(null)} />
       )}
+      {renameTarget && (
+        <RenameSessionDialog session={renameTarget} onClose={() => setRenamingSession(null)} />
+      )}
       <div className="pane-head">
         <span className="pane-title">AI 学习助手</span>
         <span className="tool-spacer" />
@@ -304,7 +310,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
           dismissOnClick
           trigger={(open) => (
             <span className="session-chip">
-              <span className="session-chip-title">{activeSession?.title ?? '新会话'}</span>
+              <span className="session-chip-title" title={activeSession?.title ?? '新会话'}>{activeSession?.title ?? '新会话'}</span>
               <IconDisclosure size={12} expanded={open} />
             </span>
           )}
@@ -313,6 +319,12 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
             <span className="menu-name">新建会话</span>
             <IconPlus className="menu-meta" size={14} />
           </button>
+          {activeSession && (
+            <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setRenamingSession(activeSession.id)}>
+              <span className="menu-name">重命名会话</span>
+              <IconPenTool className="menu-meta" size={14} />
+            </button>
+          )}
           {activeSession && (
             <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setMovingSession(activeSession.id)}>
               <span className="menu-name">修改会话归属</span>
@@ -335,18 +347,41 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
             <p className="menu-group">还没有会话</p>
           ) : (
             visibleSessions.map((session) => (
-              <button
-                key={session.id}
-                type="button"
-                className={`menu-item session-menu-item${session.id === workspace.activeSessionId ? ' is-active' : ''}`}
-                onClick={() => void selectSession(session.id)}
-              >
-                <span className="menu-name">{session.pinned ? '· ' : ''}{session.title}</span>
-                <span className="menu-meta">{courseNameOf(session.courseId, courses)} · {formatTime(session.updatedAt)}</span>
-              </button>
+              <div key={session.id} className="session-menu-row">
+                <button
+                  type="button"
+                  className={`menu-item session-menu-item${session.id === workspace.activeSessionId ? ' is-active' : ''}`}
+                  onClick={() => void selectSession(session.id)}
+                >
+                  <span className="menu-name">{session.pinned ? '· ' : ''}{session.title}</span>
+                  <span className="menu-meta">{courseNameOf(session.courseId, courses)} · {formatTime(session.updatedAt)}</span>
+                </button>
+                <button
+                  type="button"
+                  className="session-menu-action"
+                  title="重命名会话"
+                  aria-label={`重命名会话 ${session.title}`}
+                  aria-haspopup="dialog"
+                  onClick={() => setRenamingSession(session.id)}
+                >
+                  <IconPenTool size={13} />
+                </button>
+              </div>
             ))
           )}
         </Popover>
+        {activeSession && (
+          <button
+            type="button"
+            className="icon-btn"
+            title="重命名当前会话"
+            aria-label="重命名当前会话"
+            aria-haspopup="dialog"
+            onClick={() => setRenamingSession(activeSession.id)}
+          >
+            <IconPenTool size={14} />
+          </button>
+        )}
         <button type="button" className="icon-btn" title="新建会话" aria-label="新建会话" onClick={() => newSession()}>
           <IconPlus />
         </button>

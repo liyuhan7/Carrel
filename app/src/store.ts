@@ -54,10 +54,12 @@ import { noteSessions } from './notes/session'
 import { createNoteInsertService, type NoteDocumentCommit } from './notes/insertService'
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
+import { suggestCover } from './courses/covers'
 import { withExistingCourse } from './courses/classification'
 import { restoreTrashedFile, trashFile } from './courses/fileTrash'
 import { planTrashPurge, type TrashEntry, type TrashKind } from './courses/purgeTrash'
 import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
+import { normalizeSessionTitle } from './courses/sessionTitle'
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
 import {
@@ -89,7 +91,7 @@ interface LibraryView extends ListFilter {
 }
 
 function initialLibrary (course = 'all'): LibraryView {
-  return { query: '', type: 'all', course, favoritesOnly: false, sort: 'opened', selectedId: null }
+  return { query: '', type: 'all', course, favoritesOnly: false, sort: 'name', selectedId: null }
 }
 
 /** Extracted page text lives outside React state: it can be megabytes. */
@@ -155,7 +157,7 @@ interface Store extends PersistedState {
 
   openCourse: (id: string | null) => void
   createCourse: (name: string, term?: string) => string
-  renameCourse: (id: string, patch: Partial<Pick<Course, 'name' | 'term'>>) => void
+  updateCourse: (id: string, patch: Partial<Pick<Course, 'name' | 'term' | 'coverId' | 'color'>>) => void
   archiveCourse: (id: string) => void
   restoreCourse: (id: string) => void
   deleteCourse: (id: string) => void
@@ -397,7 +399,6 @@ function withAuth (connection: ProviderConnection, auth?: ProviderAuthState): Pr
 const REWRITE_PROMPT = '你是笔记编辑器。只改写用户给出的片段：保持原意与事实，保留 Markdown 结构，只输出改写后的片段本身，不要解释、不要加标题、不要代码块围栏。'
 
 /** Muted accents that belong to the existing paper palette. */
-const COURSE_COLORS = ['#4f6858', '#8a7443', '#665f7a', '#8a5f50', '#4f6a56', '#6b5733']
 
 export const useStore = create<Store>((set, get) => {
   const pendingTextCleanup = new Set<string>()
@@ -847,11 +848,13 @@ export const useStore = create<Store>((set, get) => {
 
     createCourse: (name, term) => {
       const id = uid()
+      const cover = suggestCover(get().courses, term)
       const course: Course = {
         id,
         name: name.trim(),
         term: term?.trim() || undefined,
-        color: COURSE_COLORS[get().courses.length % COURSE_COLORS.length],
+        color: cover.color,
+        coverId: cover.id,
         createdAt: Date.now()
       }
       set((s) => ({ courses: [...s.courses, course] }))
@@ -859,7 +862,7 @@ export const useStore = create<Store>((set, get) => {
       return id
     },
 
-    renameCourse: (id, patch) => {
+    updateCourse: (id, patch) => {
       set((s) => ({
         courses: s.courses.map((course) =>
           course.id === id
@@ -960,8 +963,10 @@ export const useStore = create<Store>((set, get) => {
     },
 
     renameSession: (id, title) => {
-      const next = title.trim()
+      const next = normalizeSessionTitle(title)
       if (!next) return
+      const current = get().sessions.find((session) => session.id === id)
+      if (!current || current.title === next) return
       set((s) => ({ sessions: s.sessions.map((session) => (session.id === id ? { ...session, title: next } : session)) }))
       persist()
     },
@@ -1811,7 +1816,11 @@ export const useStore = create<Store>((set, get) => {
       }
       const selector = selection.draft?.selector ??
         { type: 'document-text' as const, page: selection.page, quote: { exact: selection.text } }
-      const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
+      noteSessions.flushPending()
+      const placement = capturePlacement(
+        noteSessions.positionOf(targetId) ?? get().notePositions[targetId],
+        get().noteBlocks[targetId] ?? []
+      )
       const operationId = uid()
       void (async () => {
         try {
@@ -1855,7 +1864,11 @@ export const useStore = create<Store>((set, get) => {
       const session = get().sessions.find((item) => item.id === message.sessionId)
       const rawBody = prepareMessageUiForNote(stripCiteLines(message.content)).trim()
       if (!hasAnswerBody(rawBody)) return
-      const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
+      noteSessions.flushPending()
+      const placement = capturePlacement(
+        noteSessions.positionOf(targetId) ?? get().notePositions[targetId],
+        get().noteBlocks[targetId] ?? []
+      )
       void (async () => {
         try {
           const { candidates, resourceTitles, docKeyToResourceId } = await answerSources(

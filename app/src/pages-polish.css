@@ -183,16 +183,30 @@
 .course-page .course-table:not(.notes-table) th:nth-child(3) { width: 90px; }
 .course-page .course-table:not(.notes-table) th:nth-last-child(2) { width: 124px; }
 .course-page .course-table:not(.notes-table) th:last-child { width: 64px; }
-.course-page .course-table tbody tr,
-.course-page .session-row { user-select: none; }
-.course-page .session-row { border-radius: var(--radius-icon); padding-inline: 8px; transition: background var(--motion-fast); }
-.course-page .session-row.is-selected { background: var(--brand-soft); }
+.course-page .course-table tbody tr { cursor: pointer; }
+.course-page .session-list {
+  padding: 6px 14px 12px;
+  border: 1px solid var(--border-surface);
+  border-radius: var(--radius-card);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+.course-page .session-group:first-child { padding-top: 6px; }
+.course-page .session-group-head { padding-inline: 8px; }
+.course-page .session-row {
+  border-radius: var(--radius-icon);
+  padding-inline: 8px;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+.course-page .session-row:hover { background: var(--bg-hover); }
+.course-page .session-group > .session-row:last-child { border-bottom: 0; }
 
 /* ---------- home ---------- */
 
 .home .home-head { margin-bottom: 0; }
-.home .continue-thumb { width: 108px; }
-.home .continue-thumb.is-landscape { width: 176px; }
+.home .continue-thumb { width: 148px; }
+.home .continue-thumb.is-landscape { width: 240px; }
 .home > .section, .home .home-grid { margin-top: 0; }
 
 .home-session-menu { overscroll-behavior: contain; }

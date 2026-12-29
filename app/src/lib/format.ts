@@ -32,6 +32,13 @@ export function truncate (text: string, max: number): string {
 }
 
 const KNOWN_EXT_RE = /\.(pdf|pptx?|docx?|md|markdown|txt|png|jpe?g|webp|gif|svg)$/i
+const TRAILING_TERM_RE =
+  /(?:[\s\-–—_·|]*[(（【\[]?\s*(?:\d{4}\s*[-–—/]\s*)?\d{4}\s*年?\s*(?:[春夏秋冬]季?(?:学期)?|第[一二三123]学期|学期|(?:spring|summer|fall|autumn|winter)(?:\s*term|\s*semester)?)\s*[)）】\]]?)+$/i
+const fileNameCollator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
+
+export function compareFileNames (a: string, b: string): number {
+  return fileNameCollator.compare(a, b)
+}
 
 export function displayFileName (name: string): string {
   const trimmed = name.trim()
@@ -41,12 +48,9 @@ export function displayFileName (name: string): string {
   return base.replace(/_+/g, ' ').replace(/\s{2,}/g, ' ').trim()
 }
 
-export function courseInitials (name: string): string {
-  const clean = name.trim()
-  if (!clean) return '课'
-  const latin = clean.match(/^[A-Za-z][A-Za-z0-9]{0,2}/)
-  if (latin) return latin[0].toUpperCase()
-  return Array.from(clean)[0] ?? '课'
+export function stripFileTermSuffix (name: string): string {
+  const cleaned = name.replace(TRAILING_TERM_RE, '').replace(/[\s\-–—_·|]+$/, '').trim()
+  return cleaned || name
 }
 
 function cleanLatexFragment (expr: string): string {

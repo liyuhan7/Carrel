@@ -10,9 +10,9 @@ import { PendingDoubts } from '../reader/components/Doubts'
 import { HomeCourses } from './HomeCourses'
 import { courseNameOf } from './CourseSelect'
 import { openNewNote } from '../notes/openNote'
-import { IconChevronRight, IconDisclosure, IconPlus, IconSearch } from './Icons'
+import { IconChevronRight, IconDisclosure, IconPenTool, IconPlus } from './Icons'
 import { Popover } from './Popover'
-import { useIndexUi } from '../index/uiState'
+import { RenameSessionDialog } from './RenameSessionDialog'
 import '../pages-polish.css'
 
 const RECENT_NOTE_LIMIT = 3
@@ -55,16 +55,12 @@ function ReadingCard ({ file, action }: { file: FileRec; action: string }) {
     <section className="continue-card">
       <div className="continue-thumb-stage">
         {file.missing ? (
-          <div className="file-preview continue-thumb" style={{ width: 112 }}>
-            <div className="file-preview-fallback"><DocIcon kind={file.kind} size={48} /></div>
+          <div className="file-preview continue-thumb" style={{ width: 148 }}>
+            <div className="file-preview-fallback"><DocIcon kind={file.kind} size={56} /></div>
           </div>
-        ) : <FilePreview file={file} width={112} className="continue-thumb" />}
+        ) : <FilePreview file={file} width={148} className="continue-thumb" />}
       </div>
       <div className="continue-main">
-        <div className="continue-kicker">
-          <span className="continue-eyebrow">继续学习</span>
-          <TypeBadge kind={file.kind} ext={file.ext} />
-        </div>
         <h2 title={file.name}>{baseName}{extPart ? <span className="file-ext-muted">{extPart}</span> : null}</h2>
         {progress ? (
           <>
@@ -125,6 +121,8 @@ export function HomePage ({ onTour }: { onTour: () => void }) {
   const setView = useStore((s) => s.setView)
   const selectNote = useStore((s) => s.selectNote)
   const selectSession = useStore((s) => s.selectSession)
+  const [renamingSession, setRenamingSession] = useState<string | null>(null)
+  const renameTarget = sessions.find((session) => session.id === renamingSession)
 
   const { file, action, recentFiles } = homeReading(files, workspace)
   const recentNotes = [...notes].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT_NOTE_LIMIT)
@@ -132,10 +130,11 @@ export function HomePage ({ onTour }: { onTour: () => void }) {
     .filter((session) => !session.archivedAt)
     .sort((a, b) => b.updatedAt - a.updatedAt)
 
-  const activeCoursesCount = courses.filter((c) => !c.archivedAt).length
-
   return (
-    <div className="page home home-split-page">
+    <div className="page home">
+      {renameTarget && (
+        <RenameSessionDialog session={renameTarget} onClose={() => setRenamingSession(null)} />
+      )}
       <div className="home-grid">
         <div className="home-col">
           <header className="page-head home-head">
@@ -215,12 +214,22 @@ export function HomePage ({ onTour }: { onTour: () => void }) {
             ) : (
               <ul className="note-list-compact">
                 {activeSessions.slice(0, 3).map((session) => (
-                  <li key={session.id}>
+                  <li key={session.id} className="home-session-item">
                     <button type="button" className="note-row" onClick={() => void selectSession(session.id)}>
                       <span className="note-row-title">{session.title}</span>
                       <span className="note-row-meta">
                         {courseNameOf(session.courseId, courses)} · {formatTime(session.updatedAt)}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="home-session-rename"
+                      title="重命名会话"
+                      aria-label={`重命名会话 ${session.title}`}
+                      aria-haspopup="dialog"
+                      onClick={() => setRenamingSession(session.id)}
+                    >
+                      <IconPenTool size={13} />
                     </button>
                   </li>
                 ))}
@@ -229,72 +238,44 @@ export function HomePage ({ onTour }: { onTour: () => void }) {
           </section>
         </div>
 
-        <div className="home-rail-col">
-          <div className="home-rail-top">
-            <button
-              type="button"
-              className="home-quick-search"
-              onClick={() => useIndexUi.getState().openSearch()}
-            >
-              <IconSearch size={14} />
-              <span>搜索资料、会话与笔记…</span>
-              <kbd>Ctrl+F</kbd>
-            </button>
-            <div className="home-desk-stats">
-              <button type="button" onClick={() => setView('courses')}>
-                <strong>{activeCoursesCount}</strong>
-                <span>门课程</span>
+        <aside className="section home-notes-section">
+          <div className="section-head">
+            <h3>最近笔记</h3>
+            <div className="home-section-actions">
+              <button type="button" className="link icon-label" aria-haspopup="dialog" onClick={() => openNewNote()}>
+                <IconPlus size={14} />新建笔记
               </button>
-              <button type="button" onClick={() => setView('library')}>
-                <strong>{files.length}</strong>
-                <span>份资料</span>
-              </button>
-              <button type="button" onClick={() => setView('notes')}>
-                <strong>{notes.length}</strong>
-                <span>篇笔记</span>
-              </button>
+              <button type="button" className="link" onClick={() => setView('notes')}>全部笔记</button>
             </div>
           </div>
-
-          <aside className={recentNotes.length === RECENT_NOTE_LIMIT ? 'section home-notes-full' : 'section'}>
-            <div className="section-head">
-              <h3>最近笔记</h3>
-              <div className="home-section-actions">
-                <button type="button" className="link icon-label" aria-haspopup="dialog" onClick={() => openNewNote()}>
-                  <IconPlus size={14} />新建笔记
-                </button>
-                <button type="button" className="link" onClick={() => setView('notes')}>全部笔记</button>
-              </div>
-            </div>
-            {recentNotes.length === 0 ? (
-              <p className="muted">还没有笔记。</p>
-            ) : (
-              <ul className="note-previews">
-                {recentNotes.map((note) => (
-                  <li key={note.id}>
-                    <button
-                      type="button"
-                      className={`note-preview${note.refs.length > 0 ? ' has-refs' : ''}`}
-                      onClick={() => {
-                        selectNote(note.id)
-                        setView('notes')
-                      }}
-                    >
-                      <span className="note-preview-title">{note.title || '未命名笔记'}</span>
-                      <span className="note-preview-body">
-                        {plainExcerpt(note.body) || '尚未开始记录'}
-                      </span>
-                      <span className="note-preview-meta">
-                        {courseNameOf(note.courseId, courses)} · {formatTime(note.updatedAt)}
-                        {note.refs.length > 0 ? ` · ${note.refs.length} 个来源` : ''}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </aside>
-        </div>
+          {recentNotes.length === 0 ? (
+            <p className="muted">还没有笔记。</p>
+          ) : (
+            <ul className="note-previews">
+              {recentNotes.map((note) => (
+                <li key={note.id}>
+                  <button
+                    type="button"
+                    className={`note-preview${note.refs.length > 0 ? ' has-refs' : ''}`}
+                    onClick={() => {
+                      selectNote(note.id)
+                      setView('notes')
+                    }}
+                  >
+                    <span className="note-preview-title">{note.title || '未命名笔记'}</span>
+                    <span className="note-preview-body">
+                      {plainExcerpt(note.body) || '尚未开始记录'}
+                    </span>
+                    <span className="note-preview-meta">
+                      {courseNameOf(note.courseId, courses)} · {formatTime(note.updatedAt)}
+                      {note.refs.length > 0 ? ` · ${note.refs.length} 个来源` : ''}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
       </div>
     </div>
   )

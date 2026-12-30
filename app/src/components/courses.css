@@ -167,44 +167,37 @@
   height: var(--preview-height);
   display: grid;
   place-items: center;
-  border-radius: 11px;
-  background: transparent;
-  margin-bottom: 14px;
-  overflow: visible;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg-inset);
+  margin-bottom: 12px;
+  transition: background-color var(--motion-fast);
+}
+.course-material:is(:hover, :focus-visible) .course-paper,
+.course-file-card:hover .course-paper {
+  background: var(--bg-desk);
 }
 .course-paper .file-preview {
   width: auto;
-  height: calc(var(--preview-height) - 34px);
-  max-width: 82%;
+  height: calc(var(--preview-height) - 28px);
+  max-width: 84%;
   border: 0;
-  border-radius: 3px;
-  transform: rotate(-4.5deg);
-  transform-origin: center center;
-  box-shadow: 0 0 0 1px rgba(20, 22, 26, 0.08), 0 4px 12px rgba(20, 22, 26, 0.08), 0 10px 24px rgba(20, 22, 26, 0.06);
-  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
-              box-shadow 340ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(20, 22, 26, 0.08), 0 3px 10px rgba(20, 22, 26, 0.07), 0 8px 20px rgba(20, 22, 26, 0.05);
+  transition: box-shadow var(--motion-fast);
 }
-.course-paper .file-preview.is-landscape { height: auto; width: 78%; aspect-ratio: auto; max-height: calc(var(--preview-height) - 30px); }
-.course-paper .file-preview.is-landscape > img { width: 100%; height: auto; max-height: calc(var(--preview-height) - 30px); }
+.course-paper .file-preview.is-text {
+  width: min(76%, calc(var(--preview-height) * .84));
+  height: auto;
+  max-height: calc(var(--preview-height) - 28px);
+  aspect-ratio: .88;
+}
+.course-paper .file-preview.is-landscape { height: auto; width: 86%; aspect-ratio: auto; max-height: calc(var(--preview-height) - 28px); }
+.course-paper .file-preview.is-landscape > img { width: 100%; height: auto; max-height: calc(var(--preview-height) - 28px); }
 .course-paper .file-preview > img { object-fit: contain; }
-.course-material:nth-child(even) .file-preview,
-.course-file-card:nth-child(even) .file-preview { transform: rotate(3.2deg); }
-.course-material:nth-child(3n) .file-preview,
-.course-file-card:nth-child(3n) .file-preview { transform: rotate(1.8deg); }
 .course-material:is(:hover, :focus-visible) .course-paper .file-preview,
 .course-file-card:hover .course-paper .file-preview {
-  transform: rotate(0deg) translate3d(0, -4px, 0) scale(1.03);
-  box-shadow: 0 0 0 1px rgba(20, 22, 26, 0.10), 0 8px 20px rgba(20, 22, 26, 0.12), 0 18px 36px rgba(20, 22, 26, 0.10);
-}
-@media (prefers-reduced-motion: reduce) {
-  .course-paper .file-preview { transition: box-shadow 160ms ease; will-change: auto; }
-  .course-material:is(:hover, :focus-visible) .course-paper .file-preview,
-  .course-file-card:hover .course-paper .file-preview { transform: rotate(-4.5deg); }
-  .course-material:nth-child(even):is(:hover, :focus-visible) .course-paper .file-preview,
-  .course-file-card:nth-child(even):hover .course-paper .file-preview { transform: rotate(3.2deg); }
-  .course-material:nth-child(3n):is(:hover, :focus-visible) .course-paper .file-preview,
-  .course-file-card:nth-child(3n):hover .course-paper .file-preview { transform: rotate(1.8deg); }
+  box-shadow: 0 0 0 1px rgba(20, 22, 26, 0.12), 0 5px 14px rgba(20, 22, 26, 0.09);
 }
 .course-material > strong, .course-excerpt-head strong, .course-excerpt > span {
   display: -webkit-box;

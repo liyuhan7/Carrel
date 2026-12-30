@@ -191,19 +191,51 @@ test('oversized 80-page document auto-switches to BM25 retrieval, recalls late r
   assert.equal(resToolsOff.toolsEnabled, false)
 })
 
-test('microCompactTurn strips @cite ledger lines and trims huge turns safely', () => {
+test('microCompactTurn strips @cite ledger lines and inline markers, and trims huge turns safely', () => {
   const cleaned = microCompactTurn({
     id: 'm1',
     role: 'assistant',
-    content: '结论是高效率指熟练后的表现。[[p12]]\n\n@cite 12 | 高效率指熟练后的表现'
+    content: '结论是高效率指熟练后的表现。[[p12]][[c1]]\n\n@cite 12 | 高效率指熟练后的表现'
   })
-  assert.ok(cleaned.includes('[[p12]]'))
+  assert.ok(!cleaned.includes('[[p12]]'))
+  assert.ok(!cleaned.includes('[[c1]]'))
   assert.ok(!cleaned.includes('@cite'))
+  assert.ok(cleaned.includes('结论是高效率指熟练后的表现。'))
 
   const huge = '很长的解释段落。'.repeat(600)
   const trimmed = microCompactTurn({ id: 'm2', role: 'assistant', content: huge }, 300)
   assert.ok(trimmed.includes('早期长内容已精简'))
   assert.ok(estimateTokens(trimmed) < estimateTokens(huge))
+})
+
+test('conversational follow-up places the user question ahead of background page context', () => {
+  const doc = {
+    id: 'dist',
+    name: '分布式计算.pdf',
+    pages: [
+      '第 1 页：Gossip 协议通过周期性随机转发实现最终一致传播。',
+      '第 2 页：MapReduce 将计算拆分为 Map 与 Reduce 两个阶段。'
+    ]
+  }
+  const history = [
+    { id: 'u1', role: 'user', content: '讲一下 Gossip 协议' },
+    { id: 'a1', role: 'assistant', questionMessageId: 'u1', status: 'done', content: 'Gossip 是流言传播协议，轮数按 O(log N) 增长。[[c1]]' }
+  ]
+  const follow = assembleContext({
+    activeFile: doc,
+    page: 2,
+    scope: 'selection',
+    scopedFiles: [doc],
+    history,
+    question: '为什么轮数是 O(log N)？'
+  })
+  const finalTurn = String(follow.messages.at(-1)?.content ?? '')
+  assert.ok(finalTurn.startsWith('问题：为什么轮数是 O(log N)？'))
+  assert.match(finalTurn, /阅读器当前停靠参考/)
+  assert.ok(finalTurn.indexOf('问题：为什么轮数是 O(log N)？') < finalTurn.indexOf('MapReduce'))
+  assert.match(follow.system, /优先顺着对话历史直接回答/)
+  // History turn should not expose orphaned inline markers to the model.
+  assert.doesNotMatch(String(follow.messages[1]?.content ?? ''), /\[\[c1\]\]/)
 })
 
 test('new prompts retain completed pairs only, even when a context divider is a failed answer', () => {

@@ -72,7 +72,11 @@ function Tradeoffs ({ spec, ctx }: Props<'pros-cons'>) {
 
 function Diagram ({ spec, ctx }: Props<'diagram'>) {
   const [selected, select] = useState(spec.layers[0][0].label)
-  const width = Math.max(2, ...spec.layers.map(row => row.length)) * 124
+  const maxLabelLen = Math.max(...spec.layers.flat().map(n => Array.from(n.label).length))
+  const boxW = maxLabelLen > 14 ? 156 : maxLabelLen > 10 ? 132 : 112
+  const halfW = boxW / 2
+  const colW = boxW + 16
+  const width = Math.max(2, ...spec.layers.map(row => row.length)) * colW
   const height = spec.layers.length * 82 - 26
   const nodes = spec.layers.flatMap((row, i) => row.map((node, j) => ({
     ...node, x: (j + .5) * width / row.length, y: 28 + i * 82
@@ -85,7 +89,7 @@ function Diagram ({ spec, ctx }: Props<'diagram'>) {
         {nodes.flatMap(to => to.from.map(label => {
           const from = nodes.find(n => n.label === label)!
           const lit = active === from || active === to
-          const mid = from.y + 41
+          const mid = (from.y + to.y) / 2
           const endX = to.from.length > 1 ? to.x + (from.x - to.x) * .2 : to.x
           return <path key={JSON.stringify([label, to.label])} className={lit ? 'lit' : undefined}
             d={`M${from.x} ${from.y + 22} C${from.x} ${mid} ${endX} ${mid} ${endX} ${to.y - 24} m-4 -5 l4 5 4 -5`} />
@@ -99,7 +103,7 @@ function Diagram ({ spec, ctx }: Props<'diagram'>) {
             onClick={() => select(n.label)} onKeyDown={e => {
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n.label) }
             }}>
-            <rect x="-56" y="-22" width="112" height="44" rx="9" />
+            <rect x={-halfW} y="-22" width={boxW} height="44" rx="9" />
             <text y={chars.length > split ? -4 : 5}>{chars.slice(0, split).join('')}</text>
             {chars.length > split && <text y="13">{chars.slice(split).join('')}</text>}
           </g>

@@ -29,6 +29,7 @@ export interface NoteSessionState {
   selection: SelectionRange
   scrollTop: number
   scrollBySurface: Partial<Record<NoteSurface, number>>
+  scrollRatioBySurface: Partial<Record<NoteSurface, number>>
   scrollSeqBySurface: Partial<Record<NoteSurface, number>>
   lastEditSurface?: NoteSurface
   lastEditSeq: number
@@ -111,6 +112,8 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
 
   const positionOf = (session: NoteSessionState): WritingPosition => {
     const block = blockAtOffset(session.blocks, session.selection.from)
+    const hasSurfaceScroll = Object.keys(session.scrollBySurface).length > 0
+    const hasSurfaceRatio = Object.keys(session.scrollRatioBySurface).length > 0
     return {
       noteId: session.noteId,
       blockId: block?.blockId,
@@ -118,6 +121,8 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       selection: { ...session.selection },
       docRevision: session.docRevision,
       scrollTop: session.scrollTop,
+      ...(hasSurfaceScroll ? { scrollBySurface: { ...session.scrollBySurface } } : {}),
+      ...(hasSurfaceRatio ? { scrollRatioBySurface: { ...session.scrollRatioBySurface } } : {}),
       updatedAt: hooks.now()
     }
   }
@@ -175,7 +180,8 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
           blocks,
           selection,
           scrollTop: position?.scrollTop ?? 0,
-          scrollBySurface: {},
+          scrollBySurface: position?.scrollBySurface ? { ...position.scrollBySurface } : {},
+          scrollRatioBySurface: position?.scrollRatioBySurface ? { ...position.scrollRatioBySurface } : {},
           scrollSeqBySurface: {},
           lastEditSeq: 0,
           focused: false,
@@ -266,16 +272,21 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       persistSoon(session)
     },
 
-    setScroll (noteId: string, scrollTop: number, surface?: NoteSurface): void {
+    setScroll (noteId: string, scrollTop: number, surface?: NoteSurface, scrollRatio?: number): void {
       const session = sessions.get(noteId)
       if (!session) return
       const next = Math.max(0, Math.round(scrollTop))
+      const ratio = typeof scrollRatio === 'number' && Number.isFinite(scrollRatio)
+        ? clamp(scrollRatio, 0, 1)
+        : undefined
       const prevSurface = surface ? session.scrollBySurface[surface] : undefined
+      const prevRatio = surface ? session.scrollRatioBySurface[surface] : undefined
       if (surface) {
         session.scrollBySurface[surface] = next
+        if (ratio !== undefined) session.scrollRatioBySurface[surface] = ratio
         session.scrollSeqBySurface[surface] = ++seq
       }
-      if (Math.abs(session.scrollTop - next) < 1 && (!surface || prevSurface === next)) return
+      if (Math.abs(session.scrollTop - next) < 1 && (!surface || (prevSurface === next && prevRatio === ratio))) return
       session.scrollTop = next
       session.writingPosition = positionOf(session)
       persistSoon(session)
@@ -316,6 +327,7 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
     restore (noteId: string, body: string, surface?: NoteSurface): {
       selection: SelectionRange
       scrollTop: number
+      scrollRatio?: number
       preferSelection: boolean
     } {
       const session = manager.ensure(noteId, body)
@@ -329,7 +341,8 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
           session.lastEditSeq > surfaceSeq
         )
         const scrollTop = session.scrollBySurface[surface] ?? session.scrollTop
-        return { selection, scrollTop, preferSelection: editedElsewhere }
+        const scrollRatio = session.scrollRatioBySurface[surface]
+        return { selection, scrollTop, scrollRatio, preferSelection: editedElsewhere }
       }
       return { selection, scrollTop: session.scrollTop, preferSelection: false }
     },

@@ -35,6 +35,10 @@
 .answer-evidence .evidence-toggle[aria-expanded="true"] {
   color: var(--brand-primary);
 }
+.evidence-unverified-hint {
+  color: var(--text-tertiary);
+  font-size: var(--type-meta);
+}
 .evidence-body {
   background: var(--bg-inset);
   border: 1px solid var(--border-surface);
@@ -230,6 +234,11 @@
   color: var(--evidence-text);
   background: var(--evidence-soft);
   user-select: none;
+}
+.app .msg-body button.cite.is-page-ref {
+  background: var(--surface-2);
+  border: 1px solid var(--border-default);
+  color: var(--text-secondary);
 }
 .app .msg-body button.cite.is-unverified {
   background: transparent;

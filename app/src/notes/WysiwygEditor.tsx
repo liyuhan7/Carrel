@@ -49,6 +49,7 @@ import {
   type ProseNode
 } from './markdownCodec'
 import { saveBlobToNoteAsset } from './noteImageCache'
+import { animateScrollTop } from '../lib/smoothScroll'
 import type { SourceStatusInput } from './sourceStatus'
 import type { RewriteTarget } from '../types'
 import './wysiwyg.css'
@@ -72,7 +73,7 @@ export interface WysiwygHandle {
   insertCodeBlock: () => void
   triggerSlash: () => void
   scrollToText: (snippet: string, offset?: number) => void
-  restorePosition: (position: { scrollTop: number; selectionOffset?: number; preferSelection?: boolean }) => void
+  restorePosition: (position: { scrollTop: number; scrollRatio?: number; selectionOffset?: number; preferSelection?: boolean }) => void
 }
 
 export interface NoteLinkCandidate {
@@ -106,7 +107,7 @@ interface WysiwygEditorProps {
   onNotify: (msg: string, kind?: 'info' | 'error') => void
   onFocusChange?: (focused: boolean) => void
   onSelectionOffset?: (offset: number) => void
-  onScroll?: (scrollTop: number, restoring?: boolean, forNoteId?: string) => void
+  onScroll?: (scrollTop: number, restoring?: boolean, forNoteId?: string, scrollRatio?: number) => void
   onUndo?: () => void
   onRedo?: () => void
 }
@@ -215,7 +216,8 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     return () => {
       const host = hostRef.current
       if (host && !restoringScrollRef.current && host.scrollHeight > host.clientHeight) {
-        onScrollLatest.current?.(host.scrollTop, false, currentId)
+        const max = Math.max(0, host.scrollHeight - host.clientHeight)
+        onScrollLatest.current?.(host.scrollTop, false, currentId, max > 0 ? host.scrollTop / max : 0)
       }
       cancelRestore()
     }
@@ -768,7 +770,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       // Hold the highlight while smooth scrolling brings a distant block into view.
       jumpFlash.current = target.animate([highlight, { ...highlight, offset: 0.45 }, {}], 1500)
     },
-    restorePosition: ({ scrollTop, selectionOffset, preferSelection }) => {
+    restorePosition: ({ scrollTop, scrollRatio, selectionOffset, preferSelection }) => {
       cancelRestore()
       const host = hostRef.current
       if (!host || !editor || editor.isDestroyed) return
@@ -804,14 +806,16 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       }
 
       const targetTop = Math.max(0, Math.round(scrollTop))
-      if (!preferSelection && targetTop <= 0) {
+      const hasRatio = typeof scrollRatio === 'number' && Number.isFinite(scrollRatio) && scrollRatio > 0
+      if (!preferSelection && targetTop <= 0 && !hasRatio) {
         host.scrollTop = 0
         return
       }
 
       let active = true
       let rafId = 0
-      let settledFrames = 0
+      let animCancel: (() => void) | null = null
+      let animStarted = false
       const start = performance.now()
       restoringScrollRef.current = true
 
@@ -821,6 +825,8 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         restoringScrollRef.current = false
         window.cancelAnimationFrame(rafId)
         window.clearTimeout(timerId)
+        animCancel?.()
+        animCancel = null
         resize?.disconnect()
         host.removeEventListener('wheel', stop)
         host.removeEventListener('pointerdown', stop)
@@ -831,33 +837,59 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       }
       restoreCleanupRef.current = stop
 
+      const computeTarget = (maxScroll: number): number => {
+        if (hasRatio && maxScroll > 0) {
+          const ratioTop = Math.round(scrollRatio! * maxScroll)
+          if (targetTop <= 0 || Math.abs(targetTop - ratioTop) > Math.max(120, host.clientHeight * 0.35)) {
+            return Math.min(ratioTop, maxScroll)
+          }
+        }
+        return Math.min(targetTop, maxScroll)
+      }
+
+      const launchGlide = (destination: number, emitAfter = false) => {
+        if (!active || animStarted) return
+        animStarted = true
+        resize?.disconnect()
+        animCancel = animateScrollTop(host, destination, {
+          mode: 'restore',
+          onDone: () => {
+            const landed = host.scrollTop
+            const max = Math.max(0, host.scrollHeight - host.clientHeight)
+            stop()
+            if (emitAfter) onScrollLatest.current?.(landed, false, undefined, max > 0 ? landed / max : 0)
+          },
+          onCancel: () => {
+            stop()
+          }
+        })
+      }
+
       const apply = () => {
-        if (!active || editor.isDestroyed) return
+        if (!active || animStarted || editor.isDestroyed) return
         if (preferSelection && selectionOffset !== undefined && selectionOffset > 0) {
           const pos = resolveBlockPos(selectionOffset)
           const hit = pos === undefined ? null : editor.view.nodeDOM(pos)
           if (hit instanceof Element && hit.getBoundingClientRect().height > 0) {
-            hit.scrollIntoView({ block: 'center', behavior: 'instant' })
-            const landed = host.scrollTop
-            stop()
-            onScrollLatest.current?.(landed, false)
+            const hostRect = host.getBoundingClientRect()
+            const hitRect = hit.getBoundingClientRect()
+            const centered = hitRect.top - hostRect.top + host.scrollTop - (host.clientHeight - hitRect.height) / 2
+            launchGlide(centered, true)
             return
           }
         } else {
           const maxScroll = Math.max(0, host.scrollHeight - host.clientHeight)
-          const nextTop = Math.min(targetTop, maxScroll)
-          if (Math.abs(host.scrollTop - nextTop) >= 1) host.scrollTop = nextTop
-          if (maxScroll >= targetTop - 1 && Math.abs(host.scrollTop - targetTop) < 2) {
-            settledFrames += 1
-            if (settledFrames >= 2) {
-              stop()
-              return
-            }
-          } else {
-            settledFrames = 0
+          const nextTop = computeTarget(maxScroll)
+          const elapsed = performance.now() - start
+          if (maxScroll > 0 && (maxScroll >= nextTop - 2 || elapsed >= 180)) {
+            launchGlide(nextTop)
+            return
+          } else if (elapsed >= 320) {
+            launchGlide(nextTop)
+            return
           }
         }
-        if (performance.now() - start > 1200) {
+        if (performance.now() - start > 1000) {
           stop()
           return
         }
@@ -867,8 +899,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       const prose = host.querySelector('.wysiwyg-prose')
       const resize = typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
-            settledFrames = 0
-            apply()
+            if (!animStarted) apply()
           })
         : null
       if (resize) {
@@ -958,7 +989,11 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       ref={hostRef}
       className="wysiwyg-host"
       onMouseDown={focusBottomCanvas}
-      onScroll={(e) => onScrollLatest.current?.(e.currentTarget.scrollTop, restoringScrollRef.current)}
+      onScroll={(e) => {
+        const el = e.currentTarget
+        const max = Math.max(0, el.scrollHeight - el.clientHeight)
+        onScrollLatest.current?.(el.scrollTop, restoringScrollRef.current, undefined, max > 0 ? el.scrollTop / max : 0)
+      }}
     >
       {formatHost && editor && createPortal(<PageFormats editor={editor} />, formatHost)}
       {pageHeader ? (

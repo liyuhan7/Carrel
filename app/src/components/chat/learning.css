@@ -184,7 +184,41 @@
 .learn-graph g[aria-pressed=true] text { fill: white; }
 .learn-graph g:hover rect { stroke: var(--brand-primary); stroke-width: 2; }
 .learn-diagram .learn-feedback { border-top: 1px solid var(--border-default); padding-top: 10px; }
-.learn-prompt-form .learn-symbols { justify-content: flex-start; }
+.learn-prompt-form .learn-symbols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: stretch;
+  justify-content: stretch;
+}
+.learn-prompt-form .learn-symbols button {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  line-height: 1.4;
+  overflow-x: visible;
+}
+.learn-prompt-form .learn-symbols button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+@container (min-width: 440px) {
+  .learn-prompt-form .learn-symbols:has(> button:nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .learn-prompt-form .learn-symbols:has(> button:nth-child(3):last-child) button:last-child {
+    grid-column: auto;
+  }
+}
+@container (max-width: 270px) {
+  .learn-prompt-form .learn-symbols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .learn-followup {
   display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 10px 8px 12px;
   background: var(--bg-inset); border-radius: var(--radius-input); font-size: var(--type-support);

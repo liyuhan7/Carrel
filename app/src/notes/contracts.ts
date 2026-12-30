@@ -13,6 +13,10 @@ export interface WritingPosition {
   selection?: { from: number; to: number }
   docRevision: string
   scrollTop: number
+  /** Per-surface scroll position (`pane` vs `page`) persisted across restarts. */
+  scrollBySurface?: Partial<Record<'pane' | 'page', number>>
+  /** Normalized scroll ratio (0..1) per surface for resize-resilient restore. */
+  scrollRatioBySurface?: Partial<Record<'pane' | 'page', number>>
   updatedAt: number
 }
 

@@ -237,7 +237,7 @@ async function checkHomeSessions () {
   // A citation without a verified excerpt can still navigate to a valid page.
   const atPage = n => el('[aria-label="页码"]')?.value === String(n)
   const forward = '.trail button:last-child'
-  const cite = '.msg-assistant .cite.is-unverified'
+  const cite = '.msg-assistant .cite.is-page-ref'
   await until(() => atPage(1) && el('.pdf-stage [data-pdf-page]') && el(cite + '[data-page="2"]'), 'Page references')
   if (el('[aria-label="阅读区视图"] button:last-child').textContent.trim() !== '标注') throw Error('Unexpected annotation caption')
   if (el('.ws-rel-count') || !el('.evidence-toggle svg')) throw Error('Workspace icons')
@@ -249,7 +249,7 @@ async function checkHomeSessions () {
   await until(() => atPage(2), 'Page-only citation should open page 2')
   el(back).click()
   await until(() => atPage(1) && !el(forward).disabled, 'Back from a page-only citation should restore page 1')
-  el(cite + ':not([data-page])').click()
+  if (el('.msg-assistant .cite:not([data-page])')) throw Error('Bare unverified marker should stay hidden from prose')
   el(cite + '[data-page="99"]').click()
   await new Promise(resolve => setTimeout(resolve, 80))
   if (el(forward).disabled || !atPage(1)) throw Error('An invalid citation changed navigation')

@@ -4,7 +4,7 @@ import { matchesRewriteTarget } from './notes/rewrite'
 import type {
   ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, FileKind, FileRec,
   Note, NoteRef, OfficeConverterStatus, PersistedState, ProviderAuthState, ProviderConnection, ReasoningEffort, Rect, RewriteState, Session,
-  RewriteTarget, SourceDetection, ToolScope, WorkspaceState
+  RewriteTarget, SessionScrollState, SourceDetection, ToolScope, WorkspaceState
 } from './types'
 // >>> integration:course-reading-annotation
 import type {
@@ -172,6 +172,8 @@ interface Store extends PersistedState {
   archiveSession: (id: string) => void
   restoreSession: (id: string) => void
   deleteSession: (id: string) => void
+  setSessionScroll: (sessionId: string, scroll: SessionScrollState, immediate?: boolean) => void
+  getSessionScroll: (sessionId: string) => SessionScrollState | undefined
 
   importPaths: (paths: string[], courseId?: string | null) => Promise<void>
   refreshFileAvailability: (id: string) => Promise<void>
@@ -403,13 +405,36 @@ const REWRITE_PROMPT = '你是笔记编辑器。只改写用户给出的片段�
 
 export const useStore = create<Store>((set, get) => {
   const pendingTextCleanup = new Set<string>()
+  const pendingSessionScrolls = new Map<string, SessionScrollState>()
+  let sessionScrollTimer: ReturnType<typeof setTimeout> | null = null
+
+  const flushSessionScrolls = () => {
+    if (sessionScrollTimer) {
+      clearTimeout(sessionScrollTimer)
+      sessionScrollTimer = null
+    }
+    if (pendingSessionScrolls.size === 0) return
+    const updates = Object.fromEntries(pendingSessionScrolls.entries())
+    pendingSessionScrolls.clear()
+    set((s) => ({
+      workspace: {
+        ...s.workspace,
+        sessionScrolls: { ...(s.workspace.sessionScrolls ?? {}), ...updates }
+      }
+    }))
+    persist(true)
+  }
+
   const saver = createStateSaver({
     write: async () => {
       const ids = [...pendingTextCleanup]
       await window.cs.saveState(snapshot(get()), ids)
       for (const id of ids) pendingTextCleanup.delete(id)
     },
-    collectPending: () => noteSessions.flushPending(),
+    collectPending: () => {
+      noteSessions.flushPending()
+      flushSessionScrolls()
+    },
     status: (saveStatus) => {
       if (get().saveStatus === saveStatus) return
       set({ saveStatus })
@@ -655,6 +680,11 @@ export const useStore = create<Store>((set, get) => {
     },
 
     hydrate: async () => {
+      pendingSessionScrolls.clear()
+      if (sessionScrollTimer) {
+        clearTimeout(sessionScrollTimer)
+        sessionScrollTimer = null
+      }
       const { state, auth } = await window.cs.getState()
       if (state !== null) {
         if (!state?.workspace || !Array.isArray(state.files) || !Array.isArray(state.notes)) throw new Error('存档格式异常')
@@ -1041,14 +1071,58 @@ export const useStore = create<Store>((set, get) => {
         pendingAutoCompact.delete(streaming.reqId)
         void window.cs?.cancelAI?.(streaming.reqId)?.catch?.(() => {})
       }
-      set((s) => ({
-        streaming: s.streaming?.sessionId === id ? null : s.streaming,
-        questionDrafts: Object.fromEntries(Object.entries(s.questionDrafts).filter(([, draft]) => draft.sessionId !== id)),
-        sessions: s.sessions.filter((session) => session.id !== id),
-        messages: s.messages.filter((message) => message.sessionId !== id),
-        workspace: s.workspace.activeSessionId === id ? { ...s.workspace, activeSessionId: null } : s.workspace
-      }))
+      pendingSessionScrolls.delete(id)
+      set((s) => {
+        const nextScrolls = s.workspace.sessionScrolls ? { ...s.workspace.sessionScrolls } : undefined
+        if (nextScrolls) delete nextScrolls[id]
+        return {
+          streaming: s.streaming?.sessionId === id ? null : s.streaming,
+          questionDrafts: Object.fromEntries(Object.entries(s.questionDrafts).filter(([, draft]) => draft.sessionId !== id)),
+          sessions: s.sessions.filter((session) => session.id !== id),
+          messages: s.messages.filter((message) => message.sessionId !== id),
+          workspace: {
+            ...s.workspace,
+            activeSessionId: s.workspace.activeSessionId === id ? null : s.workspace.activeSessionId,
+            ...(nextScrolls ? { sessionScrolls: nextScrolls } : {})
+          }
+        }
+      })
       persist()
+    },
+
+    setSessionScroll: (sessionId, scroll, immediate = false) => {
+      if (!sessionId) return
+      const normalized: SessionScrollState = {
+        scrollTop: Math.max(0, Math.round(scroll.scrollTop)),
+        ...(scroll.anchorMessageId ? { anchorMessageId: scroll.anchorMessageId } : {}),
+        ...(typeof scroll.anchorOffset === 'number' && Number.isFinite(scroll.anchorOffset)
+          ? { anchorOffset: Math.round(scroll.anchorOffset) }
+          : {}),
+        atBottom: Boolean(scroll.atBottom)
+      }
+      const current = pendingSessionScrolls.get(sessionId) ?? get().workspace.sessionScrolls?.[sessionId]
+      if (
+        current &&
+        current.atBottom === normalized.atBottom &&
+        Math.abs(current.scrollTop - normalized.scrollTop) < 2 &&
+        current.anchorMessageId === normalized.anchorMessageId
+      ) {
+        if (immediate && pendingSessionScrolls.has(sessionId)) flushSessionScrolls()
+        return
+      }
+      pendingSessionScrolls.set(sessionId, normalized)
+      if (immediate) {
+        flushSessionScrolls()
+        return
+      }
+      if (!sessionScrollTimer) {
+        sessionScrollTimer = setTimeout(flushSessionScrolls, 300)
+      }
+    },
+
+    getSessionScroll: (sessionId) => {
+      if (!sessionId) return undefined
+      return pendingSessionScrolls.get(sessionId) ?? get().workspace.sessionScrolls?.[sessionId]
     },
 
     importPaths: async (paths, courseId = null) => {

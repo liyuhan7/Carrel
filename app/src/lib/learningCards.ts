@@ -53,22 +53,38 @@ const formula = z.object({
   boundary: text.optional(), source: text.optional()
 })
 const plain = text.regex(/^[^\r\n]+$/).refine(s => !s.includes('[['))
-const nodeLabel = plain.max(12)
+const nodeLabel = plain.max(18)
 const diagram = z.object({
   type: z.literal('diagram'), title: text,
   layers: z.array(z.array(z.object({
     label: nodeLabel, detail: text, source: text.optional(),
-    from: z.array(nodeLabel).max(3).default([])
-  })).min(1).max(3)).min(2).max(6)
+    from: z.array(nodeLabel).max(4).default([])
+  })).min(1).max(3)).min(2).max(8)
 }).refine(({ layers }) => {
   // Array length errors do not stop Zod from running this refinement.
   if (layers.length < 2) return false
   const nodes = layers.flat()
-  return new Set(nodes.map(n => n.label)).size === nodes.length &&
-    layers.every((row, i) => row.every(({ from, label }) => i === 0
-      ? !from.length && layers[1].some(n => n.from.includes(label))
-      : from.length > 0 && new Set(from).size === from.length &&
-        from.every(parent => layers[i - 1].some(n => n.label === parent))))
+  if (new Set(nodes.map(n => n.label)).size !== nodes.length) return false
+  const earlierLabels = (layerIndex: number) => {
+    const set = new Set<string>()
+    for (let k = 0; k < layerIndex; k++) {
+      for (const n of layers[k]) set.add(n.label)
+    }
+    return set
+  }
+  return layers.every((row, i) => {
+    if (i === 0) {
+      return row.every(({ from, label }) =>
+        !from.length && layers.slice(1).some(later => later.some(n => n.from.includes(label)))
+      )
+    }
+    const prev = earlierLabels(i)
+    return row.every(({ from }) =>
+      from.length > 0 &&
+      new Set(from).size === from.length &&
+      from.every(parent => prev.has(parent))
+    )
+  })
 })
 const promptForm = z.object({
   type: z.literal('prompt-form'), title: text,
@@ -76,6 +92,95 @@ const promptForm = z.object({
     label: plain.max(60), result: text.optional(), question: plain.max(240).optional()
   }).refine(o => o.result || o.question)).min(2).max(5)
 }).refine(s => new Set(s.options.map(o => o.label)).size === s.options.length)
+
+const FOLLOWUP_HEADING = /^(?:(?:可|还可|你可以|想)?(?:继续|进一步|延伸|相关|推荐)(?:追问|深入|探索|了解|提问|方向|思考)|(?:追问|延伸|探索)方向|(?:下一步|接下来)(?:追问|方向|思考|探索|提问|想看|想了解|可以问|可以继续)?|还想了解|你可以继续问|想继续了解)(?:哪一块|哪部分|什么|哪些)?$/
+
+// Recognize a trailing follow-up list as a prompt-form card. Keep stored Markdown untouched.
+export function extractTrailingPromptForm (markdown: string): {
+  body: string
+  spec: z.infer<typeof promptForm>
+} | undefined {
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  let end = lines.length - 1
+  while (end >= 0 && !lines[end].trim()) end--
+  if (end < 2) return
+
+  const items: string[] = []
+  let idx = end
+  let cur: string[] = []
+  while (idx >= 0) {
+    const line = lines[idx]
+    const trimmed = line.trim()
+    if (!trimmed) {
+      if (cur.length) break
+      idx--
+      continue
+    }
+    const bullet = line.match(/^[ \t]{0,3}(?:[-*+•]|\d+[.)、])[ \t]+(.+)$/)
+    if (bullet) {
+      const merged = [bullet[1].trim(), ...cur].join(' ').trim()
+      items.unshift(merged)
+      cur = []
+      idx--
+      continue
+    }
+    // Continuation line of a wrapped bullet item
+    if ((items.length === 0 || cur.length > 0) && !/^(?:#{1,6}\s|\*\*|```|~~~|---+$|\*\*\*+$)/.test(trimmed)) {
+      cur.unshift(trimmed)
+      idx--
+      continue
+    }
+    break
+  }
+  if (cur.length > 0 || items.length < 2 || items.length > 5) return
+
+  while (idx >= 0 && !lines[idx].trim()) idx--
+  if (idx < 0) return
+  const headingLine = lines[idx].trim()
+  const rawTitle = headingLine
+    .replace(/^#{1,6}[ \t]+/, '')
+    .replace(/^\*\*(.+?)\*\*$/, '$1')
+    .replace(/[：:？?]+$/, '')
+    .trim()
+  if (!FOLLOWUP_HEADING.test(rawTitle)) return
+
+  let cutLine = idx
+  let probe = cutLine - 1
+  while (probe >= 0 && !lines[probe].trim()) probe--
+  if (probe >= 0 && /^(?:---+|\*\*\*+|___+)$/.test(lines[probe].trim())) {
+    cutLine = probe
+  }
+
+  const options: Array<{ label: string; question: string }> = []
+  for (const item of items) {
+    if (item.includes('[[')) return
+    const boldSplit = item.match(/^\*\*(.+?)\*\*[ \t]*[：:]?[ \t]*(.+)$/)
+    let label = ''
+    let question = ''
+    if (boldSplit) {
+      label = boldSplit[1].replace(/[：:]+$/, '').trim()
+      question = boldSplit[2].replace(/^[：:][ \t]*/, '').trim()
+    } else {
+      const colonSplit = item.match(/^([^：:]{2,24})[：:][ \t]*(.+)$/)
+      if (colonSplit && /[?？]$/.test(colonSplit[2].trim())) {
+        label = colonSplit[1].trim()
+        question = colonSplit[2].trim()
+      } else if (/[?？]$/.test(item)) {
+        question = item.trim()
+        label = question.length <= 36 ? question : `${question.slice(0, 26).replace(/[，,、；;：:\s]+$/, '')}…`
+      } else {
+        return
+      }
+    }
+    if (!label || !question) return
+    options.push({ label, question })
+  }
+
+  const parsed = promptForm.safeParse({ type: 'prompt-form', title: rawTitle, options })
+  if (!parsed.success) return
+  const body = lines.slice(0, cutLine).join('\n').trimEnd()
+  return { body, spec: parsed.data }
+}
 
 export const learningSchemas = [timeline, tradeoffs, checklist, flashcards, quiz, formula, chartSchema, simulatorSchema, diagram, promptForm, algorithmSchema] as const
 export type LearningCard = z.infer<typeof learningSchemas[number]>

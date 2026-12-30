@@ -931,3 +931,29 @@ test('note session isolates pane/page scroll offsets and jumps to selection afte
   assert.equal(paneAgain.scrollTop, 680)
   assert.equal(paneAgain.preferSelection, false)
 })
+
+test('note session persists per-surface scrollTop and scrollRatio across restarts', () => {
+  const saved = {}
+  const body = '# 标题\n\n' + Array.from({ length: 20 }, (_, i) => `第 ${i + 1} 段正文内容`).join('\n\n')
+  const first = createNoteSessionManager({
+    now: () => 2000,
+    readPosition: (id) => saved[id],
+    persist: (id, pos) => { saved[id] = pos }
+  })
+  first.ensure('n1', body)
+  first.setScroll('n1', 540, 'pane', 0.45)
+  first.setScroll('n1', 210, 'page', 0.25)
+  first.flush('n1')
+
+  // Fresh manager simulating app restart reads persisted per-surface scroll positions.
+  const reopened = createNoteSessionManager({
+    now: () => 3000,
+    readPosition: (id) => saved[id]
+  })
+  const pane = reopened.restore('n1', body, 'pane')
+  const page = reopened.restore('n1', body, 'page')
+  assert.equal(pane.scrollTop, 540)
+  assert.equal(pane.scrollRatio, 0.45)
+  assert.equal(page.scrollTop, 210)
+  assert.equal(page.scrollRatio, 0.25)
+})

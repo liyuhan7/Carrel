@@ -61,20 +61,22 @@ function shortDocName (name: string): string {
 function chip (marker: string, target: CitationTarget, registry: DocManifestEntry[]): string {
   if (target.groupedWithRegion) return ''
   const { page, fileId, docKey, citation, ambiguous } = target
+  // Bare unresolved markers without a page target stay out of prose and surface in the bottom sources disclosure.
+  if (!citation && !page) return ''
   const doc = registry.find(d => d.fileId === fileId)
   const prefix = registry.length > 1 ? (doc ? shortDocName(doc.fileName) : docKey) : ''
   const label = page ? (prefix ? prefix + ' · ' : '') + '第 ' + page + ' 页' : '待核实'
-  const number = target.number ?? '?'
+  const text = citation ? String(target.number ?? '?') : `P${page}`
   const attrs = [
-    'aria-label="引用 ' + number + '，' + escapeHtml(label) + (ambiguous ? '，无法唯一定位' : '') + '"',
+    'aria-label="引用 ' + (citation ? text + '，' : '') + escapeHtml(label) + (ambiguous ? '，无法唯一定位' : '') + '"',
     'data-marker="' + escapeHtml(marker) + '"',
     page ? 'data-page="' + page + '"' : '',
     docKey ? 'data-doc="' + escapeHtml(docKey) + '"' : '',
     fileId ? 'data-file-id="' + escapeHtml(fileId) + '"' : '',
     citation && !ambiguous ? 'data-quote="' + escapeHtml(citation.quote) + '"' : ''
   ].filter(Boolean).join(' ')
-  return '<button type="button" class="cite ' + (citation ? 'is-verified' : 'is-unverified') +
-    '" ' + attrs + '>' + number + '</button>'
+  return '<button type="button" class="cite ' + (citation ? 'is-verified' : 'is-page-ref') +
+    '" ' + attrs + '>' + text + '</button>'
 }
 
 // Process only Markdown text tokens. Replacing markers in serialized HTML can

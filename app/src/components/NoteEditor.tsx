@@ -4,6 +4,7 @@ import { useResume } from '../navigation/useResume'
 import type { Note, RewriteTarget } from '../types'
 import { matchesRewriteTarget, touchesSourceLink } from '../notes/rewrite'
 import { truncate } from '../lib/format'
+import { animateScrollTop } from '../lib/smoothScroll'
 import { CourseSelect } from './CourseSelect'
 import { IconCode, IconFormula, IconImage, IconMore, IconSlash, IconSource, IconTable } from './Icons'
 import { TrashDialog } from './TrashDialog'
@@ -186,29 +187,48 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     noteSessions.setSelection(note.id, area.selectionStart, area.selectionEnd)
   }
 
+  const sourceRestoringRef = useRef(false)
   const trackScroll = () => {
-    if (areaRef.current) noteSessions.setScroll(note.id, areaRef.current.scrollTop, variant)
+    const area = areaRef.current
+    if (!area || sourceRestoringRef.current) return
+    const max = Math.max(0, area.scrollHeight - area.clientHeight)
+    noteSessions.setScroll(note.id, area.scrollTop, variant, max > 0 ? area.scrollTop / max : 0)
   }
 
   useEffect(() => {
     noteSessions.ensure(note.id, note.body, storedBlocks ?? [])
     if (composingRef.current) return
     const restored = noteSessions.restore(note.id, note.body, variant)
+    let cancelSourceAnim: (() => void) | null = null
+    let rafId = 0
     if (sourceMode) {
       const area = areaRef.current
       if (area) area.setSelectionRange(restored.selection.from, restored.selection.to)
       const scroller = page ? sourceCanvasRef.current : area
       if (scroller) {
-        const apply = () => {
-          scroller.scrollTop = restored.scrollTop
-          if (page) setScrolled(scroller.scrollTop > 56)
+        const runRestore = () => {
+          const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+          const target = restored.scrollRatio && max > 0 && Math.abs(restored.scrollTop - restored.scrollRatio * max) > 120
+            ? Math.round(restored.scrollRatio * max)
+            : restored.scrollTop
+          sourceRestoringRef.current = true
+          cancelSourceAnim = animateScrollTop(scroller, target, {
+            mode: 'restore',
+            onDone: () => {
+              sourceRestoringRef.current = false
+              if (page) setScrolled(scroller.scrollTop > 56)
+            },
+            onCancel: () => {
+              sourceRestoringRef.current = false
+            }
+          })
         }
-        apply()
-        requestAnimationFrame(apply)
+        rafId = requestAnimationFrame(runRestore)
       }
     } else {
       wysiwygRef.current?.restorePosition({
         scrollTop: restored.scrollTop,
+        scrollRatio: restored.scrollRatio,
         selectionOffset: restored.selection.from,
         preferSelection: restored.preferSelection
       })
@@ -218,7 +238,12 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     setFlash('')
     setRange(null)
     noteSessions.flush(note.id)
-    return () => noteSessions.flush(note.id)
+    return () => {
+      cancelAnimationFrame(rafId)
+      cancelSourceAnim?.()
+      sourceRestoringRef.current = false
+      noteSessions.flush(note.id)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id, mode, variant])
 
@@ -599,8 +624,12 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                 ref={sourceCanvasRef}
                 className="note-source-canvas"
                 onScroll={(event) => {
-                  const top = event.currentTarget.scrollTop
-                  noteSessions.setScroll(note.id, top, variant)
+                  const el = event.currentTarget
+                  const top = el.scrollTop
+                  if (!sourceRestoringRef.current) {
+                    const max = Math.max(0, el.scrollHeight - el.clientHeight)
+                    noteSessions.setScroll(note.id, top, variant, max > 0 ? top / max : 0)
+                  }
                   setScrolled(top > 56)
                 }}
               >
@@ -727,8 +756,8 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                 if (!focused) noteSessions.flush(note.id)
               }}
               onSelectionOffset={(offset) => noteSessions.setSelection(note.id, offset, offset)}
-              onScroll={(top, restoring, forNoteId) => {
-                if (!restoring) noteSessions.setScroll(forNoteId ?? note.id, top, variant)
+              onScroll={(top, restoring, forNoteId, scrollRatio) => {
+                if (!restoring) noteSessions.setScroll(forNoteId ?? note.id, top, variant, scrollRatio)
                 if (page && (!forNoteId || forNoteId === note.id)) setScrolled(top > 56)
               }}
               onUndo={() => void undoNoteEdit(note.id)}

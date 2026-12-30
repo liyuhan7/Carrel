@@ -11,7 +11,7 @@ import type {
 import { cardPolicy, cardPrompt, type CardPolicy } from './cardPolicy.ts'
 import type { LearningProgress } from './learningCards.ts'
 import { flattenMessageUiToMarkdown } from './intelligentUi.ts'
-import { hasAnswerBody, stripCiteLines } from './verify.ts'
+import { hasAnswerBody, stripCiteLines, stripInlineMarkers } from './verify.ts'
 
 export interface SourceDocInput {
   id: string
@@ -245,7 +245,7 @@ export function rankUnitsBM25 (query: string, units: RetrievalUnit[]): ScoredUni
  */
 export function microCompactTurn (turn: HistoryTurnInput, maxTurnTokens = 1600): string {
   const cleaned = turn.role === 'assistant'
-    ? stripCiteLines(flattenMessageUiToMarkdown(turn.content, turn.cardProgress)).trim()
+    ? stripInlineMarkers(stripCiteLines(flattenMessageUiToMarkdown(turn.content, turn.cardProgress))).trim()
     : turn.content.trim()
   if (!cleaned) return ''
   const est = estimateTokens(cleaned)
@@ -374,7 +374,7 @@ export function buildSystemPrompt (opts: {
   cards?: CardPolicy
 }): string {
   const citeRules = [
-    '2. 正文和卡片中的引用编号仅用于可逐字摘录的课件文本。每条文字依据用独立编号，在对应句末标 [[c1]]、[[c2]] 等。同页不同摘录分配不同编号，重复引用相同摘录复用编号，一句可标 [[c1]][[c2]]。个人笔记只写标题。',
+    '2. 正文和卡片中的引用编号仅用于可逐字摘录的课件文本。每条文字依据用独立编号，在对应句末标 [[c1]]、[[c2]] 等；仅标注本轮给出 @cite 原文行的编号，不要沿用上一轮回答的旧编号。同页不同摘录分配不同编号，重复引用相同摘录复用编号，一句可标 [[c1]][[c2]]。个人笔记只写标题。',
     '3. 正文结束后，为每个编号另起一行写原文，不加代码围栏。编号须与正文一一对应，页码必须真实。',
     opts.multiDoc
       ? '   格式为 @cite c1 D2:p12 | 原文摘录（D2 是资料清单中的课件编号，p12 是该课件第 12 页）。'
@@ -382,7 +382,7 @@ export function buildSystemPrompt (opts: {
     '   原文摘录必须是该页连续、逐字存在的 10 到 40 个字，尽量能够唯一定位，不得改写、概括或翻译。'
   ]
 
-  const firstRule = '1. 优先参考课程资料、笔记和批注，可自然补充通用知识。默认不说明信息来源、资料范围或缺失的课件。用户要求只依据原文、询问课程特定说法或缺少信息会影响结论时，才简要说明无法确认的部分。不得编造出处、评分比例、标准答案或教师要求。' +
+  const firstRule = '1. 优先参考课程资料、笔记和批注，可自然补充通用知识。多轮对话中，若用户未划选原文且问题明显承接上一轮回答（如追问原因、举例、展开步骤或对比刚才的概念），优先顺着对话历史直接回答，不要强行套用阅读器当前停靠的无关页面。默认不说明信息来源、资料范围或缺失的课件。用户要求只依据原文、询问课程特定说法或缺少信息会影响结论时，才简要说明无法确认的部分。不得编造出处、评分比例、标准答案或教师要求。' +
     (opts.webSearchEnabled ? '需要核实外部信息时可调用联网搜索工具。' : '')
 
   const extraRules: string[] = []
@@ -613,12 +613,15 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
       mode = 'retrieved'
       toolsRecommended = true
 
-      // Combine current question + previous user turn to resolve coreferences like "它" / "这个方法".
-      const prevUser = completedHistory(input.history, input.contextResetAfterId).at(-2)
+      // Combine current question + previous turn (user & assistant) so follow-ups resolve coreferences.
+      const completed = completedHistory(input.history, input.contextResetAfterId)
+      const prevUser = completed.at(-2)
+      const prevAssistant = completed.at(-1)
       const retrievalQuery = [
         input.question,
         selection?.text?.slice(0, 160) ?? '',
-        prevUser ? prevUser.content.slice(0, 180) : ''
+        prevUser ? prevUser.content.slice(0, 160) : '',
+        prevAssistant ? microCompactTurn(prevAssistant, 180).slice(0, 260) : ''
       ].filter(Boolean).join(' ')
 
       const units: RetrievalUnit[] = []
@@ -752,11 +755,22 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
   }
   messages.push(...historyWin.messages)
 
-  const turnSections = [
+  const conversationalFollowUp = (historyWin.includedCount > 0 || historyWin.hasSummary) &&
+    !selection?.text?.trim() && !input.region && !input.hasImage
+  const backgroundSections = [
     inlineSourceBlock,
-    focusParts.join('\n\n'),
-    `问题：${input.question.trim()}`
+    focusParts.join('\n\n')
   ].filter(Boolean)
+  const turnSections = conversationalFollowUp && backgroundSections.length
+    ? [
+        `问题：${input.question.trim()}`,
+        `---\n【阅读器当前停靠参考（非划选内容；若上方问题是在顺着上一轮对话追问，请优先承接对话历史作答，仅当问题确实指向当前页时再参考以下内容）】\n\n${backgroundSections.join('\n\n')}`
+      ]
+    : [
+        inlineSourceBlock,
+        focusParts.join('\n\n'),
+        `问题：${input.question.trim()}`
+      ].filter(Boolean)
   messages.push({ role: 'user', content: turnSections.join('\n\n') })
 
   const questionTokens = estimateTokens(input.question) + (input.hasImage ? 1200 : 0)

@@ -11,7 +11,7 @@ export function Evidence ({ message: m, index }: { message: ChatMessage; index: 
   const source = m.evidence
   const jump = jumpEvidence.bind(null, m)
   if (!r && !m.citations?.length && !m.fileId) return null
-  const { ordered, region, groupedIds } = index
+  const { ordered, region, groupedIds, unverified } = index
   const groups = citationGroups(ordered, m.docRegistry ?? [], m.fileId)
   const name = m.docRegistry?.find(d => d.fileId === m.fileId)?.fileName ?? '原资料'
 
@@ -39,6 +39,9 @@ export function Evidence ({ message: m, index }: { message: ChatMessage; index: 
       >
         {toggleLabel} <IconDisclosure expanded={open} size={14} />
       </button>
+      {unverified > 0 && (
+        <span className="evidence-unverified-hint">{unverified} 处未能逐字核实</span>
+      )}
     </div>
     {open && <div className="evidence-body">
       {region && (
@@ -111,9 +114,10 @@ export function Evidence ({ message: m, index }: { message: ChatMessage; index: 
           <div>{source.annotations}</div>
         </details>
       )}
-      {((region && groupedIds > 0) || m.providerName === '演示模式') && (
+      {((region && groupedIds > 0) || unverified > 0 || m.providerName === '演示模式') && (
         <small className="evidence-footnote">
           {region && groupedIds > 0 ? `${groupedIds} 处引用未匹配文字，请对照截图。` : ''}
+          {unverified > 0 ? `${unverified} 处引用未能逐字核实，请对照原页确认。` : ''}
           {m.providerName === '演示模式' ? '本地演示 · 未外发资料' : ''}
         </small>
       )}

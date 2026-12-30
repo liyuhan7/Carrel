@@ -171,3 +171,32 @@ test('CJK bold, italic, strike and highlight round-trip across punctuation and b
   const indented = markdownToEditorHtml('\u3000\u3000**CPU 虚拟化：**硬件支持')
   assert.match(indented, /^<p>\u3000\u3000<strong>CPU 虚拟化：<\/strong>硬件支持<\/p>\n?$/)
 })
+
+test('code blocks strip structural trailing newline and stay idempotent across reloads', () => {
+  const fencedHtml = markdownToEditorHtml('```ts\nconst a = 1\nconst b = 2\n```')
+  assert.equal(fencedHtml, '<pre><code class="language-ts">const a = 1\nconst b = 2</code></pre>\n')
+
+  const indentedHtml = markdownToEditorHtml('    line 1\n    line 2')
+  assert.equal(indentedHtml, '<pre><code>line 1\nline 2</code></pre>\n')
+
+  const emptyMd = docToMarkdown({
+    type: 'doc',
+    content: [{ type: 'codeBlock', attrs: { language: 'python' } }]
+  })
+  assert.equal(emptyMd, '```python\n```')
+  assert.equal(markdownToEditorHtml(emptyMd), '<pre><code class="language-python"></code></pre>\n')
+
+  const withTrailingBlank = docToMarkdown({
+    type: 'doc',
+    content: [{ type: 'codeBlock', attrs: { language: 'js' }, content: [{ type: 'text', text: 'const x = 1\n' }] }]
+  })
+  assert.equal(withTrailingBlank, '```js\nconst x = 1\n\n```')
+  assert.equal(markdownToEditorHtml(withTrailingBlank), '<pre><code class="language-js">const x = 1\n</code></pre>\n')
+
+  const nestedFenceMd = docToMarkdown({
+    type: 'doc',
+    content: [{ type: 'codeBlock', attrs: { language: 'md' }, content: [{ type: 'text', text: '```js\nhi()\n```' }] }]
+  })
+  assert.equal(nestedFenceMd, '````md\n```js\nhi()\n```\n````')
+  assert.equal(markdownToEditorHtml(nestedFenceMd), '<pre><code class="language-md">```js\nhi()\n```</code></pre>\n')
+})

@@ -153,6 +153,30 @@ mdParser.renderer.rules.math_inline = (tokens, idx) => {
 
 const defaultFence = mdParser.renderer.rules.fence ??
   ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
+const defaultCodeBlock = mdParser.renderer.rules.code_block ??
+  ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
+
+type RenderRule = NonNullable<typeof mdParser.renderer.rules.fence>
+
+// Strip markdown-it's single structural trailing newline so TipTap's
+// preserveWhitespace: 'full' keeps code block line counts exact on reload.
+function renderCodeWithoutStructuralNewline (
+  rule: RenderRule,
+  tokens: Parameters<RenderRule>[0],
+  idx: number,
+  options: Parameters<RenderRule>[2],
+  env: Parameters<RenderRule>[3],
+  self: Parameters<RenderRule>[4]
+): string {
+  const token = tokens[idx]
+  const original = token.content
+  token.content = original.replace(/\r?\n$/, '')
+  try {
+    return rule(tokens, idx, options, env, self)
+  } finally {
+    token.content = original
+  }
+}
 
 mdParser.renderer.rules.fence = (tokens, idx, options, env, self) => {
   const token = tokens[idx]
@@ -163,8 +187,11 @@ mdParser.renderer.rules.fence = (tokens, idx, options, env, self) => {
       return `<div data-carrel-ui="${escapeAttr(JSON.stringify(spec))}"></div>\n`
     }
   }
-  return defaultFence(tokens, idx, options, env, self)
+  return renderCodeWithoutStructuralNewline(defaultFence, tokens, idx, options, env, self)
 }
+
+mdParser.renderer.rules.code_block = (tokens, idx, options, env, self) =>
+  renderCodeWithoutStructuralNewline(defaultCodeBlock, tokens, idx, options, env, self)
 
 // Convert markdown-it `- [ ]` / `- [x]` list items into TipTap taskList HTML structure
 function transformTaskListsHtml (html: string): string {
@@ -345,8 +372,10 @@ function serializeBlock (node: ProseNode, indent = ''): string {
     }
     case 'codeBlock': {
       const lang = String(node.attrs?.language ?? '').trim()
-      const code = (node.content ?? []).map((n) => n.text ?? '').join('')
-      return `\`\`\`${lang}\n${code}\n\`\`\``
+      const code = (node.content ?? []).map((n) => n.text ?? '').join('').replace(/\r\n?/g, '\n')
+      const runs = code.match(/`+/g) ?? []
+      const fence = '`'.repeat(Math.max(3, ...runs.map((r) => r.length + 1)))
+      return code ? `${fence}${lang}\n${code}\n${fence}` : `${fence}${lang}\n${fence}`
     }
     case 'mathBlock': {
       const latex = String(node.attrs?.latex ?? '').trim()

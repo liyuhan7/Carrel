@@ -13,6 +13,9 @@ import './index.css'
 import { useModalA11y } from '../lib/useModalA11y'
 import { useResume } from '../navigation/useResume'
 
+const SEARCH_EMPTY_ICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48' fill='none'%3E%3Crect width='48' height='48' rx='14' fill='%23f1eee7'/%3E%3Ccircle cx='22' cy='22' r='8.25' stroke='%23565f58' stroke-width='2'/%3E%3Cpath d='M28.2 28.2L34 34' stroke='%234f6858' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E"
+
 type Filter = 'all' | ResourceKind
 
 const FILTERS: { id: Filter; label: string }[] = [
@@ -313,19 +316,13 @@ export function SearchPanel() {
 
           {!flat.length ? (
             <div className="search-empty-state" role="status">
-              <img src="icons/empty-search.png" className="empty-spot-icon" alt="" />
+              <img src={SEARCH_EMPTY_ICON} className="search-empty-img" width={48} height={48} alt="" />
               {!query.trim() ? (
-                <>
-                  <h3>输入关键词开始检索</h3>
-                  <p>搜索标题或正文，按上方分类缩小范围。</p>
-                </>
+                <h3>输入关键词开始检索</h3>
               ) : searching ? (
                 <h3>正在检索…</h3>
               ) : (
-                <>
-                  <h3>没有匹配的内容</h3>
-                  <p>试试其他关键词，或切换上方的分类。</p>
-                </>
+                <h3>没有匹配的内容</h3>
               )}
             </div>
           ) : null}

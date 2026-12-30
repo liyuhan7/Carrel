@@ -1,0 +1,75 @@
+/* Carrel 桌面浅色主题色板（六套品牌色）。根元素设置 data-theme，缺省为松柏绿。
+   各套主题按色相独立配置彩度，阅读纸面与语义状态色跨主题共用。 */
+
+/* 松柏绿 · 164° */
+:root,
+[data-theme="pine"] {
+  --brand-primary: #205540;
+  --brand-hover: #194835;
+  --brand-strong: #12392a;
+  --brand-soft: #e0efe7;
+  --brand-border: #b8d0c4;
+  --brand-rail: #3b5e4e;
+  --brand-tab: #d4efe1;
+  --brand-wash: #eff6f3;
+}
+
+/* 砚蓝 · 244° */
+[data-theme="ink"] {
+  --brand-primary: #215073;
+  --brand-hover: #1a4362;
+  --brand-strong: #13364f;
+  --brand-soft: #dfecf8;
+  --brand-border: #b7ccde;
+  --brand-rail: #395972;
+  --brand-tab: #d4ebfe;
+  --brand-wash: #f0f5fa;
+}
+
+/* 鸢尾紫 · 294° */
+[data-theme="iris"] {
+  --brand-primary: #504573;
+  --brand-hover: #443a62;
+  --brand-strong: #362e50;
+  --brand-soft: #ebe8f7;
+  --brand-border: #cac6de;
+  --brand-rail: #574f71;
+  --brand-tab: #e8e3fe;
+  --brand-wash: #f4f3fa;
+}
+
+/* 桑葚 · 348° */
+[data-theme="mulberry"] {
+  --brand-primary: #673951;
+  --brand-hover: #582f45;
+  --brand-strong: #472537;
+  --brand-soft: #f6e5ed;
+  --brand-border: #dac1cd;
+  --brand-rail: #6c495a;
+  --brand-tab: #fadeeb;
+  --brand-wash: #f9f2f5;
+}
+
+/* 陶土 · 34° */
+[data-theme="clay"] {
+  --brand-primary: #6f3e32;
+  --brand-hover: #5f342a;
+  --brand-strong: #4d2920;
+  --brand-soft: #f7e6e2;
+  --brand-border: #ddc2bc;
+  --brand-rail: #6f4b42;
+  --brand-tab: #fde0d8;
+  --brand-wash: #faf2f0;
+}
+
+/* 麦棕 · 88° */
+[data-theme="wheat"] {
+  --brand-primary: #594b27;
+  --brand-hover: #4c3f1f;
+  --brand-strong: #3d3218;
+  --brand-soft: #efeadf;
+  --brand-border: #d0c9b8;
+  --brand-rail: #5f543b;
+  --brand-tab: #efe7d3;
+  --brand-wash: #f7f4ee;
+}

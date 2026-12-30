@@ -104,9 +104,9 @@
 /* ---------- cross-pane evidence flash & markdown traceback ---------- */
 
 .flash-rect {
-  background: rgba(217, 196, 156, 0.5);
-  border: 1px solid rgba(182, 146, 82, 0.72);
-  box-shadow: 0 0 0 1px rgba(217, 196, 156, 0.28);
+  background: color-mix(in srgb, var(--accent-gold) 44%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 64%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-gold) 28%, transparent);
   border-radius: 3px;
   animation: carrel-evidence-flash 2.2s var(--ease-enter) forwards;
 }
@@ -114,27 +114,27 @@
 @keyframes carrel-evidence-flash {
   0% {
     opacity: 0;
-    background: rgba(217, 196, 156, 0.68);
+    background: color-mix(in srgb, var(--accent-gold) 58%, transparent);
   }
   10% {
     opacity: 1;
-    background: rgba(217, 196, 156, 0.68);
+    background: color-mix(in srgb, var(--accent-gold) 58%, transparent);
   }
   28% {
     opacity: 0.88;
-    background: rgba(217, 196, 156, 0.44);
+    background: color-mix(in srgb, var(--accent-gold) 36%, transparent);
   }
   46% {
     opacity: 0.98;
-    background: rgba(217, 196, 156, 0.6);
+    background: color-mix(in srgb, var(--accent-gold) 50%, transparent);
   }
   72% {
     opacity: 0.9;
-    background: rgba(217, 196, 156, 0.42);
+    background: color-mix(in srgb, var(--accent-gold) 34%, transparent);
   }
   100% {
     opacity: 0;
-    background: rgba(217, 196, 156, 0.16);
+    background: color-mix(in srgb, var(--accent-gold) 14%, transparent);
   }
 }
 
@@ -150,28 +150,28 @@
 
 @keyframes carrel-md-flash {
   0% {
-    background-color: rgba(217, 196, 156, 0);
-    box-shadow: 0 0 0 0 rgba(182, 146, 82, 0);
+    background-color: transparent;
+    box-shadow: 0 0 0 0 transparent;
   }
   10% {
-    background-color: rgba(217, 196, 156, 0.56);
-    box-shadow: 0 0 0 3px rgba(217, 196, 156, 0.34), inset 0 0 0 1px rgba(182, 146, 82, 0.56);
+    background-color: color-mix(in srgb, var(--accent-gold) 44%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-gold) 28%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--brand-primary) 48%, transparent);
   }
   28% {
-    background-color: rgba(217, 196, 156, 0.3);
-    box-shadow: 0 0 0 2px rgba(217, 196, 156, 0.18), inset 0 0 0 1px rgba(182, 146, 82, 0.36);
+    background-color: color-mix(in srgb, var(--accent-gold) 24%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-gold) 16%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--brand-primary) 32%, transparent);
   }
   46% {
-    background-color: rgba(217, 196, 156, 0.46);
-    box-shadow: 0 0 0 3px rgba(217, 196, 156, 0.28), inset 0 0 0 1px rgba(182, 146, 82, 0.5);
+    background-color: color-mix(in srgb, var(--accent-gold) 38%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-gold) 24%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--brand-primary) 42%, transparent);
   }
   72% {
-    background-color: rgba(217, 196, 156, 0.28);
-    box-shadow: 0 0 0 2px rgba(217, 196, 156, 0.16), inset 0 0 0 1px rgba(182, 146, 82, 0.32);
+    background-color: color-mix(in srgb, var(--accent-gold) 22%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-gold) 14%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--brand-primary) 28%, transparent);
   }
   100% {
-    background-color: rgba(217, 196, 156, 0);
-    box-shadow: 0 0 0 0 rgba(182, 146, 82, 0);
+    background-color: transparent;
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 
@@ -214,7 +214,7 @@
 
 /* ---------- note preview/edit crossfade & reader toolbar ---------- */
 
-.note-preview,
+.note-editor .note-preview,
 .note-text {
   animation: carrel-fade-in 130ms var(--ease-enter);
 }
@@ -403,8 +403,8 @@
 }
 
 @keyframes carrel-md-flash-reduced {
-  0% { background-color: rgba(217, 196, 156, 0); }
-  15% { background-color: rgba(217, 196, 156, 0.4); }
-  75% { background-color: rgba(217, 196, 156, 0.4); }
-  100% { background-color: rgba(217, 196, 156, 0); }
+  0% { background-color: transparent; }
+  15% { background-color: color-mix(in srgb, var(--accent-gold) 34%, transparent); }
+  75% { background-color: color-mix(in srgb, var(--accent-gold) 34%, transparent); }
+  100% { background-color: transparent; }
 }

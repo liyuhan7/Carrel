@@ -6,6 +6,7 @@ import type { ContentSelector } from '../shared/contracts/content'
 import type { CapturePlacement, InsertCaptureCommand, InsertCaptureResult } from './contracts'
 import { readerCapture } from './readerCapture'
 import { capturePlacement } from './capture'
+import { noteSessions } from './session'
 import { useNoteUi, type CaptureSourceInput } from './ui'
 
 export function useCaptureInsert () {
@@ -35,9 +36,10 @@ export function useCaptureInsert () {
       sourceId: source.fileId,
       title: fileName
     })
+    noteSessions.flushPending()
     const state = useStore.getState()
     const placement = options.placement ?? capturePlacement(
-      state.notePositions[options.targetNoteId],
+      noteSessions.positionOf(options.targetNoteId) ?? state.notePositions[options.targetNoteId],
       state.noteBlocks[options.targetNoteId] ?? []
     )
     const selector: ContentSelector = options.selector ?? source.region?.selector ?? source.textAnchor?.selector ??

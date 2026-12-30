@@ -1,6 +1,6 @@
 .trail { display: flex; align-items: center; flex: none; }
 .trail .icon-btn { color: var(--brand-primary); }
 
-.source-overlay {position:absolute; z-index:6; pointer-events:none; background:#edbc5260; outline:1px solid #c3903c9c; border-radius:3px}
-.app .source-glow {background-color:#fbebc7 !important; box-shadow:0 0 0 2px #d2ae6d; border-radius:4px}
-::highlight(source-glow) {background:#f5dfad}
+.source-overlay {position:absolute; z-index:6; pointer-events:none; background:color-mix(in srgb, var(--accent-gold) 38%, transparent); outline:1px solid color-mix(in srgb, var(--brand-primary) 55%, transparent); border-radius:3px}
+.app .source-glow {background-color:var(--evidence-hover) !important; box-shadow:0 0 0 2px var(--accent-gold); border-radius:4px}
+::highlight(source-glow) {background:var(--evidence-hover)}

@@ -149,6 +149,10 @@ function saveState (state, purgedFileIds = []) {
   return write
 }
 
+const PROBE_CACHE_LIMIT = 500
+const PROBE_CACHE_MIN_BYTES = 64 * 1024
+const probeCache = new Map()
+
 function hashFile (file) {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256')
@@ -161,13 +165,33 @@ function hashFile (file) {
 
 async function probe (file) {
   const stat = await fsp.stat(file)
+  const cached = probeCache.get(file)
+  let hash
+  if (
+    cached &&
+    stat.size >= PROBE_CACHE_MIN_BYTES &&
+    cached.size === stat.size &&
+    cached.mtimeMs === stat.mtimeMs &&
+    cached.ctimeMs === stat.ctimeMs
+  ) {
+    hash = cached.hash
+  } else {
+    hash = await hashFile(file)
+    if (stat.size >= PROBE_CACHE_MIN_BYTES) {
+      if (probeCache.size >= PROBE_CACHE_LIMIT) {
+        const oldest = probeCache.keys().next().value
+        if (oldest !== undefined) probeCache.delete(oldest)
+      }
+      probeCache.set(file, { size: stat.size, mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, hash })
+    }
+  }
   return {
     path: file,
     name: path.basename(file),
     ext: path.extname(file).slice(1).toLowerCase(),
     size: stat.size,
     mtime: stat.mtimeMs,
-    hash: await hashFile(file)
+    hash
   }
 }
 

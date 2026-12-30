@@ -35,7 +35,7 @@ function check (render, selected) {
     '## 示例标题', '**加粗文本** *斜体* \x60a != b\x60 $x^2$ [[c2]]',
     code + 'c\nint a;\nint b;\n' + code,
     '1. 第一\n2. 第二\n3. 第三', table, '> 引用文字', '$$y^2$$'
-  ].join('\n\n'))
+  ].join('\n\n'), [{ citeId: 'c2', verified: true, corrected: false, page: 1, quote: '示例' }])
   function expect (text) {
     const actual = selected(root, range)
     if (actual !== text) throw Error(JSON.stringify({ expected: text, actual }))

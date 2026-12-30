@@ -72,8 +72,11 @@ interface NoteUi {
   draft: CaptureDraft | null
 
   requestFocus: (noteId: string, target: NoteFocusRequest['target'], blockId?: string) => void
+  clearFocus: (nonce: number) => void
   requestCaret: (noteId: string, offset: number) => void
+  clearCaret: (nonce: number) => void
   flashInsert: (noteId: string, blockId: string, from: number, to: number) => void
+  clearHighlight: (nonce: number) => void
   setFeedback: (feedback: CaptureFeedback | null) => void
   showUndo: (banner: UndoBanner | null) => void
   openSwitcher: () => void
@@ -101,8 +104,11 @@ export const useNoteUi = create<NoteUi>((set) => ({
   draft: null,
 
   requestFocus: (noteId, target, blockId) => set({ focus: { noteId, target, blockId, nonce: ++nonce } }),
-    requestCaret: (noteId, offset) => set({ caret: { noteId, offset, nonce: ++nonce } }),
+  clearFocus: (targetNonce) => set((s) => (s.focus?.nonce === targetNonce ? { focus: null } : s)),
+  requestCaret: (noteId, offset) => set({ caret: { noteId, offset, nonce: ++nonce } }),
+  clearCaret: (targetNonce) => set((s) => (s.caret?.nonce === targetNonce ? { caret: null } : s)),
   flashInsert: (noteId, blockId, from, to) => set({ highlight: { noteId, blockId, from, to, nonce: ++nonce } }),
+  clearHighlight: (targetNonce) => set((s) => (s.highlight?.nonce === targetNonce ? { highlight: null } : s)),
   setFeedback: (feedback) => set({ feedback }),
   showUndo: (undoBanner) => {
     clearTimeout(undoTimer)

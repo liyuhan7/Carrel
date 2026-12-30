@@ -41,12 +41,106 @@ hljs.registerLanguage('yml', yaml)
 hljs.registerLanguage('markdown', markdownLang)
 hljs.registerLanguage('md', markdownLang)
 
+export const CODE_LANGUAGES = [
+  { value: '', label: '纯文本' },
+  { value: 'python', label: 'Python' },
+  { value: 'javascript', label: 'JavaScript' },
+  { value: 'typescript', label: 'TypeScript' },
+  { value: 'c', label: 'C' },
+  { value: 'cpp', label: 'C++' },
+  { value: 'java', label: 'Java' },
+  { value: 'sql', label: 'SQL' },
+  { value: 'bash', label: 'Bash' },
+  { value: 'json', label: 'JSON' },
+  { value: 'html', label: 'HTML' },
+  { value: 'css', label: 'CSS' },
+  { value: 'go', label: 'Go' },
+  { value: 'rust', label: 'Rust' },
+  { value: 'yaml', label: 'YAML' },
+  { value: 'markdown', label: 'Markdown' }
+] as const
+
+const LANGUAGE_ALIASES: Record<string, string> = {
+  js: 'javascript',
+  ts: 'typescript',
+  py: 'python',
+  'c++': 'cpp',
+  sh: 'bash',
+  shell: 'bash',
+  xml: 'html',
+  rs: 'rust',
+  yml: 'yaml',
+  md: 'markdown'
+}
+
 function escapeCodeHtml (value: string): string {
   return value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
 }
 
+function decodeHtmlEntity (entity: string): string {
+  switch (entity) {
+    case '&lt;': return '<'
+    case '&gt;': return '>'
+    case '&amp;': return '&'
+    case '&quot;': return '"'
+    case '&#x27;':
+    case '&#39;':
+    case '&apos;': return "'"
+    default: {
+      const hex = entity.match(/^&#x([0-9a-f]+);$/i)
+      if (hex) return String.fromCodePoint(parseInt(hex[1], 16))
+      const dec = entity.match(/^&#(\d+);$/)
+      if (dec) return String.fromCodePoint(parseInt(dec[1], 10))
+      return entity
+    }
+  }
+}
+
 export function normalizeCodeLanguage (lang: string): string {
   return lang.trim().split(/\s+/)[0]?.toLowerCase() ?? ''
+}
+
+export function canonicalCodeLanguage (lang: string): string {
+  const normalized = normalizeCodeLanguage(lang)
+  return LANGUAGE_ALIASES[normalized] ?? normalized
+}
+
+export interface HighlightSpan {
+  from: number
+  to: number
+  className: string
+}
+
+/** Extracts inline highlight.js class spans with UTF-16 character offsets for ProseMirror decorations. */
+export function highlightCodeSpans (code: string, lang = ''): HighlightSpan[] {
+  const normalized = normalizeCodeLanguage(lang)
+  if (!code || !normalized || !hljs.getLanguage(normalized)) return []
+  let html = ''
+  try {
+    html = hljs.highlight(code, { language: normalized, ignoreIllegals: true }).value
+  } catch {
+    return []
+  }
+  const spans: HighlightSpan[] = []
+  const stack: Array<{ from: number; className: string }> = []
+  const tokenRe = /<span class="([^"]+)">|<\/span>|&(?:#x[0-9a-f]+|#\d+|[a-z]+);|[^<&]+|./gi
+  let offset = 0
+  for (const match of html.matchAll(tokenRe)) {
+    const token = match[0]
+    if (match[1] !== undefined) {
+      stack.push({ from: offset, className: match[1] })
+    } else if (token === '</span>') {
+      const open = stack.pop()
+      if (open && offset > open.from) {
+        spans.push({ from: open.from, to: offset, className: open.className })
+      }
+    } else if (token.startsWith('&') && token.endsWith(';')) {
+      offset += decodeHtmlEntity(token).length
+    } else {
+      offset += token.length
+    }
+  }
+  return spans
 }
 
 /** Highlights code with registered highlight.js grammars and falls back to escaped HTML. */

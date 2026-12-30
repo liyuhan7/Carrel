@@ -9,6 +9,8 @@ interface CourseListUi {
   reveal: (course: Course) => void
   pendingId: string | null
   clearPending: () => void
+  filesLayout: 'list' | 'grid'
+  setFilesLayout: (layout: 'list' | 'grid') => void
 }
 
 export const useCourseListUi = create<CourseListUi>(set => ({
@@ -19,5 +21,7 @@ export const useCourseListUi = create<CourseListUi>(set => ({
     pendingId: course.id
   })),
   pendingId: null,
-  clearPending: () => set({ pendingId: null })
+  clearPending: () => set({ pendingId: null }),
+  filesLayout: 'list',
+  setFilesLayout: (filesLayout) => set({ filesLayout })
 }))

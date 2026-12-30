@@ -5,7 +5,6 @@ import { TopBar } from './components/TopBar'
 import { QuickStart, steps } from './components/QuickStart'
 import { HomePage } from './components/HomePage'
 import { CoursesPage } from './components/CoursesPage'
-import { CoursePage } from './components/CoursePage'
 import { LibraryPage } from './components/LibraryPage'
 import { CourseOptions } from './components/CourseFilter'
 import { Select } from './components/Select'
@@ -246,8 +245,7 @@ export default function App () {
       <TopBar view={view} />
       <main className="view">
         {view === 'home' && <HomePage onTour={() => setTour(0)} />}
-        {view === 'courses' && <CoursesPage />}
-        {view === 'course' && <CoursePage />}
+        {(view === 'courses' || view === 'course') && <CoursesPage />}
         {view === 'workspace' && <Workspace touring={step >= 0} />}
         {view === 'library' && <LibraryPage onImport={() => setLibraryImport([])} />}
         {view === 'notes' && <NotesPage />}

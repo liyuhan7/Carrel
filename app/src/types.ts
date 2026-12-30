@@ -41,6 +41,7 @@ export interface Course {
   id: string
   name: string
   term?: string
+  coverId?: string
   color: string
   createdAt: number
   archivedAt?: number
@@ -528,6 +529,16 @@ export interface RewriteState extends RewriteTarget {
 
 export type ContextScope = 'selection' | 'page' | 'file'
 
+export interface SessionScrollState {
+  scrollTop: number
+  /** First visible message id inside the viewport for reflow-resilient restoration. */
+  anchorMessageId?: string
+  /** Offset from container top to anchor element top (px). */
+  anchorOffset?: number
+  /** True when the reader was parked near the bottom of the thread. */
+  atBottom: boolean
+}
+
 export interface WorkspaceState {
   tabs: string[]
   activeTab: string | null
@@ -550,6 +561,8 @@ export interface WorkspaceState {
   reasoningEffort?: ReasoningEffort
   /** null while composing a new session; set once the first message is sent. */
   activeSessionId: string | null
+  /** Last browsed scroll position per chat session, persisted across view switches and restarts. */
+  sessionScrolls?: Record<string, SessionScrollState>
   // >>> integration:note-capture-editing
   /** Recent note tabs, least recently used first; capped at five. */
   noteTabs?: string[]

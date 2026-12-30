@@ -9,7 +9,7 @@
 }
 .note-reader :is(h4,h5,h6) { margin: 0.9em 0 0.3em; font-size: 1em; color: var(--ink); }
 .note-reader pre {
-  background: #f6f5ef;
+  background: var(--surface-2);
   border: 1px solid var(--border-default);
   padding: 12px 14px;
   margin-block: 0.85em;
@@ -22,13 +22,13 @@
 .note-reader .katex { font-size: 1.06em; }
 .note-reader table { width: 100%; border-collapse: collapse; font-size: 0.93em; }
 .note-reader :is(th,td) { border: 1px solid var(--border-default); padding: 6px 9px; min-width: 4.5em; }
-.note-reader th { text-align: left; background: var(--brand-soft); }
+.note-reader th { text-align: left; background: var(--surface-2); }
 .note-reader img { max-width: 100%; border-radius: 6px; }
 .note-reader mark { background: var(--text-highlight); color: inherit; }
 .note-reader li.task-list-item { list-style: none; }
 .note-reader li.task-list-item > input { margin-left: -1.2em; accent-color: var(--brand-primary); }
 .note-reader .note-image-unavailable { color: var(--text-secondary); font-size: 0.88em; }
 .note-reader .ref-link:is([data-status=deleted],[data-status=missing],[data-status=orphaned]) {
-  color: #893e32;
+  color: var(--danger-text);
   border-style: dashed;
 }

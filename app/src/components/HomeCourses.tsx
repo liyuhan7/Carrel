@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useStore } from '../store'
 import { homeCourseCards } from '../courses/homeCourses'
-import { IconChevronLeft, IconChevronRight, IconPlus } from './Icons'
+import { CourseBook } from './CourseCover'
+import { IconChevronLeft, IconChevronRight } from './Icons'
 import { NewCourseDialog } from './NewCourseDialog'
 import { CourseTermBadge } from './TermSelect'
 
@@ -117,10 +118,6 @@ export function HomeCourses () {
       <div className="section-head">
         <h3 id="home-courses-heading">我的课程</h3>
         <div className="home-section-actions">
-          <button type="button" className="link icon-label" aria-haspopup="dialog" onClick={() => setCreating(true)}>
-            <IconPlus size={14} />新建课程
-          </button>
-          <button type="button" className="link" onClick={() => setView('courses')}>全部课程</button>
           {(!edges.start || !edges.end) && (
             <div className="course-scroll-controls">
               <button type="button" className="icon-btn" aria-label="上一门课程" disabled={edges.start} onClick={() => move(-1)}>
@@ -131,6 +128,10 @@ export function HomeCourses () {
               </button>
             </div>
           )}
+          <button type="button" className="link" aria-haspopup="dialog" onClick={() => setCreating(true)}>
+            新建课程
+          </button>
+          <button type="button" className="link" onClick={() => setView('courses')}>全部课程</button>
         </div>
       </div>
       {cards.length ? (
@@ -140,26 +141,29 @@ export function HomeCourses () {
           onKeyDown={navigate}
           onFocus={event => event.target.scrollIntoView({ inline: 'nearest', block: 'nearest' })}
         >
-          {cards.map(({ course, files, sessions, notes }) => (
+          {cards.map(({ course, files, notes }) => (
             <button
               key={course.id}
               type="button"
               className="course-book-card"
-              style={{ ['--spine-color' as string]: course.color }}
               title={course.name}
               onClick={() => openCourse(course.id)}
             >
-              <span className="course-book-top">
-                <img src="icons/feature-courses.png" className="course-book-icon" alt="" />
-                <CourseTermBadge term={course.term} />
+              <CourseBook course={course} />
+              <span className="course-book-info">
+                {cards.some(card => card.course !== course && card.course.name === course.name) &&
+                  <CourseTermBadge term={course.term} />}
+                <span className="course-book-name">{course.name}</span>
+                <span className="course-book-meta">{files} 资料 · {notes} 笔记</span>
               </span>
-              <span className="course-book-name">{course.name}</span>
-              <span className="course-book-meta">{files} 资料 · {sessions} 会话 · {notes} 笔记</span>
             </button>
           ))}
         </div>
       ) : (
-        <p className="muted">{courses.length ? '课程均已归档，可在「全部课程」中查看。' : '还没有课程，点击「新建课程」开始。'}</p>
+        <div className="home-slot-empty is-courses">
+          <p>{courses.length ? '课程均已归档' : '还没有课程'}</p>
+          <span>{courses.length ? '可在「全部课程」中查看或恢复已归档课程' : '点击右上角「新建课程」，按学期整理课件、笔记与会话'}</span>
+        </div>
       )}
       {creating && <NewCourseDialog onClose={() => setCreating(false)} onCreated={id => { created.current = id }} />}
     </section>

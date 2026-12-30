@@ -87,7 +87,7 @@ function termOrder (term: string): number {
 }
 
 /** Keep the original order within each semester. Archive is independent of dates. */
-export function groupCourses (courses: Course[], current: string) {
+export function groupCourses (courses: Course[], current: string, selectedId?: string | null) {
   const buckets = new Map<string, Course[]>()
   for (const course of courses) {
     const key = courseGroupKey(course)
@@ -108,5 +108,8 @@ export function groupCourses (courses: Course[], current: string) {
     .map(key => group(key, key, key === currentKey))
   if (buckets.has('other')) semesters.push(group('other', '其他学期'))
   if (buckets.has('unspecified')) semesters.push(group('unspecified', '未指定学期', true))
-  return { semesters, archived: group('archived', '已归档') }
+  const archived = group('archived', '已归档')
+  const selected = courses.find(course => course.id === selectedId)
+    ?? buckets.get(currentKey)?.[0] ?? semesters.find(item => item.courses.length)?.courses[0] ?? archived.courses[0]
+  return { semesters, archived, selected }
 }

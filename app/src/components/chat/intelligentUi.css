@@ -227,7 +227,7 @@
 .iui-seg-btn.is-active {
   background: var(--bg-paper);
   color: var(--text-primary);
-  box-shadow: 0 1px 2px rgba(38, 42, 36, 0.08);
+  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.08);
 }
 
 .iui-rich {
@@ -326,7 +326,7 @@
 .note-reader .iui-table tbody th {
   font-weight: 600;
   color: var(--text-primary);
-  background: rgba(250, 248, 243, 0.55);
+  background: var(--bg-inset);
   width: 24%;
 }
 
@@ -336,7 +336,7 @@
 .wysiwyg-prose .iui-table tr.is-highlight td,
 .note-reader .iui-table tr.is-highlight th,
 .note-reader .iui-table tr.is-highlight td {
-  background: rgba(244, 238, 225, 0.38);
+  background: color-mix(in srgb, var(--evidence-soft) 64%, transparent);
 }
 
 .msg-body .iui-table td.is-focused,
@@ -345,7 +345,7 @@
 .wysiwyg-prose .iui-table th.is-focused,
 .note-reader .iui-table td.is-focused,
 .note-reader .iui-table th.is-focused {
-  background: rgba(233, 238, 232, 0.65);
+  background: color-mix(in srgb, var(--brand-soft) 72%, transparent);
 }
 
 .iui-table td.is-dimmed {
@@ -369,7 +369,7 @@
 .iui-takeaway {
   padding: 9px 14px;
   border-top: 1px solid var(--divider);
-  background: rgba(233, 238, 232, 0.45);
+  background: var(--brand-wash);
   font-size: var(--type-control);
   color: var(--brand-strong);
   line-height: 1.55;
@@ -516,7 +516,7 @@
 }
 
 .iui-next-step:hover {
-  background: #dde6dc;
+  background: var(--brand-tab);
 }
 
 /* ---------- 4. Tabs widget ---------- */

@@ -63,7 +63,12 @@ test('failed text ledgers and mixed answers retain real warnings even when a cro
   const unresolved = messageCitationIndex({ ...cropAnswer, content: wrong.content, citations: wrong.citations,
     evidence: { ...cropAnswer.evidence, hasTextLedger: wrong.hasTextLedger } })
   assert.equal(unresolved.unverified, 1)
-  assert.match(renderAnswer(wrong.content, [], [], unresolved), /is-unverified/)
+  // Bare unresolved markers stay out of prose while keeping `unverified` intact for the bottom sources disclosure.
+  assert.doesNotMatch(renderAnswer(wrong.content, [], [], unresolved), /<button|\[\[c/)
+  // Explicit page references render as clickable page chips.
+  const pageFallback = renderAnswer('见原文 [[p31]]', [], docs.slice(0, 1))
+  assert.match(pageFallback, /class="cite is-page-ref"/)
+  assert.match(pageFallback, />P31<\/button>/)
   assert.equal(parseAnswerMulti('只有图中数据', docs).hasTextLedger, false)
   const mixed = messageCitationIndex({ ...cropAnswer,
     citations: [{ page: 31, fileId: 'one', quote: '表格上方文字', verified: true, citeId: 'c1' }] })

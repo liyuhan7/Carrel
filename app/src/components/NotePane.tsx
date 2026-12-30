@@ -1,8 +1,8 @@
 import { showRelationEntries } from './relationVisibility'
-import { useMemo } from 'react'
+import { useMemo, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
-import { IconChevronRight, IconSearch } from './Icons'
+import { IconNotes, IconPaneCollapse, IconSearch } from './Icons'
 // >>> integration:note-capture-editing
 import { NoteModuleHost, NoteTabs } from '../notes/NoteModuleHost'
 import { useNoteUi } from '../notes/ui'
@@ -10,9 +10,20 @@ import { openNewNote } from '../notes/openNote'
 import { relationsForDocument } from '../shared/services/relations'
 // <<< integration:note-capture-editing
 
-export function NotePane ({ collapsed, canCollapse = true, onExpand, onCollapse }: {
+export function NotePane ({
+  collapsed,
+  canCollapse = true,
+  dragHandle,
+  onHeaderPointerDown,
+  onRailPointerDown,
+  onExpand,
+  onCollapse
+}: {
   collapsed: boolean
   canCollapse?: boolean
+  dragHandle?: ReactNode
+  onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
+  onRailPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void
   onExpand: () => void
   onCollapse: () => void
 }) {
@@ -52,7 +63,7 @@ export function NotePane ({ collapsed, canCollapse = true, onExpand, onCollapse 
         {/* >>> integration:note-capture-editing */}
         <NoteModuleHost />
         {/* <<< integration:note-capture-editing */}
-        <button type="button" className="pane-rail" onClick={onExpand} title="展开笔记">
+        <button type="button" className="pane-rail" onPointerDown={onRailPointerDown} onClick={onExpand} title="展开笔记">
           <span>个人笔记</span>
         </button>
       </>
@@ -64,6 +75,8 @@ export function NotePane ({ collapsed, canCollapse = true, onExpand, onCollapse 
       {/* >>> integration:note-capture-editing */}
       <NoteModuleHost />
       <NoteTabs
+        leading={dragHandle}
+        onHeaderPointerDown={onHeaderPointerDown}
         trailing={
           <>
             <button
@@ -83,7 +96,7 @@ export function NotePane ({ collapsed, canCollapse = true, onExpand, onCollapse 
               aria-label="收起笔记区"
               onClick={onCollapse}
             >
-              <IconChevronRight size={14} />
+              <IconPaneCollapse size={15} />
             </button>
           </>
         }
@@ -125,7 +138,9 @@ export function NotePane ({ collapsed, canCollapse = true, onExpand, onCollapse 
         <NoteEditor note={note} variant="pane" />
       ) : (
         <div className="doc-empty">
-          <img src="icons/empty-notes.png" className="empty-spot-icon is-compact" alt="" />
+          <span className="empty-spot-mark" aria-hidden="true">
+            <IconNotes size={20} />
+          </span>
           <p>{notes.length ? '当前没有打开的笔记' : '还没有笔记。'}</p>
           <div className="row">
             {notes.length > 0 && (

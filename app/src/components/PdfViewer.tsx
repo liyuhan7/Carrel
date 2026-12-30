@@ -28,6 +28,7 @@ import {
 } from '../lib/textLayer'
 import type { FileRec, Rect } from '../types'
 import { scrollPosition, type ScrollPosition } from '../reader/readingProgress'
+import { visibleRenderRange, type PageSpan } from '../reader/pdfWindow'
 // >>> integration:course-reading-annotation
 import type { Point, ShapeGeometry } from '../shared/contracts/content'
 import { normalizeRect, pointFromClient } from '../reader/geometry'
@@ -181,6 +182,7 @@ export function PdfViewer ({
   const [hostWidth, setHostWidth] = useState(0)
   const [infos, setInfos] = useState<PageInfo[]>([])
   const [current, setCurrent] = useState(page)
+  const [renderRange, setRenderRange] = useState<[number, number]>(() => [Math.max(1, page - RENDER_WINDOW), page + RENDER_WINDOW])
   const [surfaceTick, setSurfaceTick] = useState(0)
   const [drag, setDrag] = useState<DragState | null>(null)
 
@@ -260,6 +262,20 @@ export function PdfViewer ({
     reportPage(target)
   }, [reportPage])
 
+  const updateRenderRange = useCallback((host: HTMLDivElement, hostBox: DOMRect, fallbackPage: number) => {
+    const spans: PageSpan[] = []
+    for (const info of infosRef.current) {
+      const element = pageEls.current.get(info.page)
+      if (!element) continue
+      const box = element.getBoundingClientRect()
+      const top = box.top - hostBox.top + host.scrollTop
+      spans.push({ page: info.page, top, bottom: top + box.height })
+    }
+    if (!spans.length) return
+    const next = visibleRenderRange(spans, host.scrollTop, host.scrollTop + host.clientHeight, fallbackPage, RENDER_WINDOW)
+    setRenderRange((prev) => (prev[0] === next[0] && prev[1] === next[1] ? prev : next))
+  }, [])
+
   /** Derive the visible page from the scroll offset and remember the anchor. */
   const measure = useCallback((expectedPage?: number) => {
     const host = hostRef.current
@@ -270,15 +286,16 @@ export function PdfViewer ({
     // The page that owns the top of the viewport is the one being read; a jump
     // to a page lands on that page instead of its neighbour.
     const probe = host.scrollTop + host.clientHeight * 0.12
+    const spans: PageSpan[] = []
     let found = 0
     for (const info of infosRef.current) {
       const element = pageEls.current.get(info.page)
       if (!element) continue
       const box = element.getBoundingClientRect()
       const top = box.top - hostBox.top + host.scrollTop
-      if (top > probe) break
-      found = info.page
-      if (probe < top + box.height) break
+      spans.push({ page: info.page, top, bottom: top + box.height })
+      if (!found && top <= probe && probe < top + box.height) found = info.page
+      else if (top <= probe) found = info.page
     }
     if (!found) found = infosRef.current[0]?.page ?? 1
     // A short last page can end above the probe; at the bottom it is the page read.
@@ -289,6 +306,10 @@ export function PdfViewer ({
     // A changed viewport can map a saved ratio to another page. Never publish
     // that tentative page before the initial position has been validated.
     if (expectedPage !== undefined && found !== expectedPage) return false
+    if (spans.length) {
+      const next = visibleRenderRange(spans, host.scrollTop, host.scrollTop + host.clientHeight, found, RENDER_WINDOW)
+      setRenderRange((prev) => (prev[0] === next[0] && prev[1] === next[1] ? prev : next))
+    }
     const anchorElement = pageEls.current.get(found)
     if (anchorElement) {
       anchorRef.current = centreAnchor(host, hostBox, found, anchorElement)
@@ -314,9 +335,10 @@ export function PdfViewer ({
     const top = element.getBoundingClientRect().top - hostBox.top + host.scrollTop
     host.scrollTop = Math.max(0, top - PAGE_TOP_MARGIN)
     anchorRef.current = centreAnchor(host, hostBox, target, element)
+    updateRenderRange(host, hostBox, target)
     activate(target)
     return true
-  }, [activate])
+  }, [activate, updateRenderRange])
 
   const targetPdfPath = pdfPath || file.path
 
@@ -333,6 +355,7 @@ export function PdfViewer ({
     pageEls.current.clear()
     currentRef.current = pageRef.current
     setCurrent(pageRef.current)
+    setRenderRange([Math.max(1, pageRef.current - RENDER_WINDOW), pageRef.current + RENDER_WINDOW])
     ;(async () => {
       try {
         let loaded = cachedPdf(file.id)
@@ -377,8 +400,8 @@ export function PdfViewer ({
     setHostWidth(host.clientWidth)
     const observer = new ResizeObserver(() => {
       setHostWidth(host.clientWidth)
-      // Changing only the height may make a single page fit without a scroll event.
-      if (placedRef.current && infosRef.current.length === 1 && host.clientWidth === layoutRef.current.hostWidth) measure()
+      // Height changes can reveal additional landscape slides (or make a single page fit) without firing scroll.
+      if (placedRef.current && host.clientWidth === layoutRef.current.hostWidth) measure()
     })
     observer.observe(host)
     return () => observer.disconnect()
@@ -548,6 +571,13 @@ export function PdfViewer ({
     return host.scrollWidth - host.clientWidth > 1
   }
 
+  const blurOutsideEditor = () => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && !hostRef.current?.contains(active)) {
+      active.blur()
+    }
+  }
+
   const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
     const host = hostRef.current
     if (!host) return false
@@ -560,6 +590,7 @@ export function PdfViewer ({
       top: host.scrollTop
     }
     setPanning(true)
+    blurOutsideEditor()
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     return true
@@ -586,6 +617,7 @@ export function PdfViewer ({
       if (!pageElement || event.button !== 0) return
       const targetPage = Number(pageElement.dataset.pdfPage)
       if (!Number.isFinite(targetPage)) return
+      blurOutsideEditor()
       event.preventDefault()
       activate(targetPage)
       const point = pointFromClient(pageElement.getBoundingClientRect(), event.clientX, event.clientY)
@@ -620,6 +652,7 @@ export function PdfViewer ({
       if (canPan()) startPan(event)
       return
     }
+    blurOutsideEditor()
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     if (clicks >= 2) {
@@ -798,6 +831,7 @@ export function PdfViewer ({
       onPointerUp={handlePointerUp}
       onPointerCancel={() => {
         panRef.current = null
+        selectDragRef.current = null
         setPanning(false)
         setDrag(null)
       }}
@@ -810,7 +844,7 @@ export function PdfViewer ({
               doc={doc}
               info={info}
               scale={scaleFor(info, hostWidth, zoom)}
-              active={Math.abs(info.page - current) <= RENDER_WINDOW}
+              active={info.page >= renderRange[0] && info.page <= renderRange[1]}
               regionTool={regionTool}
               tool={tool}
               searchTerm={searchTerm ?? ''}

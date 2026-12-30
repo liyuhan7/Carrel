@@ -4,8 +4,11 @@ import {
   PANE_COLLAPSED_SIZE,
   PANE_DEFAULT_SIZES,
   PANE_MIN_SIZE,
+  PANE_ORDER_DEFAULT,
   collapsePaneLayout,
-  expandPaneLayout
+  expandPaneLayout,
+  isValidPaneOrder,
+  movePaneOrder
 } from '../src/lib/workspaceLayout.ts'
 
 const sum = (t) => Math.round((t[0] + t[1] + t[2]) * 100) / 100
@@ -59,4 +62,33 @@ test('expanding a collapsed pane never expands another collapsed sibling', () =>
   assert.ok(next[0] >= PANE_MIN_SIZE)
   assert.ok(next[2] >= PANE_MIN_SIZE)
   assert.equal(sum(next), 100)
+})
+
+test('movePaneOrder supports all 6 left-to-right arrangements and validates persisted orders', () => {
+  assert.deepEqual(movePaneOrder(PANE_ORDER_DEFAULT, 'notes', 0), ['notes', 'reader', 'ai'])
+  assert.deepEqual(movePaneOrder(PANE_ORDER_DEFAULT, 'notes', 1), ['reader', 'notes', 'ai'])
+  assert.deepEqual(movePaneOrder(PANE_ORDER_DEFAULT, 'reader', 2), ['ai', 'notes', 'reader'])
+  assert.deepEqual(movePaneOrder(PANE_ORDER_DEFAULT, 'ai', 0), ['ai', 'reader', 'notes'])
+  assert.deepEqual(movePaneOrder(PANE_ORDER_DEFAULT, 'ai', 2), ['reader', 'notes', 'ai'])
+  assert.deepEqual(movePaneOrder(['notes', 'reader', 'ai'], 'reader', 2), ['notes', 'ai', 'reader'])
+  assert.deepEqual(movePaneOrder(PANE_ORDER_DEFAULT, 'ai', 1), ['reader', 'ai', 'notes'])
+
+  assert.equal(isValidPaneOrder(['notes', 'ai', 'reader']), true)
+  assert.equal(isValidPaneOrder(['notes', 'notes', 'reader']), false)
+  assert.equal(isValidPaneOrder(['notes', 'reader']), false)
+  assert.equal(isValidPaneOrder('reader,ai,notes'), false)
+})
+
+test('collapsePaneLayout and expandPaneLayout honor reordered pane arrays', () => {
+  const order = ['notes', 'reader', 'ai']
+  const afterNotes = collapsePaneLayout([26, 46, 28], { reader: false, ai: false, notes: false }, 'notes', order)
+  assert.ok(afterNotes)
+  assert.equal(afterNotes[0], PANE_COLLAPSED_SIZE)
+  assert.ok(afterNotes[1] > 46 && afterNotes[2] > 28)
+  assert.equal(sum(afterNotes), 100)
+
+  const expanded = expandPaneLayout(afterNotes, { reader: false, ai: false, notes: true }, PANE_DEFAULT_SIZES, 'notes', order)
+  assert.ok(expanded)
+  assert.ok(expanded[0] >= PANE_MIN_SIZE)
+  assert.equal(sum(expanded), 100)
 })

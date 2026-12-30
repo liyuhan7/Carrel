@@ -4,14 +4,21 @@
 // 3. MathBlockNode  — `$$latex$$` live KaTeX display formula with inline editor
 // 4. NoteImageNode  — `![alt](note-asset:id)` local-first image resolved from userData/note-assets
 // 5. CarrelUiNode   — `carrel-ui` interactive card with plain-text editor
+// 6. NoteCodeBlockNode — fenced code block with language selector, copy button, and live highlight.js decorations
 
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useStore } from '../store'
 import { AnnotationSource, AnnotationSources } from './AnnotationSource'
 import { IconClose, IconSource, IconTrash } from '../components/Icons'
 import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core'
-import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
+import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
+import CodeBlock from '@tiptap/extension-code-block'
 import Image from '@tiptap/extension-image'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import katex from 'katex'
+import { CODE_LANGUAGES, canonicalCodeLanguage, highlightCodeSpans } from '../lib/highlight'
 import { resolveNoteImageUrl } from './noteImageCache'
 import type { SourceStatusInput } from './sourceStatus'
 import { sourceStatus } from './sourceStatus'
@@ -36,7 +43,18 @@ function CsRefView ({ node, extension, deleteNode, selected }: NodeViewProps) {
   const opts = extension.options as CsRefOptions
   const statusInput = opts.getStatusInput()
   const view = sourceStatus(linkId, statusInput)
-  const displayLabel = fallbackLabel || view.label
+  const liveSessionTitle = useStore((s) =>
+    view.resource?.kind === 'conversation'
+      ? s.sessions.find((session) => session.id === view.resource?.sourceId)?.title
+      : undefined
+  )
+  const liveConversationLabel = liveSessionTitle && view.resource?.kind === 'conversation' && view.status === 'ok'
+    ? `${liveSessionTitle} · 回答`
+    : null
+  const displayLabel = liveConversationLabel && fallbackLabel.endsWith(' · 回答')
+    ? liveConversationLabel
+    : (fallbackLabel || view.label)
+  const displayTitle = liveConversationLabel ?? view.title
   const annotation = useContext(AnnotationSources).get(linkId)
 
   return (
@@ -46,7 +64,7 @@ function CsRefView ({ node, extension, deleteNode, selected }: NodeViewProps) {
           type="button"
           className={`wysiwyg-csref is-${view.status}`}
           data-ref={linkId}
-          title={view.title}
+          title={displayTitle}
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             e.preventDefault()
@@ -367,17 +385,29 @@ function NoteImageView ({ node, deleteNode, selected, extension }: NodeViewProps
 
   return (
     <NodeViewWrapper className={`wysiwyg-image-wrap${selected ? ' is-selected' : ''}`} contentEditable={false}>
-      <figure className="wysiwyg-image-figure">
+      <figure className="wysiwyg-image-figure" data-drag-handle="">
+        <span className="wysiwyg-image-drag" aria-hidden="true" title="拖动调整图片位置">⋮⋮</span>
         {failed ? (
           <div className="wysiwyg-image-fallback">本地图片缺失或无法读取</div>
         ) : resolved && ref ? (
-          <button type="button" className="region-image-link" data-ref={ref} title="回到课件框选位置"
-            onMouseDown={event => event.preventDefault()}
-            onClick={() => extension.options.onOpenRef(ref)}>
-            <img src={resolved} alt={alt || '框选截图'} className="wysiwyg-image" />
-          </button>
+          <div
+            role="button"
+            tabIndex={0}
+            className="region-image-link"
+            data-ref={ref}
+            title="点击回到课件框选位置，拖动调整位置"
+            onClick={() => extension.options.onOpenRef(ref)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault()
+                extension.options.onOpenRef(ref)
+              }
+            }}
+          >
+            <img src={resolved} alt={alt || '框选截图'} className="wysiwyg-image" draggable={false} />
+          </div>
         ) : resolved ? (
-          <img src={resolved} alt={alt || '笔记图片'} className="wysiwyg-image" />
+          <img src={resolved} alt={alt || '笔记图片'} className="wysiwyg-image" draggable={false} />
         ) : (
           <div className="wysiwyg-image-loading">加载图片…</div>
         )}
@@ -386,7 +416,12 @@ function NoteImageView ({ node, deleteNode, selected, extension }: NodeViewProps
           className="wysiwyg-image-del"
           title="删除图片"
           aria-label="删除图片"
-          onClick={() => deleteNode()}
+          draggable={false}
+          onMouseDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            deleteNode()
+          }}
         >
           <IconTrash size={14} />
         </button>
@@ -657,5 +692,111 @@ export const CarrelUiNode = Node.create<CarrelUiOptions>({
       },
       ignoreMutation: () => true
     })
+  }
+})
+
+// ─── 6. NoteCodeBlockNode (Language Picker + Copy + highlight.js) ─────────
+
+const codeHighlightKey = new PluginKey<DecorationSet>('noteCodeHighlight')
+
+function buildCodeDecorations (doc: ProseMirrorNode, nodeName: string): DecorationSet {
+  const decorations: Decoration[] = []
+  doc.descendants((node, pos) => {
+    if (node.type.name !== nodeName) return
+    const lang = String(node.attrs?.language ?? '')
+    if (!lang || !node.textContent) return
+    for (const span of highlightCodeSpans(node.textContent, lang)) {
+      const from = pos + 1 + span.from
+      const to = pos + 1 + span.to
+      if (from >= pos + 1 && to <= pos + node.nodeSize - 1 && to > from) {
+        decorations.push(Decoration.inline(from, to, { class: span.className }))
+      }
+    }
+  })
+  return DecorationSet.create(doc, decorations)
+}
+
+function NoteCodeBlockView ({ node, updateAttributes }: NodeViewProps) {
+  const rawLang = String(node.attrs.language ?? '')
+  const canonical = canonicalCodeLanguage(rawLang)
+  const known = CODE_LANGUAGES.some((item) => item.value === canonical)
+  const [copied, setCopied] = useState(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => {
+    if (timerRef.current) clearTimeout(timerRef.current)
+  }, [])
+
+  const copyCode = () => {
+    const markCopied = () => {
+      setCopied(true)
+      if (timerRef.current) clearTimeout(timerRef.current)
+      timerRef.current = setTimeout(() => setCopied(false), 1500)
+    }
+    const text = node.textContent
+    void navigator.clipboard?.writeText(text).then(markCopied).catch(() => {
+      try {
+        const area = document.createElement('textarea')
+        area.value = text
+        area.style.position = 'fixed'
+        area.style.opacity = '0'
+        document.body.appendChild(area)
+        area.select()
+        if (document.execCommand('copy')) markCopied()
+        area.remove()
+      } catch {}
+    })
+  }
+
+  return (
+    <NodeViewWrapper className="wysiwyg-code-block">
+      <div className="wysiwyg-code-head" contentEditable={false}>
+        <select
+          className="wysiwyg-code-lang"
+          aria-label="代码语言"
+          value={known ? canonical : rawLang}
+          onMouseDown={(event) => event.stopPropagation()}
+          onChange={(event) => updateAttributes({ language: event.target.value || null })}
+        >
+          {!known && rawLang ? <option value={rawLang}>{rawLang}</option> : null}
+          {CODE_LANGUAGES.map((item) => (
+            <option key={item.value || 'plain'} value={item.value}>{item.label}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="wysiwyg-code-copy"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={copyCode}
+        >
+          {copied ? '已复制' : '复制'}
+        </button>
+      </div>
+      <pre className="hljs"><NodeViewContent className="wysiwyg-code-content" /></pre>
+    </NodeViewWrapper>
+  )
+}
+
+export const NoteCodeBlockNode = CodeBlock.extend({
+  addNodeView () {
+    return ReactNodeViewRenderer(NoteCodeBlockView)
+  },
+
+  addProseMirrorPlugins () {
+    const parentPlugins = this.parent?.() ?? []
+    const nodeName = this.name
+    const highlightPlugin = new Plugin<DecorationSet>({
+      key: codeHighlightKey,
+      state: {
+        init: (_, state) => buildCodeDecorations(state.doc, nodeName),
+        apply: (tr, old) => (tr.docChanged ? buildCodeDecorations(tr.doc, nodeName) : old)
+      },
+      props: {
+        decorations (state) {
+          return codeHighlightKey.getState(state)
+        }
+      }
+    })
+    return [...parentPlugins, highlightPlugin]
   }
 })

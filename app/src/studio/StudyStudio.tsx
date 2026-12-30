@@ -14,7 +14,7 @@ import { useResume } from '../navigation/useResume'
 import { activeRoute, authReady } from '../lib/providers'
 import { allocateBudget } from '../lib/contextEngine'
 import { currentDraft } from '../courses/questionDrafts'
-import { uid } from '../lib/format'
+import { displayFileName, uid } from '../lib/format'
 import { capturePlacement } from '../notes/capture'
 import { openNoteAt } from '../notes/openNote'
 import type { NoteSourceCandidate } from '../notes/contracts'
@@ -262,10 +262,10 @@ export function StudyStudio ({
 
   const checkedFiles = checked?.selection === pickedFiles ? checked.files : []
   const unreadable = checkedFiles.find(f => !f.pages.some(page => page.trim()))
-  const sourceHint = isDemoModel ? '在「模型服务」中启用并授权可用模型，即可用所选资料生成。'
-    : pickedFiles.length !== checkedFiles.length ? '正在检查所选课件的正文…'
-    : unreadable ? '《' + unreadable.name + '》没有可读正文，请取消勾选或更换课件。'
-    : !checkedFiles.length && !pickedNotes.length ? '请勾选至少一份有正文的课件或笔记。' : ''
+  const sourceHint = isDemoModel ? '配置模型后可基于资料生成'
+    : pickedFiles.length !== checkedFiles.length ? '正在读取所选课件…'
+    : unreadable ? '《' + unreadable.name + '》无可读正文，请取消勾选'
+    : !checkedFiles.length && !pickedNotes.length ? '请先勾选左侧资料或笔记' : ''
   const generationHint = sourceHint || (tab === 'quiz' && choiceCount + conceptCount + scenarioCount === 0
     ? '请至少设置一道题。' : '')
 
@@ -697,26 +697,40 @@ export function StudyStudio ({
 
   const generationActions = (sidebar = false) => {
     const size = sidebar ? ' btn-small' : ''
-    const demo = (
-      <button type="button" className={'btn' + (isDemoModel ? ' btn-primary' : '') + size}
-        disabled={generating}
-        onClick={() => tab === 'quiz' ? void handleGenerateQuiz(undefined, true) : void handleGenerateMindMap(true)}>
-        体验 HCI 演示{savedKind}
-      </button>
-    )
+    const showDemo = !sidebar && (isDemoModel || (courseFiles.length === 0 && courseNotes.length === 0))
     const generate = (
-      <button type="button" className={'btn' + (isDemoModel ? '' : ' btn-primary') + size}
+      <button type="button" className={'btn btn-primary' + size}
         aria-busy={generating} disabled={generating || !!generationHint}
         onClick={() => tab === 'quiz' ? void handleGenerateQuiz() : void handleGenerateMindMap()}>
         {generating ? '生成中…' : tab === 'quiz' ? '生成自测题库' : '生成知识导图'}
       </button>
     )
+    const demo = showDemo ? (
+      <button type="button" className="btn btn-ghost"
+        disabled={generating}
+        onClick={() => tab === 'quiz' ? void handleGenerateQuiz(undefined, true) : void handleGenerateMindMap(true)}>
+        体验示例
+      </button>
+    ) : null
+    const showHint = Boolean(generationHint) && (!sidebar || Boolean(tab === 'quiz' ? activeQuiz : activeMap))
     return <>
       <div className={sidebar ? 'studio-gen-actions' : 'studio-blank-actions'}>
-        {isDemoModel ? demo : generate}
-        {isDemoModel ? generate : demo}
+        {generate}
+        {demo}
       </div>
-      {generationHint && <p className="hint studio-gen-hint">{generationHint}</p>}
+      {showHint && (
+        <p className="hint studio-gen-hint">
+          {generationHint}
+          {isDemoModel ? (
+            <>
+              {' '}
+              <button type="button" className="link" onClick={() => useStore.getState().openSettings()}>
+                去配置模型服务 →
+              </button>
+            </>
+          ) : null}
+        </p>
+      )}
     </>
   }
 
@@ -818,7 +832,7 @@ export function StudyStudio ({
                     onChange={() => toggleId(selectedFileIds, f.id, setSelectedFileIds)}
                   />
                   <span className="studio-src-tag">课件</span>
-                  <span className="studio-src-name">{f.missing ? '文件缺失 · ' : ''}{f.name}</span>
+                  <span className="studio-src-name" title={f.name}>{f.missing ? '文件缺失 · ' : ''}{displayFileName(f.name)}</span>
                 </label>
               ))}
               {courseNotes.map((n) => (
@@ -834,7 +848,7 @@ export function StudyStudio ({
                 </label>
               ))}
               {courseFiles.length === 0 && courseNotes.length === 0 ? (
-                <p className="studio-side-empty">暂无资料或笔记，可直接体验内置 HCI 演示样例。</p>
+                <p className="studio-side-empty">当前课程暂无资料或笔记</p>
               ) : null}
             </div>
           </section>
@@ -844,7 +858,7 @@ export function StudyStudio ({
               className="studio-topic-input"
               value={focusTopic}
               onChange={(e) => setFocusTopic(e.target.value)}
-              placeholder="聚焦主题（可选，如：启发式评估）"
+              placeholder="聚焦主题（可选）"
             />
             {tab === 'quiz' ? (
               <div className="studio-counts">
@@ -863,7 +877,7 @@ export function StudyStudio ({
             </div>
             <div className="studio-saved-list">
               {savedItems.length === 0 ? (
-                <p className="studio-side-empty">生成或载入演示后，{savedKind}会保存在这里。</p>
+                <p className="studio-side-empty">暂无已保存{savedKind}</p>
               ) : savedItems.map(item => {
                 const { id, title } = item
                 const active = tab === 'quiz' ? activeQuiz : activeMap
@@ -919,10 +933,8 @@ export function StudyStudio ({
               />
             ) : (
               <div className="studio-blank">
-                <h4>课程自测题库</h4>
-                <p>{isDemoModel
-                  ? '内置题库不使用你的资料。可以直接作答、查看解析，或用本地要点比对检查主观题。'
-                  : '勾选左侧课件或笔记，生成选择题、概念题与情景题。也可以先体验内置样例。'}</p>
+                <h4>自测题库</h4>
+                <p>{isDemoModel ? '配置模型后可基于课件出题' : '选择左侧资料后即可生成题目'}</p>
                 {generationActions()}
               </div>
             )
@@ -940,10 +952,8 @@ export function StudyStudio ({
               />
             ) : (
               <div className="studio-blank">
-                <h4>交互式知识脉络导图</h4>
-                <p>{isDemoModel
-                  ? '内置导图不使用你的资料。展开分支、查看节点摘要，或把一个分支摘录到笔记。'
-                  : '勾选左侧课件或笔记，生成知识导图。带有已核实来源的节点可以跳回原文。'}</p>
+                <h4>知识导图</h4>
+                <p>{isDemoModel ? '配置模型后可基于课件生成' : '选择左侧资料后即可梳理知识结构'}</p>
                 {generationActions()}
               </div>
             )

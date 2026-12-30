@@ -1,14 +1,14 @@
 /* Carrel — Quiet Desk Theme Layer
    Refines paper micro-texture, surface elevation ("surfaces over borders"),
-   warm ochre-gold book-spine motif, low-saturation mineral type badges,
+   quote & citation accents, low-saturation mineral type badges,
    editorial typography, and unified icon alignment.
-   Brand tokens preserved: primary #4f6858, evidence #d9c49c / #f4eee1. */
+   Brand tokens and neutral surfaces live in styles.css and themes.css. */
 
 :root {
   /* ~2.2% monochrome paper fiber micro-grain (inline SVG, zero network requests) */
   --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.024'/%3E%3C/svg%3E");
 
-  --desk-spine-gradient: linear-gradient(180deg, #e1cfa9 0%, var(--accent-gold) 55%, #ccb385 100%);
+  --desk-spine-gradient: linear-gradient(180deg, var(--evidence-border) 0%, var(--accent-gold) 55%, var(--evidence-hover-border) 100%);
 }
 
 /* ---------- 1. Paper micro-texture on desk & reading stages ---------- */
@@ -25,10 +25,6 @@
 }
 
 /* ---------- 2. Quiet desk hierarchy (surfaces over borders) ---------- */
-
-.app .topbar {
-  border-bottom-color: var(--border-surface);
-}
 
 .app .ws-head {
   border-bottom-color: var(--border-surface);
@@ -60,55 +56,14 @@
   border-bottom-color: var(--border-surface);
 }
 
-/* Home continue reading card + recessed thumbnail stage */
-.app .home .continue-card {
-  position: relative;
-  overflow: hidden;
-  background-color: var(--bg-surface);
-  border-color: var(--border-surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.app .home .continue-thumb-stage {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-3);
-  border-radius: var(--radius-button);
-  background-color: var(--bg-pdf-stage);
-  background-image: var(--paper-grain);
-  background-size: 160px 160px;
-  box-shadow: inset 0 1px 2px rgba(38, 42, 36, 0.07);
-}
-
-.app .home .continue-thumb-stage .continue-thumb {
-  border: 0;
-  border-radius: 3px;
-  background: var(--bg-paper);
-  box-shadow: 0 2px 7px rgba(38, 42, 36, 0.13), 0 1px 2px rgba(38, 42, 36, 0.08);
-}
-
-.app .home .continue-card::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 5px;
-  background: var(--brand-primary);
-  opacity: 0.68;
-  pointer-events: none;
-}
-
-/* ---------- 3. Warm ochre-gold accents ---------- */
+/* ---------- 3. Theme-harmonized quote & citation accents ---------- */
 
 .app .note-preview blockquote,
 .app .md-page blockquote,
 .app .msg-body blockquote,
 .app .capture-quote {
   border-left: 3px solid var(--accent-gold);
-  background: linear-gradient(90deg, rgba(244, 238, 225, 0.68) 0%, rgba(244, 238, 225, 0.22) 100%);
+  background: linear-gradient(90deg, var(--evidence-soft) 0%, color-mix(in srgb, var(--evidence-soft) 24%, transparent) 100%);
   border-radius: 0 7px 7px 0;
   padding: 8px 14px;
   color: var(--ink-2);
@@ -117,7 +72,7 @@
 .app .note-preview .ref-link,
 .app .ref-chip,
 .app .cite.is-verified {
-  border-color: rgba(217, 196, 156, 0.72);
+  border-color: var(--evidence-border);
   border-left: 2.5px solid var(--accent-gold);
   background: var(--evidence-soft);
   color: var(--evidence-text);
@@ -128,7 +83,7 @@
 .app .cite.is-verified:hover {
   background: var(--evidence-hover);
   border-color: var(--evidence-hover-border);
-  border-left-color: #c3a46d;
+  border-left-color: var(--evidence-hover-border);
 }
 
 .app :is(.note-preview .ref-link, .ref-chip):is(.is-missing, .is-deleted, .is-orphaned) {
@@ -181,14 +136,14 @@
 .app .type-badge.type-image {
   background: var(--brand-soft);
   color: var(--brand-primary);
-  border-color: rgba(79, 104, 88, 0.16);
+  border-color: var(--brand-border);
 }
 
 /* 暖石 Neutral Chalk */
 .app .type-badge.type-other {
-  background: #efede7;
+  background: var(--surface-2);
   color: var(--muted);
-  border-color: rgba(98, 105, 97, 0.14);
+  border-color: var(--border-surface);
 }
 
 /* ---------- 5. Editorial typography & readability ---------- */
@@ -223,7 +178,6 @@
 .app .continue-main h2,
 .app .empty-hero h2,
 .app .detail-title,
-.app .note-preview-title,
 .app .doc-empty h2 {
   text-wrap: balance;
 }
@@ -255,10 +209,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-}
-
-.app .topbar-search-btn {
-  gap: 5px;
 }
 
 .app .icon-btn,
@@ -305,41 +255,25 @@
   line-height: 1;
 }
 
-.app .empty-spot-icon {
-  width: 96px;
-  height: 96px;
-  object-fit: contain;
-  display: block;
+.app .empty-spot-mark {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--border-surface);
+  color: var(--brand-primary);
   margin-bottom: 10px;
-  opacity: 0.94;
-  user-select: none;
-  pointer-events: none;
-  filter: drop-shadow(0 6px 14px rgba(38, 42, 36, 0.08));
-}
-.app .empty-spot-icon.is-compact {
-  width: 58px;
-  height: 58px;
-  margin-bottom: 8px;
 }
 
 /* ---------- 7. Brand emblem, doc icons, AI welcome & settings demo ---------- */
 
-.app .brand {
-  gap: 8px;
-}
-.app .brand-emblem {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
-  display: block;
-  flex: 0 0 28px;
-  filter: drop-shadow(0 1px 2px rgba(38, 42, 36, 0.1));
-}
 
 .app .doc-kind-icon {
   display: block;
   flex: 0 0 auto;
-  object-fit: contain;
 }
 
 .app .file-row .file-name {
@@ -373,14 +307,22 @@
   padding: 18px 16px 16px;
   border: 1px solid var(--border-surface);
   border-radius: var(--radius-card);
-  background: linear-gradient(180deg, var(--bg-surface) 0%, #f6f3ec 100%);
+  background: linear-gradient(180deg, var(--bg-paper) 0%, var(--bg-app) 100%);
   box-shadow: var(--shadow-sm);
 }
-.app .ai-welcome-icon {
-  width: 54px;
-  height: 54px;
-  object-fit: contain;
-  margin-bottom: 8px;
+.app .ai-welcome-mark {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--brand-rail);
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 10px;
+}
+.app .ai-welcome-mark svg {
+  display: block;
 }
 .app .ai-welcome h4 {
   margin: 0;
@@ -416,336 +358,190 @@
   color: var(--ink-2);
   font-size: var(--type-meta);
 }
-.app .ai-welcome-pillars img {
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
+.app .ai-welcome-pillars svg {
+  color: var(--brand-primary);
 }
 
 .app .modal.settings-modal .demo-note {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px;
   padding: 14px 16px;
 }
-.app .modal.settings-modal .demo-note-icon {
-  width: 48px;
-  height: 48px;
-  object-fit: contain;
-  flex: 0 0 48px;
+.app .modal.settings-modal .demo-note-mark {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand-primary);
 }
 .app .modal.settings-modal .demo-note-body {
   min-width: 0;
   flex: 1;
 }
 
-.app .search-empty-state .empty-spot-icon {
-  width: 80px;
-  height: 80px;
-}
-
-/* ---------- 8. Home & Courses hardcover book cards ---------- */
+/* ---------- 8. Home desk & course cards ---------- */
 
 .app .home-courses { container-type: inline-size; }
 .app .home-section-actions,
 .app .course-scroll-controls {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
-.app .home .section-head .link { min-height: calc(var(--compact-height) + 2px); }
+.app .home .section-head .link { min-height: 24px; font-size: var(--type-meta); }
 .app .course-scroll-controls {
   gap: 0;
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-button);
+  border-radius: var(--radius-icon);
   background: var(--bg-surface);
 }
 .app .course-scroll-controls .icon-btn {
-  width: var(--icon-button-size);
-  height: var(--compact-height);
+  width: 24px;
+  height: 22px;
   color: var(--brand-primary);
 }
 .app .course-scroll-controls .icon-btn:disabled { opacity: 0.35; }
 
-/* Match the old 196px minimum and 12px gaps, keeping only whole cards in view. */
+/* Horizontal course strip */
 .app .course-book-grid {
-  --columns: 1;
+  --columns: 2;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: calc((100% + var(--space-3)) / var(--columns) - var(--space-3));
-  gap: var(--space-3);
+  grid-auto-columns: calc((100% + 10px) / var(--columns) - 10px);
+  gap: 10px;
   overflow-x: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
   scroll-snap-type: x mandatory;
-  /* Leave room for the raised card, focus ring and shadow. */
-  padding: 8px 8px 12px;
-  margin: -8px -8px -12px;
-  scroll-padding-inline: 8px;
+  padding: 2px 2px 6px;
+  margin: -2px -2px -6px;
 }
-@container (min-width: 404px) { .app .course-book-grid { --columns: 2; } }
-@container (min-width: 612px) { .app .course-book-grid { --columns: 3; } }
-@container (min-width: 820px) { .app .course-book-grid { --columns: 4; } }
-@container (min-width: 1028px) { .app .course-book-grid { --columns: 5; } }
+@container (min-width: 590px) { .app .course-book-grid { --columns: 3; } }
 @media (prefers-reduced-motion: no-preference) {
   .app .course-book-grid { scroll-behavior: smooth; }
 }
 
 .app .course-book-card,
-.app .course-shelf-card,
 .app .home .note-previews .note-preview {
-  transition-property: transform, box-shadow, border-color;
+  transition-property: background-color, transform, box-shadow, border-color;
   transition-duration: var(--dur-enter-sm);
   transition-timing-function: var(--ease-enter);
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .app .course-book-card:hover,
-  .app .course-shelf-card:hover {
-    transform: translateY(-2px);
-  }
-  .app .home .note-previews .note-preview:hover {
+  .app .course-book-card:hover {
     transform: translateY(-1px);
   }
 }
 
 .app .course-book-card {
-  position: relative;
   scroll-snap-align: start;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-  min-height: 108px;
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
-  border: 1px solid var(--border-surface);
-  border-radius: var(--radius-card);
-  background: var(--bg-paper);
-  box-shadow: var(--shadow-sm);
+  align-items: center;
+  gap: clamp(12px, 2.4cqw, 18px);
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   text-align: left;
   overflow: hidden;
+  outline-offset: -2px;
 }
-.app .course-book-card::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 5px;
-  background: var(--spine-color, var(--accent-gold));
-  opacity: 0.88;
+@container (max-width: 700px) {
+  .app .course-book-card .course-print { width: 54px; }
 }
-.app .course-book-card:hover,
-.app .course-shelf-card:hover,
-.app .home .note-previews .note-preview:hover {
-  border-color: var(--border-hover);
-  box-shadow: var(--shadow-panel);
+.app .course-book-info {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 5px;
 }
-.app .course-book-top {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.app .course-book-icon {
-  width: 24px;
-  height: 24px;
-  object-fit: contain;
+.app .course-book-card:hover {
+  background: var(--bg-hover);
 }
 .app .course-book-term {
-  max-width: 75%;
+  flex: 0 0 auto;
+  max-width: 108px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 2px 7px;
-  border-radius: 999px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--muted);
   font-size: var(--type-meta);
   font-variant-numeric: tabular-nums;
 }
 .app .course-book-name {
-  font-family: var(--font-editorial);
   font-size: var(--type-card);
   font-weight: 600;
-  color: var(--text-primary);
-  line-height: var(--leading-heading);
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.app .course-book-meta {
-  overflow-wrap: anywhere;
-  margin-top: auto;
-  font-size: var(--type-meta);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
+.app .course-book-meta { font-size: var(--type-meta); color: var(--muted); }
 
-/* Home note cards as individual floating study slips */
-.app .home .note-previews {
-  gap: var(--space-3);
-}
-.app .home .note-previews .note-preview {
+.app .home .home-session-item {
   position: relative;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-surface);
-  border-radius: var(--radius-card);
-  background: var(--bg-paper);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
 }
-.app .home .note-previews .note-preview.has-refs::before {
-  content: "";
+.app .home .home-session-item .note-row {
+  padding-right: 40px;
+}
+.app .home .home-session-rename {
   position: absolute;
-  left: 0;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--desk-spine-gradient);
-}
-
-/* Share the left column's height only when all three note slots are in use. */
-@media (width > 1240px) {
-  .home-grid .home-notes-full {
-    align-self: stretch;
-    display: grid;
-    grid-template-rows: auto 1fr;
-    min-width: 0;
-  }
-  .home-notes-full .note-previews {
-    display: grid;
-    grid-auto-rows: 1fr;
-    min-width: 0;
-  }
-  .home-notes-full .note-previews > li { display: grid; min-width: 0; }
-  .app .home .home-notes-full .note-preview { padding-top: var(--space-4); }
-  .home-notes-full .note-preview-title {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .home-notes-full .note-preview-body { overflow-wrap: anywhere; }
-  .home-notes-full .note-preview-meta { margin-top: auto; }
-}
-
-/* CoursesPage full hardcover shelf grid */
-.app .course-shelf-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
-  gap: 16px;
-}
-
-.app .course-shelf-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5) var(--space-5) var(--space-4) var(--space-6);
-  border: 1px solid var(--border-surface);
-  border-radius: var(--radius-card);
-  background: var(--bg-paper);
-  box-shadow: var(--shadow-sm);
-  text-align: left;
-  overflow: hidden;
-}
-.app .course-shelf-card::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  background: var(--spine-color, var(--accent-gold));
-}
-.app .course-shelf-card.is-archived {
-  background: var(--surface-2);
-}
-.app .course-shelf-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.app .course-shelf-icon {
-  width: 28px;
-  height: 28px;
-  object-fit: contain;
-}
-.app .course-shelf-name {
-  overflow-wrap: anywhere;
-  margin: 0;
-  font-family: var(--font-editorial);
-  font-size: var(--type-card);
-  font-weight: 600;
-  color: var(--text-primary);
-  line-height: var(--leading-heading);
-}
-.app .course-shelf-stats {
-  margin-top: auto;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-button);
-  background: var(--bg-app);
-  background-image: var(--paper-grain);
-  background-size: 160px 160px;
-}
-.app .course-shelf-stats > div {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-}
-.app .course-shelf-stats strong {
-  font-size: var(--type-panel);
-  font-weight: 600;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-.app .course-shelf-stats span {
-  font-size: var(--type-meta);
-  color: var(--muted);
-}
-.app .course-shelf-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: var(--type-meta);
-}
-.app .course-shelf-enter {
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  color: var(--brand-primary);
-  font-weight: 500;
-  transition: transform var(--motion-fast);
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-icon);
+  background: transparent;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity var(--motion-fast), background var(--motion-fast), color var(--motion-fast);
 }
-.app .course-shelf-card:hover .course-shelf-enter {
-  transform: translateX(2px);
+.app .home .home-session-item:hover .home-session-rename,
+.app .home .home-session-item:focus-within .home-session-rename {
+  opacity: 1;
+}
+.app .home .home-session-rename:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
 }
 
-/* ---------- 9. Workspace: warm linen study desk + independent floating paper sheets ---------- */
+/* ---------- 9. Workspace: study desk + floating paper sheets ---------- */
 
 .app .workspace {
-  background-color: #e8e3d8;
+  background-color: var(--bg-directory);
   background-image: var(--paper-grain);
   background-size: 160px 160px;
 }
 
 .app .workspace .ws-head {
-  background-color: rgba(246, 244, 239, 0.86);
-  border-bottom: 1px solid rgba(60, 62, 54, 0.1);
+  background-color: color-mix(in srgb, var(--bg-app) 90%, transparent);
+  border-bottom: 1px solid var(--border-surface);
 }
 
 .app .workspace .panes {
   background: transparent;
-  padding: var(--space-3);
+  padding: var(--space-4) var(--space-3) var(--space-6);
+}
+@media (max-height: 765px) {
+  .app .workspace .panes {
+    padding: var(--space-3) var(--space-3) var(--space-4);
+  }
 }
 
 .app .workspace .pane {
@@ -771,7 +567,7 @@
 
 .app .workspace .pane-head,
 .app .workspace .note-pane .note-tabs-bar {
-  background-color: rgba(252, 251, 248, 0.92);
+  background-color: var(--bg-surface);
 }
 
 /* Turn flat grey resize seams into airy desk gaps with subtle centered tactile grips */
@@ -788,7 +584,7 @@
   width: 3px;
   height: 36px;
   border-radius: 999px;
-  background: rgba(60, 62, 54, 0.14);
+  background: var(--border-hover);
   transition: background var(--motion-fast), height var(--motion-fast), width var(--motion-fast);
 }
 .app .workspace .resize-handle:hover,
@@ -815,8 +611,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app .file-row:hover .file-row-arrow,
-  .app .course-shelf-card:hover .course-shelf-enter {
+  .app .file-row:hover .file-row-arrow {
     transform: none;
   }
 }

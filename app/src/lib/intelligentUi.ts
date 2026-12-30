@@ -107,32 +107,218 @@ export const PENDING_UI_LABEL: Record<IntelligentUiType, string> = {
   simulator: '正在准备实验…'
 }
 
-const UI_FENCE_LANG = /^(?:carrel-ui|ui)$/i
+const UI_FENCE_LANG = /^(?:carrel[-_]?ui|ui)$/i
 const FENCE_OPEN = /^[ \t]{0,3}(`{3,}|~{3,})([^\n]*)$/
 
 function stripTrailingCommas (raw: string): string {
   return raw.replace(/,\s*([}\]])/g, '$1')
 }
 
+function escapeStrayBackslashes (raw: string): string {
+  return raw.replace(/\\(?![\\/"bfnrtu])/g, '\\\\')
+}
+
 function tryJsonParse (raw: string): unknown {
   const trimmed = raw.trim().replace(/^\uFEFF/, '')
   if (!trimmed) return null
-  try {
-    return JSON.parse(trimmed)
-  } catch {
-    // Rescue minor trailing commas often emitted by LLMs.
+  for (const candidate of [
+    trimmed,
+    stripTrailingCommas(trimmed),
+    escapeStrayBackslashes(stripTrailingCommas(trimmed))
+  ]) {
     try {
-      return JSON.parse(stripTrailingCommas(trimmed))
+      return JSON.parse(candidate)
     } catch {
-      return null
+      // Try next safe syntax repair.
     }
+  }
+  return null
+}
+
+type PlainRecord = Record<string, unknown>
+
+function isPlainRecord (value: unknown): value is PlainRecord {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function firstString (record: PlainRecord, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const val = record[key]
+    if (typeof val === 'string' && val.trim()) return val.trim()
+  }
+  return undefined
+}
+
+const CITE_MARKER_STRIP = /\[\[\s*(?:c\d+|(?:D\d+\s*[:：]\s*)?p\s*\d+)\s*\]\]/gi
+
+function sanitizePlainLine (value: string): { clean: string; markers: string[] } {
+  const markers: string[] = []
+  const clean = value
+    .replace(CITE_MARKER_STRIP, (m) => {
+      markers.push(m)
+      return ''
+    })
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  return { clean, markers }
+}
+
+function normalizePoint (item: unknown): unknown {
+  if (typeof item === 'string' && item.trim()) return { title: item.trim() }
+  if (!isPlainRecord(item)) return item
+  const title = firstString(item, ['title', 'label', 'name', 'text'])
+  const detail = firstString(item, ['detail', 'description', 'body', 'content', 'note'])
+  return {
+    ...item,
+    ...(title ? { title } : {}),
+    ...(detail && item.detail === undefined ? { detail } : {})
+  }
+}
+
+function normalizeCardObject (raw: unknown): unknown {
+  if (!isPlainRecord(raw) || typeof raw.type !== 'string') return raw
+  switch (raw.type) {
+    case 'diagram': {
+      const rawLayers = raw.layers
+      if (!Array.isArray(rawLayers) || rawLayers.length < 2) return raw
+      const rows: unknown[][] = rawLayers.every((entry) => isPlainRecord(entry))
+        ? rawLayers.map((entry) => [entry])
+        : rawLayers.every((entry) => Array.isArray(entry))
+          ? rawLayers as unknown[][]
+          : []
+      if (rows.length < 2) return raw
+      const normalizedRows: PlainRecord[][] = []
+      for (let i = 0; i < rows.length; i++) {
+        const prevLabels = i > 0 ? normalizedRows[i - 1].map((n) => String(n.label ?? '')).filter(Boolean) : []
+        const rowOut: PlainRecord[] = []
+        for (const item of rows[i]) {
+          if (!isPlainRecord(item)) return raw
+          const labelSource = firstString(item, ['label', 'title', 'name']) ?? ''
+          const { clean: label, markers } = sanitizePlainLine(labelSource)
+          const rawDetail = firstString(item, ['detail', 'description', 'summary', 'content', 'body'])
+          const detail = rawDetail
+            ? (markers.length ? `${rawDetail} ${markers.join('')}`.trim() : rawDetail)
+            : undefined
+          let from: unknown = item.from
+          if (typeof from === 'string') {
+            from = from.trim() ? [sanitizePlainLine(from).clean] : []
+          } else if (Array.isArray(from)) {
+            from = from
+              .filter((entry): entry is string => typeof entry === 'string' && Boolean(entry.trim()))
+              .map((entry) => sanitizePlainLine(entry).clean)
+          } else if (from === undefined) {
+            from = i === 0 ? [] : prevLabels.slice(0, 4)
+          }
+          rowOut.push({
+            ...item,
+            label,
+            ...(detail !== undefined ? { detail } : {}),
+            from
+          })
+        }
+        normalizedRows.push(rowOut)
+      }
+      return { ...raw, layers: normalizedRows }
+    }
+
+    case 'steps': {
+      const list = Array.isArray(raw.steps) ? raw.steps : Array.isArray(raw.items) ? raw.items : null
+      if (!list) return raw
+      return {
+        ...raw,
+        steps: list.map((item) => {
+          if (!isPlainRecord(item)) return item
+          const title = firstString(item, ['title', 'label', 'name'])
+          const detail = firstString(item, ['detail', 'body', 'content', 'description'])
+          if (!detail && typeof item.summary === 'string' && item.summary.trim()) {
+            const { summary, ...rest } = item
+            return { ...rest, ...(title ? { title } : {}), detail: summary.trim() }
+          }
+          return { ...item, ...(title ? { title } : {}), ...(detail ? { detail } : {}) }
+        })
+      }
+    }
+
+    case 'callout': {
+      if (raw.body !== undefined) return raw
+      const body = firstString(raw, ['content', 'text', 'description'])
+      return body ? { ...raw, body } : raw
+    }
+
+    case 'tabs': {
+      const list = Array.isArray(raw.tabs) ? raw.tabs : Array.isArray(raw.items) ? raw.items : null
+      if (!list) return raw
+      return {
+        ...raw,
+        tabs: list.map((item) => {
+          if (!isPlainRecord(item)) return item
+          const label = firstString(item, ['label', 'title', 'name'])
+          const content = firstString(item, ['content', 'body', 'detail', 'text'])
+          return { ...item, ...(label ? { label } : {}), ...(content ? { content } : {}) }
+        })
+      }
+    }
+
+    case 'timeline': {
+      const list = Array.isArray(raw.events) ? raw.events : Array.isArray(raw.items) ? raw.items : null
+      if (!list) return raw
+      return {
+        ...raw,
+        events: list.map((item, idx) => {
+          if (!isPlainRecord(item)) return item
+          const title = firstString(item, ['title', 'label', 'name'])
+          const detail = firstString(item, ['detail', 'body', 'content', 'description'])
+          const date = firstString(item, ['date', 'time', 'stage', 'period']) ?? (title && detail ? `阶段 ${idx + 1}` : undefined)
+          return { ...item, ...(date ? { date } : {}), ...(title ? { title } : {}), ...(detail ? { detail } : {}) }
+        })
+      }
+    }
+
+    case 'checklist': {
+      if (!Array.isArray(raw.items)) return raw
+      return { ...raw, items: raw.items.map(normalizePoint) }
+    }
+
+    case 'pros-cons': {
+      return {
+        ...raw,
+        ...(Array.isArray(raw.pros) ? { pros: raw.pros.map(normalizePoint) } : {}),
+        ...(Array.isArray(raw.cons) ? { cons: raw.cons.map(normalizePoint) } : {})
+      }
+    }
+
+    case 'prompt-form': {
+      if (!Array.isArray(raw.options)) return raw
+      const title = firstString(raw, ['title', 'heading']) ?? '继续深入'
+      return {
+        ...raw,
+        title,
+        options: raw.options.map((item) => {
+          if (!isPlainRecord(item)) return item
+          const rawLabel = firstString(item, ['label', 'title'])
+          const rawQuestion = firstString(item, ['question', 'prompt', 'followup', 'query'])
+          const result = firstString(item, ['result', 'detail', 'body', 'text'])
+          return {
+            ...item,
+            ...(rawLabel ? { label: sanitizePlainLine(rawLabel).clean } : {}),
+            ...(rawQuestion ? { question: sanitizePlainLine(rawQuestion).clean } : {}),
+            ...(result !== undefined ? { result } : {})
+          }
+        })
+      }
+    }
+
+    default:
+      return raw
   }
 }
 
 export function parseIntelligentUiBlock (raw: string): IntelligentUiBlock | null {
   const parsed = tryJsonParse(raw)
   if (!parsed || typeof parsed !== 'object') return null
-  const result = intelligentUiBlockSchema.safeParse(parsed)
+  const normalized = normalizeCardObject(parsed)
+  const result = intelligentUiBlockSchema.safeParse(normalized)
   return result.success ? result.data : null
 }
 
@@ -340,8 +526,10 @@ function readableFallback (body: string) {
   return parts.length ? ['卡片内容不完整，以下为可读取的部分。', ...parts].join('\n\n') : unreadableCard
 }
 
-function allowed (spec: IntelligentUiBlock, policy: CardPolicy, count: number) {
-  return count < policy.limit && policy.types.includes(spec.type)
+function allowed (spec: IntelligentUiBlock, policy: CardPolicy, contentCount: number, promptFormCount: number) {
+  if (!policy.types.includes(spec.type) || policy.limit <= 0) return false
+  if (spec.type === 'prompt-form') return promptFormCount < 1
+  return contentCount < policy.limit
 }
 
 function pushMarkdown (segments: MessageSegment[], text: string) {
@@ -362,7 +550,8 @@ export function parseMessageSegments (raw: string, isStreaming = false, policy?:
   if (fences.length === 0) return [{ kind: 'markdown', content: raw }]
 
   const segments: MessageSegment[] = []
-  let count = 0
+  let contentCount = 0
+  let promptFormCount = 0
   let cursor = 0
 
   for (const block of fences) {
@@ -373,15 +562,21 @@ export function parseMessageSegments (raw: string, isStreaming = false, policy?:
     if (UI_FENCE_LANG.test(langToken)) {
       if (!block.closed && isStreaming) {
         const uiType = detectPendingUiType(block.body)
-        if (!policy || (count < policy.limit && (!uiType || policy.types.includes(uiType)))) {
+        const pendingAllowed = !policy || (
+          policy.limit > 0 &&
+          (!uiType || policy.types.includes(uiType)) &&
+          (uiType === 'prompt-form' ? promptFormCount < 1 : contentCount < policy.limit || (!uiType && promptFormCount < 1))
+        )
+        if (pendingAllowed) {
           segments.push({ kind: 'ui-pending', uiType })
         }
       } else {
         const spec = parseIntelligentUiBlock(block.body)
         if (spec) {
-          if (policy && !allowed(spec, policy, count)) pushMarkdown(segments, intelligentUiToMarkdown(spec))
+          if (policy && !allowed(spec, policy, contentCount, promptFormCount)) pushMarkdown(segments, intelligentUiToMarkdown(spec))
           else {
-            count++
+            if (spec.type === 'prompt-form') promptFormCount++
+            else contentCount++
             segments.push({ kind: 'ui', spec })
           }
         } else {
@@ -410,8 +605,13 @@ export function parseMessageSegments (raw: string, isStreaming = false, policy?:
  * Replaces valid `carrel-ui` fenced blocks with clean Markdown while keeping
  * ordinary prose, `@cite` lines, and regular code blocks untouched.
  */
-export function flattenMessageUiToMarkdown (raw: string, progress?: LearningProgress, keep?: CardPolicy): string {
-  if (!raw || !/(?:carrel-ui|\bui\b)/i.test(raw)) return raw
+export function flattenMessageUiToMarkdown (
+  raw: string,
+  progress?: LearningProgress,
+  keep?: CardPolicy,
+  opts?: { omitPromptForm?: boolean }
+): string {
+  if (!raw || !/(?:carrel[-_]?ui|\bui\b)/i.test(raw)) return raw
   const lines = raw.split(/\r?\n/)
   const fences = scanFences(lines)
   const uiBlocks = fences.filter((block) => UI_FENCE_LANG.test(block.info.split(/\s+/)[0] ?? ''))
@@ -420,17 +620,24 @@ export function flattenMessageUiToMarkdown (raw: string, progress?: LearningProg
   const out: string[] = []
   let cursor = 0
   let ordinal = 0
+  let contentCount = 0
+  let promptFormCount = 0
   for (const block of uiBlocks) {
     if (block.startLine > cursor) {
       out.push(lines.slice(cursor, block.startLine).join('\n'))
     }
     const spec = parseIntelligentUiBlock(block.body)
     if (spec) {
-      if (keep && allowed(spec, keep, ordinal)) {
+      if (keep && allowed(spec, keep, contentCount, promptFormCount)) {
         out.push(block.raw)
+        if (spec.type === 'prompt-form') promptFormCount++
+        else contentCount++
         ordinal++
       } else {
-        out.push(intelligentUiToMarkdown(spec, progress?.[ordinal]))
+        const dropPromptForm = spec.type === 'prompt-form' && (opts?.omitPromptForm || (keep && keep.limit <= 0))
+        if (!dropPromptForm) {
+          out.push(intelligentUiToMarkdown(spec, progress?.[ordinal]))
+        }
         if (!keep) ordinal++
       }
     } else {

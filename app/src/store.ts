@@ -4,7 +4,7 @@ import { matchesRewriteTarget } from './notes/rewrite'
 import type {
   ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, FileKind, FileRec,
   Note, NoteRef, OfficeConverterStatus, PersistedState, ProviderAuthState, ProviderConnection, ReasoningEffort, Rect, RewriteState, Session,
-  RewriteTarget, SourceDetection, ToolScope, WorkspaceState
+  RewriteTarget, SessionScrollState, SourceDetection, ToolScope, WorkspaceState
 } from './types'
 // >>> integration:course-reading-annotation
 import type {
@@ -54,10 +54,12 @@ import { noteSessions } from './notes/session'
 import { createNoteInsertService, type NoteDocumentCommit } from './notes/insertService'
 import { ensureNoteState } from './notes/migrate'
 import { migrateCourseState } from './courses/migrate'
+import { suggestCover } from './courses/covers'
 import { withExistingCourse } from './courses/classification'
 import { restoreTrashedFile, trashFile } from './courses/fileTrash'
 import { planTrashPurge, type TrashEntry, type TrashKind } from './courses/purgeTrash'
 import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
+import { normalizeSessionTitle } from './courses/sessionTitle'
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
 import { revisionOf } from './notes/blocks'
 import {
@@ -82,6 +84,7 @@ interface ListFilter {
 }
 
 interface LibraryView extends ListFilter {
+  layout: 'grid' | 'list'
   type: 'all' | FileKind
   favoritesOnly: boolean
   sort: 'opened' | 'name'
@@ -89,7 +92,7 @@ interface LibraryView extends ListFilter {
 }
 
 function initialLibrary (course = 'all'): LibraryView {
-  return { query: '', type: 'all', course, favoritesOnly: false, sort: 'opened', selectedId: null }
+  return { layout: 'grid', query: '', type: 'all', course, favoritesOnly: false, sort: 'name', selectedId: null }
 }
 
 /** Extracted page text lives outside React state: it can be megabytes. */
@@ -155,7 +158,7 @@ interface Store extends PersistedState {
 
   openCourse: (id: string | null) => void
   createCourse: (name: string, term?: string) => string
-  renameCourse: (id: string, patch: Partial<Pick<Course, 'name' | 'term'>>) => void
+  updateCourse: (id: string, patch: Partial<Pick<Course, 'name' | 'term' | 'coverId' | 'color'>>) => void
   archiveCourse: (id: string) => void
   restoreCourse: (id: string) => void
   deleteCourse: (id: string) => void
@@ -169,6 +172,8 @@ interface Store extends PersistedState {
   archiveSession: (id: string) => void
   restoreSession: (id: string) => void
   deleteSession: (id: string) => void
+  setSessionScroll: (sessionId: string, scroll: SessionScrollState, immediate?: boolean) => void
+  getSessionScroll: (sessionId: string) => SessionScrollState | undefined
 
   importPaths: (paths: string[], courseId?: string | null) => Promise<void>
   refreshFileAvailability: (id: string) => Promise<void>
@@ -397,17 +402,39 @@ function withAuth (connection: ProviderConnection, auth?: ProviderAuthState): Pr
 const REWRITE_PROMPT = '你是笔记编辑器。只改写用户给出的片段：保持原意与事实，保留 Markdown 结构，只输出改写后的片段本身，不要解释、不要加标题、不要代码块围栏。'
 
 /** Muted accents that belong to the existing paper palette. */
-const COURSE_COLORS = ['#4f6858', '#8a7443', '#665f7a', '#8a5f50', '#4f6a56', '#6b5733']
 
 export const useStore = create<Store>((set, get) => {
   const pendingTextCleanup = new Set<string>()
+  const pendingSessionScrolls = new Map<string, SessionScrollState>()
+  let sessionScrollTimer: ReturnType<typeof setTimeout> | null = null
+
+  const flushSessionScrolls = () => {
+    if (sessionScrollTimer) {
+      clearTimeout(sessionScrollTimer)
+      sessionScrollTimer = null
+    }
+    if (pendingSessionScrolls.size === 0) return
+    const updates = Object.fromEntries(pendingSessionScrolls.entries())
+    pendingSessionScrolls.clear()
+    set((s) => ({
+      workspace: {
+        ...s.workspace,
+        sessionScrolls: { ...(s.workspace.sessionScrolls ?? {}), ...updates }
+      }
+    }))
+    persist(true)
+  }
+
   const saver = createStateSaver({
     write: async () => {
       const ids = [...pendingTextCleanup]
       await window.cs.saveState(snapshot(get()), ids)
       for (const id of ids) pendingTextCleanup.delete(id)
     },
-    collectPending: () => noteSessions.flushPending(),
+    collectPending: () => {
+      noteSessions.flushPending()
+      flushSessionScrolls()
+    },
     status: (saveStatus) => {
       if (get().saveStatus === saveStatus) return
       set({ saveStatus })
@@ -558,6 +585,8 @@ export const useStore = create<Store>((set, get) => {
 
   const studioPending = new Map<string, StudioRequest>()
   const pendingAutoCompact = new Map<string, { sessionId: string; shouldAutoCompact: boolean }>()
+  const inflightOpen = new Map<string, Promise<void>>()
+  const inflightLibraryOpen = new Map<string, Promise<void>>()
   // Keep original selectors only in memory. After reload use the persisted evidence.
   const retrySelections = new WeakMap<ChatMessage, NonNullable<Store['selection']>>()
 
@@ -613,7 +642,10 @@ export const useStore = create<Store>((set, get) => {
     firstLaunch: false,
     view: 'home',
     library: initialLibrary(),
-    updateLibrary: (patch) => set((s) => ({ library: { ...s.library, ...patch } })),
+    updateLibrary: (patch) => set((s) => {
+      const changed = (Object.keys(patch) as (keyof LibraryView)[]).some((key) => s.library[key] !== patch[key])
+      return changed ? { library: { ...s.library, ...patch } } : s
+    }),
     noteFilter: { query: '', course: 'all' },
     updateNoteFilter: (patch) => set(s => ({ noteFilter: { ...s.noteFilter, ...patch } })),
     unfiledOrigin: 'home',
@@ -648,6 +680,11 @@ export const useStore = create<Store>((set, get) => {
     },
 
     hydrate: async () => {
+      pendingSessionScrolls.clear()
+      if (sessionScrollTimer) {
+        clearTimeout(sessionScrollTimer)
+        sessionScrollTimer = null
+      }
       const { state, auth } = await window.cs.getState()
       if (state !== null) {
         if (!state?.workspace || !Array.isArray(state.files) || !Array.isArray(state.notes)) throw new Error('存档格式异常')
@@ -819,7 +856,7 @@ export const useStore = create<Store>((set, get) => {
     setView: (view, course) => set((s) => ({
       view,
       noteFilter: view === 'notes' && s.view !== 'notes' ? { query: '', course: 'all' } : s.noteFilter,
-      library: view === 'library' && (s.view !== 'library' || course) ? initialLibrary(course) : s.library
+      library: view === 'library' && (s.view !== 'library' || course) ? { ...initialLibrary(course), layout: s.library.layout } : s.library
     })),
     restoreNavigation: ({ view, courseId, workspace, library, noteFilter }, page) => {
       const file = workspace.activeTab
@@ -847,11 +884,13 @@ export const useStore = create<Store>((set, get) => {
 
     createCourse: (name, term) => {
       const id = uid()
+      const cover = suggestCover(get().courses, term)
       const course: Course = {
         id,
         name: name.trim(),
         term: term?.trim() || undefined,
-        color: COURSE_COLORS[get().courses.length % COURSE_COLORS.length],
+        color: cover.color,
+        coverId: cover.id,
         createdAt: Date.now()
       }
       set((s) => ({ courses: [...s.courses, course] }))
@@ -859,7 +898,7 @@ export const useStore = create<Store>((set, get) => {
       return id
     },
 
-    renameCourse: (id, patch) => {
+    updateCourse: (id, patch) => {
       set((s) => ({
         courses: s.courses.map((course) =>
           course.id === id
@@ -948,20 +987,41 @@ export const useStore = create<Store>((set, get) => {
         ? session.lastFileId
         : session.scopeFileIds[0]
       const current = get().workspace.activeTab
-      if (fileId && !(keepReading && current && session.scopeFileIds.includes(current))) {
+      let prepared: { resourceId: string | null } | null = null
+      const shouldOpenFile = Boolean(fileId && !(keepReading && current && session.scopeFileIds.includes(current)))
+      if (shouldOpenFile && fileId) {
         try {
-          await get().openFile(fileId)
+          prepared = await get().prepareFile(fileId)
         } catch {
           get().notify('无法打开会话关联的资料', 'error')
         }
       }
-      set((s) => ({ view: 'workspace', workspace: { ...s.workspace, activeSessionId: id } }))
+      set((s) => {
+        if (shouldOpenFile && fileId && prepared) {
+          const tabs = s.workspace.tabs.includes(fileId) ? s.workspace.tabs : [...s.workspace.tabs, fileId]
+          const savedPage = prepared.resourceId ? s.readingStates?.[prepared.resourceId]?.location.page : undefined
+          return {
+            view: 'workspace',
+            workspace: {
+              ...s.workspace,
+              tabs,
+              activeTab: fileId,
+              activeSessionId: id,
+              pages: { ...s.workspace.pages, [fileId]: s.workspace.pages[fileId] ?? savedPage ?? 1 }
+            },
+            files: s.files.map((f) => (f.id === fileId ? { ...f, lastOpenedAt: Date.now() } : f))
+          }
+        }
+        return { view: 'workspace', workspace: { ...s.workspace, activeSessionId: id } }
+      })
       persist()
     },
 
     renameSession: (id, title) => {
-      const next = title.trim()
+      const next = normalizeSessionTitle(title)
       if (!next) return
+      const current = get().sessions.find((session) => session.id === id)
+      if (!current || current.title === next) return
       set((s) => ({ sessions: s.sessions.map((session) => (session.id === id ? { ...session, title: next } : session)) }))
       persist()
     },
@@ -1011,14 +1071,58 @@ export const useStore = create<Store>((set, get) => {
         pendingAutoCompact.delete(streaming.reqId)
         void window.cs?.cancelAI?.(streaming.reqId)?.catch?.(() => {})
       }
-      set((s) => ({
-        streaming: s.streaming?.sessionId === id ? null : s.streaming,
-        questionDrafts: Object.fromEntries(Object.entries(s.questionDrafts).filter(([, draft]) => draft.sessionId !== id)),
-        sessions: s.sessions.filter((session) => session.id !== id),
-        messages: s.messages.filter((message) => message.sessionId !== id),
-        workspace: s.workspace.activeSessionId === id ? { ...s.workspace, activeSessionId: null } : s.workspace
-      }))
+      pendingSessionScrolls.delete(id)
+      set((s) => {
+        const nextScrolls = s.workspace.sessionScrolls ? { ...s.workspace.sessionScrolls } : undefined
+        if (nextScrolls) delete nextScrolls[id]
+        return {
+          streaming: s.streaming?.sessionId === id ? null : s.streaming,
+          questionDrafts: Object.fromEntries(Object.entries(s.questionDrafts).filter(([, draft]) => draft.sessionId !== id)),
+          sessions: s.sessions.filter((session) => session.id !== id),
+          messages: s.messages.filter((message) => message.sessionId !== id),
+          workspace: {
+            ...s.workspace,
+            activeSessionId: s.workspace.activeSessionId === id ? null : s.workspace.activeSessionId,
+            ...(nextScrolls ? { sessionScrolls: nextScrolls } : {})
+          }
+        }
+      })
       persist()
+    },
+
+    setSessionScroll: (sessionId, scroll, immediate = false) => {
+      if (!sessionId) return
+      const normalized: SessionScrollState = {
+        scrollTop: Math.max(0, Math.round(scroll.scrollTop)),
+        ...(scroll.anchorMessageId ? { anchorMessageId: scroll.anchorMessageId } : {}),
+        ...(typeof scroll.anchorOffset === 'number' && Number.isFinite(scroll.anchorOffset)
+          ? { anchorOffset: Math.round(scroll.anchorOffset) }
+          : {}),
+        atBottom: Boolean(scroll.atBottom)
+      }
+      const current = pendingSessionScrolls.get(sessionId) ?? get().workspace.sessionScrolls?.[sessionId]
+      if (
+        current &&
+        current.atBottom === normalized.atBottom &&
+        Math.abs(current.scrollTop - normalized.scrollTop) < 2 &&
+        current.anchorMessageId === normalized.anchorMessageId
+      ) {
+        if (immediate && pendingSessionScrolls.has(sessionId)) flushSessionScrolls()
+        return
+      }
+      pendingSessionScrolls.set(sessionId, normalized)
+      if (immediate) {
+        flushSessionScrolls()
+        return
+      }
+      if (!sessionScrollTimer) {
+        sessionScrollTimer = setTimeout(flushSessionScrolls, 300)
+      }
+    },
+
+    getSessionScroll: (sessionId) => {
+      if (!sessionId) return undefined
+      return pendingSessionScrolls.get(sessionId) ?? get().workspace.sessionScrolls?.[sessionId]
     },
 
     importPaths: async (paths, courseId = null) => {
@@ -1186,26 +1290,39 @@ export const useStore = create<Store>((set, get) => {
     },
 
     openFile: async (id, beforeActivate) => {
-      const prepared = await get().prepareFile(id)
-      // An asynchronous navigation may have been superseded while loading.
-      if (!prepared || (beforeActivate && !beforeActivate())) return
-      const { resourceId } = prepared
-      set((s) => {
-        const tabs = s.workspace.tabs.includes(id) ? s.workspace.tabs : [...s.workspace.tabs, id]
-        const savedPage = resourceId ? s.readingStates?.[resourceId]?.location.page : undefined
-        return {
-          view: 'workspace',
-          workspace: {
-            ...s.workspace,
-            tabs,
-            activeTab: id,
-            activeSessionId: sessionForFile(s.sessions, s.workspace.activeSessionId, id, s.questionDrafts),
-            pages: { ...s.workspace.pages, [id]: s.workspace.pages[id] ?? savedPage ?? 1 }
-          },
-          files: s.files.map((f) => (f.id === id ? { ...f, lastOpenedAt: Date.now() } : f))
-        }
-      })
-      persist()
+      if (!beforeActivate) {
+        const existing = inflightOpen.get(id)
+        if (existing) return existing
+      }
+      const run = (async () => {
+        const prepared = await get().prepareFile(id)
+        // An asynchronous navigation may have been superseded while loading.
+        if (!prepared || (beforeActivate && !beforeActivate())) return
+        const { resourceId } = prepared
+        set((s) => {
+          const tabs = s.workspace.tabs.includes(id) ? s.workspace.tabs : [...s.workspace.tabs, id]
+          const savedPage = resourceId ? s.readingStates?.[resourceId]?.location.page : undefined
+          return {
+            view: 'workspace',
+            workspace: {
+              ...s.workspace,
+              tabs,
+              activeTab: id,
+              activeSessionId: sessionForFile(s.sessions, s.workspace.activeSessionId, id, s.questionDrafts),
+              pages: { ...s.workspace.pages, [id]: s.workspace.pages[id] ?? savedPage ?? 1 }
+            },
+            files: s.files.map((f) => (f.id === id ? { ...f, lastOpenedAt: Date.now() } : f))
+          }
+        })
+        persist()
+      })()
+      if (!beforeActivate) {
+        inflightOpen.set(id, run)
+        run.finally(() => {
+          if (inflightOpen.get(id) === run) inflightOpen.delete(id)
+        })
+      }
+      return run
     },
 
     refreshFileAvailability: async (id) => {
@@ -1224,32 +1341,41 @@ export const useStore = create<Store>((set, get) => {
     },
 
     openFromLibrary: async (id) => {
-      const file = get().files.find((f) => f.id === id)
-      if (!file) return
-      try {
-        const info = await window.cs.probe(file.path)
-        if (info.hash !== file.hash) {
-          // >>> integration:course-reading-annotation
-          // Adopt the new hash as the effective revision so old anchors relocate
-          // instead of silently drawing at stale coordinates.
-          dropPdf(id)
-          textCache.delete(id)
-          set((s) => ({
-            files: s.files.map((f) =>
-              f.id === id ? { ...f, missing: false, changed: true, hash: info.hash, pdfPreview: undefined, previewError: undefined } : f
-            )
-          }))
-          // <<< integration:course-reading-annotation
-          get().notify('文件已在外部修改，已有标注可能错位', 'error')
-        } else if (file.missing) {
-          set((s) => ({ files: s.files.map((f) => f.id === id ? { ...f, missing: false } : f) }))
+      const pending = inflightLibraryOpen.get(id)
+      if (pending) return pending
+      const run = (async () => {
+        const file = get().files.find((f) => f.id === id)
+        if (!file) return
+        try {
+          const info = await window.cs.probe(file.path)
+          if (info.hash !== file.hash) {
+            // >>> integration:course-reading-annotation
+            // Adopt the new hash as the effective revision so old anchors relocate
+            // instead of silently drawing at stale coordinates.
+            dropPdf(id)
+            textCache.delete(id)
+            set((s) => ({
+              files: s.files.map((f) =>
+                f.id === id ? { ...f, missing: false, changed: true, hash: info.hash, pdfPreview: undefined, previewError: undefined } : f
+              )
+            }))
+            // <<< integration:course-reading-annotation
+            get().notify('文件已在外部修改，已有标注可能错位', 'error')
+          } else if (file.missing) {
+            set((s) => ({ files: s.files.map((f) => f.id === id ? { ...f, missing: false } : f) }))
+          }
+        } catch {
+          set((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, missing: true } : f)) }))
+          get().notify('原始文件已不在原位置', 'error')
+          return
         }
-      } catch {
-        set((s) => ({ files: s.files.map((f) => (f.id === id ? { ...f, missing: true } : f)) }))
-        get().notify('原始文件已不在原位置', 'error')
-        return
-      }
-      await get().openFile(id)
+        await get().openFile(id)
+      })()
+      inflightLibraryOpen.set(id, run)
+      run.finally(() => {
+        if (inflightLibraryOpen.get(id) === run) inflightLibraryOpen.delete(id)
+      })
+      return run
     },
 
     closeTab: (id) => {
@@ -1570,8 +1696,11 @@ export const useStore = create<Store>((set, get) => {
     },
 
     ensureFileResource: async (fileId) => {
-      const file = get().files.find((f) => f.id === fileId)
+      const state = get()
+      const file = state.files.find((f) => f.id === fileId)
       if (!file) return null
+      const existing = documentResourceId(state, fileId)
+      if (existing && state.resources[existing]?.availability !== 'deleted') return existing
       try {
         const resource = await resourceRegistry.ensureResource({ kind: 'document', sourceId: file.id })
         return resource.id
@@ -1811,7 +1940,11 @@ export const useStore = create<Store>((set, get) => {
       }
       const selector = selection.draft?.selector ??
         { type: 'document-text' as const, page: selection.page, quote: { exact: selection.text } }
-      const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
+      noteSessions.flushPending()
+      const placement = capturePlacement(
+        noteSessions.positionOf(targetId) ?? get().notePositions[targetId],
+        get().noteBlocks[targetId] ?? []
+      )
       const operationId = uid()
       void (async () => {
         try {
@@ -1855,7 +1988,11 @@ export const useStore = create<Store>((set, get) => {
       const session = get().sessions.find((item) => item.id === message.sessionId)
       const rawBody = prepareMessageUiForNote(stripCiteLines(message.content)).trim()
       if (!hasAnswerBody(rawBody)) return
-      const placement = capturePlacement(get().notePositions[targetId], get().noteBlocks[targetId] ?? [])
+      noteSessions.flushPending()
+      const placement = capturePlacement(
+        noteSessions.positionOf(targetId) ?? get().notePositions[targetId],
+        get().noteBlocks[targetId] ?? []
+      )
       void (async () => {
         try {
           const { candidates, resourceTitles, docKeyToResourceId } = await answerSources(

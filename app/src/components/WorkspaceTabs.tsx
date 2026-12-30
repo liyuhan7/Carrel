@@ -5,6 +5,7 @@ import { IconClose } from './Icons'
 interface Tab {
   id: string
   name: string
+  label?: string
   icon?: ReactNode
 }
 
@@ -122,7 +123,7 @@ export function WorkspaceTabs ({ kind, tabs, activeId, onSelect, onClose }: Prop
       onMouseLeave={hideTip}
       onKeyDown={(event) => { if (event.key === 'Escape') hideTip() }}
     >
-      {tabs.map(({ id, name, icon }) => (
+      {tabs.map(({ id, name, label, icon }) => (
         <div
           key={id}
           className={`${notes ? 'note-tab' : 'tab'}${id === activeId ? ' is-active' : ''}`}
@@ -146,7 +147,7 @@ export function WorkspaceTabs ({ kind, tabs, activeId, onSelect, onClose }: Prop
           }}
         >
           {icon}
-          <span className={notes ? 'note-tab-title' : 'tab-name'}>{name}</span>
+          <span className={notes ? 'note-tab-title' : 'tab-name'}>{label ?? name}</span>
           <button
             type="button"
             className={notes ? 'note-tab-close' : 'tab-close'}

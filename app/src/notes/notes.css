@@ -144,6 +144,28 @@
   font-size: var(--type-control);
 }
 .capture-head select { flex: 1; }
+.capture-placement-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+.capture-placement-row label {
+  color: var(--muted);
+  font-size: var(--type-meta);
+  white-space: nowrap;
+}
+.capture-placement-row select {
+  flex: 1;
+  min-width: 0;
+  height: var(--button-height);
+  padding: 0 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-input);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font-size: var(--type-meta);
+}
 .capture-placement { margin: 8px 0 2px; color: var(--muted); font-size: var(--type-meta); }
 .capture-quote {
   margin: 4px 0 8px;
@@ -224,7 +246,7 @@
   justify-content: center;
   align-items: flex-start;
   padding-top: 12vh;
-  background: rgba(45, 51, 47, 0.24);
+  background: rgba(18, 20, 24, 0.24);
 }
 .note-switcher {
   width: min(460px, 92vw);
@@ -270,7 +292,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(45, 51, 47, 0.28);
+  background: rgba(18, 20, 24, 0.28);
 }
 .note-draft {
   width: min(560px, 94vw);
@@ -356,4 +378,4 @@
   background: white; overflow: hidden;
 }
 .region-image-link img { display: block; max-width: 100%; height: auto; }
-.region-image-link:is(:hover, :focus-visible) { outline: 2px solid var(--accent, #497961); }
+.region-image-link:is(:hover, :focus-visible) { outline: 2px solid var(--brand-primary); }

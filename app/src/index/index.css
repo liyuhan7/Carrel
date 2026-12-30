@@ -9,7 +9,8 @@
   align-items: flex-start;
   justify-content: center;
   padding: 9vh 24px 24px;
-  background: rgba(45, 51, 47, 0.28);
+  background: rgba(18, 20, 24, 0.24);
+  backdrop-filter: blur(4px);
 }
 
 .search-panel {
@@ -60,7 +61,7 @@
   height: var(--compact-height);
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-icon);
   background: transparent;
   color: var(--muted);
   font-size: var(--type-control);
@@ -105,6 +106,13 @@
   color: var(--ink);
   font-size: var(--type-panel);
   font-weight: 600;
+}
+
+.search-empty-img {
+  width: 48px;
+  height: 48px;
+  display: block;
+  margin-bottom: var(--space-3);
 }
 
 .search-group {
@@ -389,7 +397,7 @@
 
 /* Message highlighted after jumping from a search hit. */
 .msg.is-focused {
-  border-radius: 6px;
+  border-radius: 14px;
   outline: 2px solid var(--evidence);
   outline-offset: 2px;
 }

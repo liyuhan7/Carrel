@@ -7,6 +7,8 @@ import { planResourceSync } from '../src/index/resources.ts'
 import { closeDocumentTab, questionBlockReason, sessionForFile } from '../src/courses/documentTabs.ts'
 import { clearSentDraft, currentDraft, editDraft } from '../src/courses/questionDrafts.ts'
 import { homeCourseCards } from '../src/courses/homeCourses.ts'
+import { SESSION_TITLE_MAX_LENGTH, normalizeSessionTitle } from '../src/courses/sessionTitle.ts'
+import { compareFileNames, displayFileName, stripFileTermSuffix } from '../src/lib/format.ts'
 
 test('home shows every active course in shelf order and counts only its current content', () => {
   const active = Array.from({ length: 7 }, (_, i) => ({ id: 'c' + i }))
@@ -108,11 +110,15 @@ test('restoring a trashed file never replaces another item at the same path', ()
   assert.deepEqual(state.fileTrash, [old])
 })
 
-test('Ctrl+O and drop target the open course only on its detail page', () => {
-  assert.equal(courseForImport({ view: 'course', courseId: 'algorithms' }), 'algorithms')
-  assert.equal(courseForImport({ view: 'course', courseId: null }), null)
-  for (const view of ['home', 'courses', 'library', 'workspace', 'notes']) {
-    assert.equal(courseForImport({ view, courseId: 'previous' }), null)
+test('Ctrl+O and drop follow the displayed course, including the default overview', () => {
+  const courses = [{ id: 'algorithms' }, { id: 'history' }]
+  assert.equal(courseForImport({ view: 'course', courseId: 'algorithms', courses }), 'algorithms')
+  assert.equal(courseForImport({ view: 'course', courseId: null, courses }), null)
+  assert.equal(courseForImport({ view: 'courses', courseId: null, courses }), 'algorithms')
+  assert.equal(courseForImport({ view: 'courses', courseId: 'history', courses }), 'history')
+  assert.equal(courseForImport({ view: 'courses', courseId: 'deleted', courses: [] }), null)
+  for (const view of ['home', 'library', 'workspace', 'notes']) {
+    assert.equal(courseForImport({ view, courseId: 'previous', courses }), null)
   }
 })
 
@@ -248,4 +254,33 @@ test('migration leaves an already migrated state alone', () => {
   assert.equal(again.sessions.length, first.sessions.length)
   assert.equal(again.sessions[0].id, first.sessions[0].id)
   assert.deepEqual(again.messages.map((item) => item.sessionId), first.messages.map((item) => item.sessionId))
+})
+
+test('normalizeSessionTitle trims, collapses whitespace, and caps length', () => {
+  assert.equal(normalizeSessionTitle('   '), '')
+  assert.equal(normalizeSessionTitle('  期中\n  复习\t提纲  '), '期中 复习 提纲')
+  const long = '测'.repeat(SESSION_TITLE_MAX_LENGTH + 15)
+  assert.equal(normalizeSessionTitle(long).length, SESSION_TITLE_MAX_LENGTH)
+})
+
+test('stripFileTermSuffix strips trailing academic term suffixes while preserving base names', () => {
+  assert.equal(stripFileTermSuffix(displayFileName('2-云计算架构-2026秋.pdf')), '2-云计算架构')
+  assert.equal(stripFileTermSuffix(displayFileName('1-导论_2025-2026春季学期.pptx')), '1-导论')
+  assert.equal(stripFileTermSuffix(displayFileName('HCI课件（2026春）.pdf')), 'HCI课件')
+  assert.equal(stripFileTermSuffix(displayFileName('Lecture 01 - 2026 Fall.pdf')), 'Lecture 01')
+  assert.equal(stripFileTermSuffix(displayFileName('2026秋.pdf')), '2026秋')
+  assert.equal(stripFileTermSuffix(displayFileName('ISO2024规范.pdf')), 'ISO2024规范')
+})
+
+test('compareFileNames sorts numbered chapters naturally before lexicographic ties', () => {
+  const names = ['10-OpenStack.pdf', '2-云计算架构.pdf', '0-课程导入.pdf', '9-云数据中心.pdf', '1-云计算概念.pdf', '4-分布式计算.pdf', '复习.pdf']
+  assert.deepEqual([...names].sort(compareFileNames), [
+    '0-课程导入.pdf',
+    '1-云计算概念.pdf',
+    '2-云计算架构.pdf',
+    '4-分布式计算.pdf',
+    '9-云数据中心.pdf',
+    '10-OpenStack.pdf',
+    '复习.pdf'
+  ])
 })

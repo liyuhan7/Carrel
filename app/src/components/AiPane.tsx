@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { showRelationEntries } from './relationVisibility'
 import { currentDraft } from '../courses/questionDrafts'
 import { messageCitationIndex } from '../lib/citations'
@@ -7,7 +7,7 @@ import { CitationPreview } from '../evidence/CitationPreview'
 import { Evidence } from '../evidence/Evidence'
 import { questionBlockReason } from '../courses/documentTabs'
 import { textCache, useStore } from '../store'
-import type { ChatMessage, ContextScope, ReasoningEffort } from '../types'
+import type { ChatMessage, ContextScope, ReasoningEffort, SessionScrollState } from '../types'
 import { activeRoute, authReady, modelOptions, supportsImage, supportsReasoning, supportsTools } from '../lib/providers'
 import { isPdfMode } from '../lib/office'
 import { flattenMessageUiToMarkdown, prepareMessageUiForNote } from '../lib/intelligentUi'
@@ -15,11 +15,14 @@ import { allocateBudget, completedHistory, estimateSourceFootprint, questionTarg
 import { MessageContent } from './chat/MessageContent'
 import { Popover, PopoverSubmenu } from './Popover'
 import {
-  IconArrowUp, IconCheck, IconChevronRight, IconClose, IconDisclosure, IconExternalLink,
-  IconGlobe, IconImage, IconLayoutCards, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
+  IconArrowDown, IconArrowUp, IconCheck, IconChevronRight, IconClose, IconDisclosure, IconExternalLink,
+  IconGlobe, IconImage, IconLayoutCards, IconNotes, IconPaneCollapse, IconPenTool, IconPlus, IconRefresh, IconScope, IconSource, IconStack, IconStop
 } from './Icons'
+import { animateScrollTop } from '../lib/smoothScroll'
 import { courseNameOf } from './CourseSelect'
+import { BrandMark } from './BrandMark'
 import { MoveToCourseDialog } from './MoveToCourseDialog'
+import { RenameSessionDialog } from './RenameSessionDialog'
 import { notesLinkedToMessage } from '../shared/services/relations'
 // >>> integration:note-capture-editing
 import { formatTime, uid } from '../lib/format'
@@ -75,9 +78,20 @@ function ContextRing ({ ratio, warn }: { ratio: number; warn: boolean }) {
   )
 }
 
-export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }: {
+export function AiPane ({
+  collapsed,
+  canCollapse = true,
+  dragHandle,
+  onHeaderPointerDown,
+  onRailPointerDown,
+  onExpand,
+  onCollapse
+}: {
   collapsed: boolean
   canCollapse?: boolean
+  dragHandle?: ReactNode
+  onHeaderPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
+  onRailPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void
   onExpand: () => void
   onCollapse: () => void
 }) {
@@ -99,6 +113,8 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const stopAnswer = useStore((s) => s.stopAnswer)
   const newSession = useStore((s) => s.newSession)
   const selectSession = useStore((s) => s.selectSession)
+  const setSessionScroll = useStore((s) => s.setSessionScroll)
+  const getSessionScroll = useStore((s) => s.getSessionScroll)
   const setSessionCourse = useStore(s => s.setSessionCourse)
   const openCourse = useStore(s => s.openCourse)
   const setSessionScope = useStore((s) => s.setSessionScope)
@@ -125,6 +141,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const input = draft?.text ?? ''
   const [sessionQuery, setSessionQuery] = useState('')
   const [movingSession, setMovingSession] = useState<string | null>(null)
+  const [renamingSession, setRenamingSession] = useState<string | null>(null)
   const [summaryExpanded, setSummaryExpanded] = useState(false)
   const [plusSub, setPlusSub] = useState<'scope' | 'sources' | null>(null)
   const subCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -132,8 +149,10 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const forceScrollBottomRef = useRef(false)
   const replyBottomRef = useRef<{ id: string; top: number } | null>(null)
-  const prevSessionIdRef = useRef(workspace.activeSessionId)
-  const prevUserCountRef = useRef(0)
+  const restoringScrollRef = useRef(false)
+  const scrollAnimCancelRef = useRef<(() => void) | null>(null)
+  const lastCapturedRef = useRef<{ sessionId: string; state: SessionScrollState } | null>(null)
+  const [showScrollBottom, setShowScrollBottom] = useState(false)
 
   const cancelSubClose = () => {
     if (subCloseTimer.current) {
@@ -158,6 +177,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   const includeAnnotations = activeSession?.includeAnnotations ?? true
   const answeringHere = streaming && streaming.sessionId === workspace.activeSessionId
   const moveTarget = sessions.find(session => session.id === movingSession)
+  const renameTarget = sessions.find(session => session.id === renamingSession)
   const blocked = activeFile ? questionBlockReason(workspace.activeSessionId, activeSession, activeFile.id) : null
   const courseSessions = activeFile
     ? sessions
@@ -232,6 +252,113 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
   }, [input, collapsed])
 
   const userCount = thread.reduce((count, m) => count + (m.role === 'user' ? 1 : 0), 0)
+  const prevSessionIdRef = useRef(workspace.activeSessionId)
+  const prevUserCountRef = useRef(userCount)
+
+  const syncScrollBottomFlag = useCallback((list: HTMLDivElement | null) => {
+    if (!list) {
+      setShowScrollBottom(false)
+      return
+    }
+    const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight)
+    const gap = maxScroll - list.scrollTop
+    setShowScrollBottom(maxScroll > 40 && gap > 120)
+  }, [])
+
+  const captureSessionScroll = useCallback((list: HTMLDivElement, sessionId: string, immediate = false) => {
+    const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight)
+    const atBottom = maxScroll - list.scrollTop <= 36
+    let anchorMessageId: string | undefined
+    let anchorOffset: number | undefined
+    if (!atBottom) {
+      const listTop = list.getBoundingClientRect().top
+      const items = list.querySelectorAll<HTMLElement>('[data-message-id]')
+      for (const el of items) {
+        const rect = el.getBoundingClientRect()
+        if (rect.bottom > listTop + 8) {
+          anchorMessageId = el.dataset.messageId
+          anchorOffset = Math.round(rect.top - listTop)
+          break
+        }
+      }
+    }
+    const snapshot = {
+      scrollTop: list.scrollTop,
+      anchorMessageId,
+      anchorOffset,
+      atBottom
+    }
+    lastCapturedRef.current = { sessionId, state: snapshot }
+    setSessionScroll(sessionId, snapshot, immediate)
+    syncScrollBottomFlag(list)
+  }, [setSessionScroll, syncScrollBottomFlag])
+
+  // Restore saved browsing position when mounting, expanding, or switching sessions.
+  useLayoutEffect(() => {
+    const sessionId = workspace.activeSessionId
+    const list = listRef.current
+    scrollAnimCancelRef.current?.()
+    scrollAnimCancelRef.current = null
+    restoringScrollRef.current = false
+    if (collapsed || !list || !sessionId || thread.length === 0) {
+      setShowScrollBottom(false)
+      return
+    }
+
+    const activeFocus = useStore.getState().messageFocus
+    const focusedHere = Boolean(activeFocus && thread.some((m) => m.id === activeFocus.messageId))
+    let rafId = 0
+
+    if (!focusedHere) {
+      const saved = getSessionScroll(sessionId)
+      const applyRestore = () => {
+        const maxScroll = Math.max(0, list.scrollHeight - list.clientHeight)
+        if (!saved || saved.atBottom || maxScroll <= 0) {
+          list.scrollTop = maxScroll
+          setShowScrollBottom(false)
+          return
+        }
+        let targetTop = Math.min(saved.scrollTop, maxScroll)
+        if (saved.anchorMessageId) {
+          const anchor = list.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(saved.anchorMessageId)}"]`)
+          if (anchor) {
+            const listTop = list.getBoundingClientRect().top
+            const anchorTop = anchor.getBoundingClientRect().top - listTop + list.scrollTop
+            targetTop = Math.max(0, Math.min(maxScroll, Math.round(anchorTop - (saved.anchorOffset ?? 0))))
+          }
+        }
+        restoringScrollRef.current = true
+        scrollAnimCancelRef.current = animateScrollTop(list, targetTop, {
+          mode: 'restore',
+          onDone: () => {
+            restoringScrollRef.current = false
+            scrollAnimCancelRef.current = null
+            syncScrollBottomFlag(list)
+          },
+          onCancel: () => {
+            restoringScrollRef.current = false
+            scrollAnimCancelRef.current = null
+            captureSessionScroll(list, sessionId)
+          }
+        })
+      }
+      if (list.scrollHeight > list.clientHeight) applyRestore()
+      else rafId = window.requestAnimationFrame(applyRestore)
+    }
+
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      scrollAnimCancelRef.current?.()
+      scrollAnimCancelRef.current = null
+      restoringScrollRef.current = false
+      // Flush the last captured scroll for this session without re-reading the
+      // DOM, which may already hold the next session's messages during switches.
+      if (lastCapturedRef.current?.sessionId === sessionId) {
+        setSessionScroll(sessionId, lastCapturedRef.current.state, true)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace.activeSessionId, collapsed])
 
   useLayoutEffect(() => {
     const list = listRef.current
@@ -240,21 +367,59 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
     const sentNewQuestion = sameSession && userCount > prevUserCountRef.current
     prevSessionIdRef.current = workspace.activeSessionId
     prevUserCountRef.current = userCount
+    if (restoringScrollRef.current && !forceScrollBottomRef.current && !sentNewQuestion) return
     // Remember whether the reader was at the bottom BEFORE a pending
     // placeholder grew into a full card. A manual scroll up cancels follow.
     const previous = replyBottomRef.current
-    const bottom = list.scrollHeight - list.clientHeight
-    const follow = forceScrollBottomRef.current || sentNewQuestion || bottom - list.scrollTop < 32 ||
-      (sameSession && previous && previous.id === last?.id && previous.top - list.scrollTop < 32)
+    const bottom = Math.max(0, list.scrollHeight - list.clientHeight)
+    const follow = forceScrollBottomRef.current || sentNewQuestion ||
+      (sameSession && (bottom - list.scrollTop < 40 ||
+        (previous && previous.id === last?.id && previous.top - list.scrollTop < 40)))
     forceScrollBottomRef.current = false
     replyBottomRef.current = last?.status === 'streaming' ? { id: last.id, top: bottom } : null
-    if (follow) list.scrollTop = bottom
-  }, [last?.id, last?.content, last?.status, thread.length, userCount, workspace.activeSessionId])
+    if (follow) {
+      scrollAnimCancelRef.current?.()
+      scrollAnimCancelRef.current = null
+      restoringScrollRef.current = false
+      list.scrollTop = bottom
+      setShowScrollBottom(false)
+    } else {
+      syncScrollBottomFlag(list)
+    }
+  }, [last?.id, last?.content, last?.status, thread.length, userCount, workspace.activeSessionId, syncScrollBottomFlag])
+
+  const scrollToBottom = useCallback(() => {
+    const list = listRef.current
+    if (!list) return
+    scrollAnimCancelRef.current?.()
+    restoringScrollRef.current = true
+    const sessionId = workspace.activeSessionId
+    scrollAnimCancelRef.current = animateScrollTop(list, list.scrollHeight - list.clientHeight, {
+      mode: 'jump',
+      onDone: () => {
+        restoringScrollRef.current = false
+        scrollAnimCancelRef.current = null
+        replyBottomRef.current = last?.status === 'streaming'
+          ? { id: last.id, top: Math.max(0, list.scrollHeight - list.clientHeight) }
+          : null
+        if (sessionId) captureSessionScroll(list, sessionId, true)
+        else setShowScrollBottom(false)
+      },
+      onCancel: () => {
+        restoringScrollRef.current = false
+        scrollAnimCancelRef.current = null
+        if (sessionId) captureSessionScroll(list, sessionId)
+      }
+    })
+  }, [workspace.activeSessionId, last?.id, last?.status, captureSessionScroll])
 
   const send = () => {
     if (!draft || !input.trim() || streaming) return
     forceScrollBottomRef.current = true
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+    if (workspace.activeSessionId) {
+      setSessionScroll(workspace.activeSessionId, { scrollTop: listRef.current?.scrollHeight ?? 0, atBottom: true })
+    }
     void sendQuestion(input, draft)
   }
 
@@ -262,12 +427,14 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
     if (!activeFile || blocked || useStore.getState().streaming) return false
     forceScrollBottomRef.current = true
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
-    return (await useStore.getState().sendQuestion(text)) === true
+    const ok = (await useStore.getState().sendQuestion(text)) === true
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight
+    return ok
   }, [activeFile, blocked])
 
   if (collapsed) {
     return (
-      <button type="button" className="pane-rail" onClick={onExpand} title="展开 AI 学习助手">
+      <button type="button" className="pane-rail" onPointerDown={onRailPointerDown} onClick={onExpand} title="展开 AI 学习助手">
         <span>AI 学习助手</span>
       </button>
     )
@@ -279,7 +446,11 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
         <MoveToCourseDialog kind="会话" title={moveTarget.title} courseId={moveTarget.courseId}
           onMove={id => setSessionCourse(moveTarget.id, id)} onClose={() => setMovingSession(null)} />
       )}
-      <div className="pane-head">
+      {renameTarget && (
+        <RenameSessionDialog session={renameTarget} onClose={() => setRenamingSession(null)} />
+      )}
+      <div className="pane-head" onPointerDown={onHeaderPointerDown}>
+        {dragHandle}
         <span className="pane-title">AI 学习助手</span>
         <span className="tool-spacer" />
         <button
@@ -290,7 +461,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
           aria-label="收起 AI 区"
           onClick={onCollapse}
         >
-          <IconChevronRight />
+          <IconPaneCollapse size={15} />
         </button>
       </div>
 
@@ -302,7 +473,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
           dismissOnClick
           trigger={(open) => (
             <span className="session-chip">
-              <span className="session-chip-title">{activeSession?.title ?? '新会话'}</span>
+              <span className="session-chip-title" title={activeSession?.title ?? '新会话'}>{activeSession?.title ?? '新会话'}</span>
               <IconDisclosure size={12} expanded={open} />
             </span>
           )}
@@ -311,6 +482,12 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
             <span className="menu-name">新建会话</span>
             <IconPlus className="menu-meta" size={14} />
           </button>
+          {activeSession && (
+            <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setRenamingSession(activeSession.id)}>
+              <span className="menu-name">重命名会话</span>
+              <IconPenTool className="menu-meta" size={14} />
+            </button>
+          )}
           {activeSession && (
             <button type="button" className="menu-item" aria-haspopup="dialog" onClick={() => setMovingSession(activeSession.id)}>
               <span className="menu-name">修改会话归属</span>
@@ -333,76 +510,123 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
             <p className="menu-group">还没有会话</p>
           ) : (
             visibleSessions.map((session) => (
-              <button
-                key={session.id}
-                type="button"
-                className={`menu-item session-menu-item${session.id === workspace.activeSessionId ? ' is-active' : ''}`}
-                onClick={() => void selectSession(session.id)}
-              >
-                <span className="menu-name">{session.pinned ? '· ' : ''}{session.title}</span>
-                <span className="menu-meta">{courseNameOf(session.courseId, courses)} · {formatTime(session.updatedAt)}</span>
-              </button>
+              <div key={session.id} className="session-menu-row">
+                <button
+                  type="button"
+                  className={`menu-item session-menu-item${session.id === workspace.activeSessionId ? ' is-active' : ''}`}
+                  onClick={() => void selectSession(session.id)}
+                >
+                  <span className="menu-name">{session.pinned ? '· ' : ''}{session.title}</span>
+                  <span className="menu-meta">{courseNameOf(session.courseId, courses)} · {formatTime(session.updatedAt)}</span>
+                </button>
+                <button
+                  type="button"
+                  className="session-menu-action"
+                  title="重命名会话"
+                  aria-label={`重命名会话 ${session.title}`}
+                  aria-haspopup="dialog"
+                  onClick={() => setRenamingSession(session.id)}
+                >
+                  <IconPenTool size={13} />
+                </button>
+              </div>
             ))
           )}
         </Popover>
+        {activeSession && (
+          <button
+            type="button"
+            className="icon-btn"
+            title="重命名当前会话"
+            aria-label="重命名当前会话"
+            aria-haspopup="dialog"
+            onClick={() => setRenamingSession(activeSession.id)}
+          >
+            <IconPenTool size={14} />
+          </button>
+        )}
         <button type="button" className="icon-btn" title="新建会话" aria-label="新建会话" onClick={() => newSession()}>
           <IconPlus />
         </button>
       </div>
 
-      <div className="chat" ref={listRef}>
-        {thread.length === 0 ? (
-          <div className="chat-empty">
-            <div className="ai-welcome">
-              <img src="icons/feature-citation.png" className="ai-welcome-icon" alt="" aria-hidden="true" />
-              <h4>围绕当前课件提问</h4>
-              <p>文字引用会核对原文，框选截图可点击回看原区域。</p>
-              <div className="ai-welcome-pillars">
-                <span>
-                  <img src="icons/feature-reader.png" alt="" aria-hidden="true" />
-                  划词直问
+      <div className={`chat-stage${showScrollBottom ? ' has-scroll-bottom' : ''}`}>
+        <div
+          className="chat"
+          ref={listRef}
+          onScroll={(event) => {
+            if (restoringScrollRef.current) return
+            const el = event.currentTarget
+            if (workspace.activeSessionId) captureSessionScroll(el, workspace.activeSessionId)
+            else syncScrollBottomFlag(el)
+          }}
+        >
+          {thread.length === 0 ? (
+            <div className="chat-empty">
+              <div className="ai-welcome">
+                <span className="ai-welcome-mark" aria-hidden="true">
+                  <BrandMark size={26} />
                 </span>
-                <span>
-                  <img src="icons/feature-citation.png" alt="" aria-hidden="true" />
-                  出处核验
-                </span>
-                <span>
-                  <img src="icons/feature-backlink.png" alt="" aria-hidden="true" />
-                  回溯笔记
-                </span>
+                <h4>围绕当前课件提问</h4>
+                <p>文字引用会核对原文，框选截图可点击回看原区域。</p>
+                <div className="ai-welcome-pillars">
+                  <span>
+                    <IconPenTool size={13} />
+                    划词直问
+                  </span>
+                  <span>
+                    <IconSource size={13} />
+                    出处核验
+                  </span>
+                  <span>
+                    <IconNotes size={13} />
+                    回溯笔记
+                  </span>
+                </div>
+              </div>
+              <div className="suggestions">
+                {['解释这一页的核心概念', '这一页有哪些容易混淆的地方', '帮我总结本页要点'].map((question) => (
+                  <button key={question} type="button" disabled={!activeFile || !!blocked || !!streaming} onClick={() => void sendQuestion(question)}>
+                    {question}
+                  </button>
+                ))}
               </div>
             </div>
-            <div className="suggestions">
-              {['解释这一页的核心概念', '这一页有哪些容易混淆的地方', '帮我总结本页要点'].map((question) => (
-                <button key={question} type="button" disabled={!activeFile || !!blocked || !!streaming} onClick={() => void sendQuestion(question)}>
-                  {question}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          thread.map((message) => (
-            <Fragment key={message.id}>
-              <Message
-                message={message}
-                question={enableSmartUi && message.questionMessageId ? questions.get(message.questionMessageId) : undefined}
-                onAsk={askFromCard}
-              />
-              {activeSession?.contextResetAfterId === message.id ? (
-                <div className="ctx-reset-divider">
-                  <span>以下开启新上下文</span>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => resetSessionContext(activeSession.id, null)}
-                  >
-                    撤销
-                  </button>
-                </div>
-              ) : null}
-            </Fragment>
-          ))
-        )}
+          ) : (
+            thread.map((message) => (
+              <Fragment key={message.id}>
+                <Message
+                  message={message}
+                  question={enableSmartUi && message.questionMessageId ? questions.get(message.questionMessageId) : undefined}
+                  onAsk={askFromCard}
+                />
+                {activeSession?.contextResetAfterId === message.id ? (
+                  <div className="ctx-reset-divider">
+                    <span>以下开启新上下文</span>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => resetSessionContext(activeSession.id, null)}
+                    >
+                      撤销
+                    </button>
+                  </div>
+                ) : null}
+              </Fragment>
+            ))
+          )}
+        </div>
+        <button
+          type="button"
+          className={`chat-scroll-bottom${showScrollBottom ? ' is-visible' : ''}${answeringHere ? ' is-streaming' : ''}`}
+          aria-label="回到底部"
+          aria-hidden={!showScrollBottom}
+          tabIndex={showScrollBottom ? 0 : -1}
+          onClick={scrollToBottom}
+        >
+          <IconArrowDown size={14} />
+          <span>{answeringHere ? '回到最新回复' : '回到底部'}</span>
+        </button>
       </div>
 
       <div className="composer">
@@ -445,7 +669,15 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
             rows={1}
             value={input}
             disabled={!activeFile || !!blocked}
-            placeholder={activeFile ? `针对第 ${page} 页提问` : '先打开一份资料'}
+            placeholder={
+              !activeFile
+                ? '先打开一份资料'
+                : selection
+                  ? '针对选中内容提问'
+                  : thread.length > 0
+                    ? `继续追问，或针对第 ${page} 页提问`
+                    : `针对第 ${page} 页提问`
+            }
             onChange={(event) => setInput(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -750,6 +982,7 @@ export function AiPane ({ collapsed, canCollapse = true, onExpand, onCollapse }:
                     title={`上下文占用 ${Math.round(liveRatio * 100)}%`}
                   >
                     <ContextRing ratio={liveRatio} warn={liveRatio >= 0.78} />
+                    <span className="ctx-ring-pct">{Math.round(liveRatio * 100)}%</span>
                   </span>
                 )}
               >
@@ -903,7 +1136,6 @@ const Message = memo(function Message ({
   const toolTrace = message.toolTrace ?? []
   const webSources = message.webSources ?? []
   const index = useMemo(() => messageCitationIndex(message), [message])
-  const { unverified } = index
   const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     const marker = (event.target as HTMLElement).closest<HTMLElement>('button.cite')?.dataset.marker
     if (marker) void jumpCitation(message, index.resolve(marker))
@@ -943,14 +1175,10 @@ const Message = memo(function Message ({
   }
   // <<< integration:note-capture-editing
 
-  return (
-    // >>> integration:unified-content-index
-    <div ref={rootRef} data-message-id={message.id} className={`msg msg-${message.role}${focused ? ' is-focused' : ''}`}>
-      <div className="msg-head">
-        {isUser ? null : <span className="msg-who">{`${message.providerName ?? 'AI'}${message.model ? ` · ${message.model}` : ''}`}</span>}
-        {message.contextLabel ? <span className="msg-context">{message.contextLabel}</span> : null}
-      </div>
-      {!isUser && toolTrace.length > 0 ? (
+  const isThinking = !isUser && !message.content && message.status === 'streaming'
+  const assistantBody = (
+    <>
+      {toolTrace.length > 0 ? (
         <div className="tool-trace">
           <button
             type="button"
@@ -991,7 +1219,7 @@ const Message = memo(function Message ({
           <MessageContent
             content={message.content}
             question={message.status === 'done' && !message.smartUiDisabled ? question : undefined}
-            isUser={isUser}
+            isUser={false}
             policy={policy}
             progress={message.cardProgress}
             onProgress={(i, next) => saveProgress(message.id, i, next)}
@@ -1000,7 +1228,7 @@ const Message = memo(function Message ({
             citations={citations}
             docRegistry={docRegistry}
             index={index}
-            onCaptureCard={!isUser && message.status === 'done' ? (fence) => void startDraft(fence, true) : undefined}
+            onCaptureCard={message.status === 'done' ? (fence) => void startDraft(fence, true) : undefined}
           />
         </div>
       ) : message.status === 'streaming' ? (
@@ -1015,7 +1243,7 @@ const Message = memo(function Message ({
             : '正在阅读资料…'}
         </div>
       ) : null}
-      {!isUser && webSources.length > 0 ? (
+      {webSources.length > 0 ? (
         <div className="web-sources">
           <button
             type="button"
@@ -1061,9 +1289,41 @@ const Message = memo(function Message ({
           )}
         </div>
       ) : null}
-      {!isUser && message.status !== 'streaming' && <Evidence message={message} index={index} />}
+      {message.status !== 'streaming' && <Evidence message={message} index={index} />}
       {message.status === 'error' || empty ? <p className="msg-error">{message.error || '模型未返回回答正文，请重新尝试。'}</p> : null}
       {message.status === 'stopped' ? <p className="msg-note">已停止生成</p> : null}
+    </>
+  )
+
+  return (
+    // >>> integration:unified-content-index
+    <div ref={rootRef} data-message-id={message.id} className={`msg msg-${message.role}${focused ? ' is-focused' : ''}`}>
+      <div className="msg-head">
+        {isUser ? null : <span className="msg-who">{`${message.providerName ?? 'AI'}${message.model ? ` · ${message.model}` : ''}`}</span>}
+        {message.contextLabel ? <span className="msg-context">{message.contextLabel}</span> : null}
+      </div>
+      {isUser ? (
+        message.content ? (
+          <div className="msg-body">
+            <MessageContent
+              content={message.content}
+              isUser
+              policy={policy}
+              progress={message.cardProgress}
+              onProgress={(i, next) => saveProgress(message.id, i, next)}
+              onAsk={busy ? undefined : onAsk}
+              isStreaming={false}
+              citations={citations}
+              docRegistry={docRegistry}
+              index={index}
+            />
+          </div>
+        ) : null
+      ) : (
+        <div className={`msg-bubble${isThinking ? ' is-thinking' : ''}`}>
+          {assistantBody}
+        </div>
+      )}
       {retryable && message.questionMessageId ? (
         <div className="msg-foot">
           <button type="button" className="link" disabled={busy} onClick={() => useStore.getState().retryQuestion(message.id)}>
@@ -1094,7 +1354,6 @@ const Message = memo(function Message ({
           >
             复制
           </button>
-          {unverified > 0 ? <span className="msg-warn">{unverified} 处引用未能核实</span> : null}
         </div>
       ) : null}
       {showRelationEntries && !isUser && message.status === 'done' && !empty ? <MessageBacklinks messageId={message.id} /> : null}

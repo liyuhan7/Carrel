@@ -136,11 +136,11 @@ export function QuizRunner ({
 
       <div className="quiz-mode">
         <strong>{exam ? '考试模式' : submitted ? '已交卷' : '练习模式'}</strong>
-        <span>{exam
-          ? confirm ? '还有 ' + (total - count) + ' 道未答，交卷后显示解析。' : '交卷前可修改答案，草稿自动保存。'
-          : submitted
-            ? '选择题答对 ' + correct + ' / ' + quiz.questions.filter(q => q.type === 'choice').length + ' · 主观题请逐题选择批改方式'
-            : '选择后立即反馈，重做保留历史。'}</span>
+        {exam || submitted ? (
+          <span>{exam
+            ? confirm ? '还有 ' + (total - count) + ' 道未答，交卷后显示解析。' : '交卷前可修改答案，草稿自动保存。'
+            : '选择题答对 ' + correct + ' / ' + quiz.questions.filter(q => q.type === 'choice').length + ' · 主观题请逐题选择批改方式'}</span>
+        ) : null}
         <div className="quiz-mode-actions">
           {chatStreaming && !chatVisible && (
             <button type="button" className="btn btn-small" onClick={onStopChat}>停止追问</button>
@@ -251,10 +251,10 @@ export function QuizRunner ({
                       {q.gradingError && <p role="alert" className="quiz-failure">批改未完成，已保留作答。{q.gradingError}</p>}
                       <div className="quiz-sub-actions">
                         <span className="hint">{q.userAnswer ? '已提交' : draft ? '草稿已保留' : ''}</span>
-                        <button type="button" className={canUseAI ? 'link' : 'btn btn-primary btn-small'}
+                        <button type="button" className="btn btn-small"
                           disabled={!!gradingId || !draft.trim() || !q.keyPoints.length}
                           onClick={() => { setLastSubmitted(q.id); onSubmitSubjective(q, true) }}>本地要点比对</button>
-                        <button type="button" className={canUseAI ? 'btn btn-primary btn-small' : 'btn btn-small'}
+                        <button type="button" className="btn btn-primary btn-small"
                           disabled={!canUseAI || !!gradingId || !draft.trim()}
                           title={canUseAI ? undefined : '配置模型服务后可使用 AI 批改'}
                           onClick={() => { setLastSubmitted(q.id); onSubmitSubjective(q, false) }}>

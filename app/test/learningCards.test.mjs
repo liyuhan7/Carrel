@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { answerStream } from '../electron/ai.cjs'
 import { cards } from './cards.fixture.mjs'
-import { questionDeck, learningMarkdown } from '../src/lib/learningCards.ts'
+import { extractTrailingPromptForm, questionDeck, learningMarkdown } from '../src/lib/learningCards.ts'
 import { cardPolicy, cardPrompt } from '../src/lib/cardPolicy.ts'
 import { flattenMessageUiToMarkdown, parseIntelligentUiBlock, parseMessageSegments } from '../src/lib/intelligentUi.ts'
 import { compileCurve, evaluateExperiment } from '../src/lib/experiment.ts'
@@ -183,4 +183,78 @@ test('math precedence, domain gaps, Gaussian, stable softmax and gradient descen
   assert.ok(probabilities(0.1)[0] > probabilities(5)[0])
   assert.ok(Math.abs(probabilities(1).reduce((a,b)=>a+b)-100)<1e-9)
   assert.deepEqual(evaluateExperiment(parse(cards[9]),[0.5,4]).series[0].values.slice(0,3),[4,2,1])
+})
+
+test('diagram normalization rescues 1D chains, string from, missing from, skip-layer edges and long labels', () => {
+  const chain1D = {
+    type: 'diagram',
+    title: '挖矿的作用链',
+    layers: [
+      { label: '算力竞争 [[c1]]', detail: '找 Nonce，使 BlockHash 满足条件' },
+      { label: '决定出块权', description: '先解出者创建区块并接入链末端' },
+      { label: '无中心达成一致', detail: '没有中心权威时也能达成一致', from: '决定出块权' },
+      { label: '成本抑制篡改与伪造区块', detail: '修改区块数据会导致哈希不匹配' }
+    ]
+  }
+  const parsedChain = parse(chain1D)
+  assert.equal(parsedChain?.type, 'diagram')
+  assert.equal(parsedChain?.layers.length, 4)
+  assert.equal(parsedChain?.layers[0][0].label, '算力竞争')
+  assert.match(parsedChain?.layers[0][0].detail ?? '', /\[\[c1\]\]/)
+  assert.deepEqual(parsedChain?.layers[1][0].from, ['算力竞争'])
+  assert.deepEqual(parsedChain?.layers[2][0].from, ['决定出块权'])
+  assert.deepEqual(parsedChain?.layers[3][0].from, ['无中心达成一致'])
+
+  // Skip-layer edge from layer 0 to layer 2 is valid.
+  const skipLayer = parse({
+    type: 'diagram',
+    title: '跨层关联',
+    layers: [
+      [{ label: '输入', detail: '源数据' }],
+      [{ label: '预处理', from: ['输入'], detail: '清洗' }],
+      [{ label: '汇总', from: ['输入', '预处理'], detail: '合并对比' }]
+    ]
+  })
+  assert.equal(skipLayer?.type, 'diagram')
+})
+
+test('prompt-form gets an independent slot alongside up to two content cards', () => {
+  const policy = cardPolicy('讲一下区块链挖矿机制', true)
+  const form = cards.find(c => c.type === 'prompt-form')
+  const raw = [cards[0], cards[1], form].map(block).join('\n\n')
+  const segs = parseMessageSegments(raw, false, policy)
+  assert.deepEqual(segs.map(s => s.kind), ['ui', 'ui', 'ui'])
+  assert.equal(segs[2].kind === 'ui' && segs[2].spec.type, 'prompt-form')
+  const persisted = flattenMessageUiToMarkdown(raw, undefined, policy)
+  assert.equal(parseMessageSegments(persisted).filter(s => s.kind === 'ui').length, 3)
+  // Plain-text requests disable cards and drop prompt-form fences.
+  const plain = cardPolicy('纯文字回答', true)
+  assert.deepEqual(parseMessageSegments(raw, false, plain).map(s => s.kind), ['markdown'])
+  const flattenedPlain = flattenMessageUiToMarkdown('正文内容。\n\n' + block(form), undefined, plain)
+  assert.equal(flattenedPlain, '正文内容。')
+})
+
+test('extractTrailingPromptForm recognizes trailing follow-up lists without touching normal summaries', () => {
+  const raw = [
+    '这类能力可以用于入侵检测和病毒检测。[[c5]]',
+    '',
+    '**追问方向**',
+    '',
+    '- **封装性与迁移的关系**：快照、克隆、挂起恢复这套封装能力，具体怎样与硬件无关性配合，完成跨主机迁移？',
+    '- **多实例的成本收益**：把资源利用率提高具体体现在哪几类成本上，代价又在哪一侧？',
+    '- **特权功能举例**：除了事件记录回放，虚拟化层还能提供哪些客户机无法绕过的特权功能？',
+    '- **隔离的边界**：虚拟机的隔离在什么情况下会被突破，与容器隔离的强弱对比如何评估？'
+  ].join('\n')
+  const upgraded = extractTrailingPromptForm(raw)
+  assert.ok(upgraded)
+  assert.equal(upgraded.body, '这类能力可以用于入侵检测和病毒检测。[[c5]]')
+  assert.equal(upgraded.spec.type, 'prompt-form')
+  assert.equal(upgraded.spec.title, '追问方向')
+  assert.equal(upgraded.spec.options.length, 4)
+  assert.equal(upgraded.spec.options[0].label, '封装性与迁移的关系')
+  assert.match(upgraded.spec.options[3].question, /容器隔离/)
+
+  // Ordinary summary headings and citation-bearing lists stay plain Markdown.
+  assert.equal(extractTrailingPromptForm('**核心要点**\n\n- **封装性**：可迁移\n- **隔离性**：更安全'), undefined)
+  assert.equal(extractTrailingPromptForm('**追问方向**\n\n- **封装性**：原理是什么 [[c1]]\n- **隔离性**：边界在哪'), undefined)
 })

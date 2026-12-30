@@ -6,6 +6,8 @@ import type { NoteBlock, WritingPosition } from './contracts'
 import { blockAtOffset, reconcileBlocks, revisionOf } from './blocks.ts'
 import { removeInsertion, type Insertion } from './placement.ts'
 
+export type NoteSurface = 'pane' | 'page'
+
 export interface SelectionRange {
   from: number
   to: number
@@ -26,6 +28,11 @@ export interface NoteSessionState {
   blocks: NoteBlock[]
   selection: SelectionRange
   scrollTop: number
+  scrollBySurface: Partial<Record<NoteSurface, number>>
+  scrollRatioBySurface: Partial<Record<NoteSurface, number>>
+  scrollSeqBySurface: Partial<Record<NoteSurface, number>>
+  lastEditSurface?: NoteSurface
+  lastEditSeq: number
   focused: boolean
   writingPosition: WritingPosition
   undo: UndoEntry[]
@@ -55,6 +62,7 @@ function randomId (): string {
 export function createNoteSessionManager (initial: SessionHooks = {}) {
   const sessions = new Map<string, NoteSessionState>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  let seq = 0
   let hooks: Required<Pick<SessionHooks, 'now' | 'nextId'>> & SessionHooks = {
     now: () => Date.now(),
     nextId: randomId,
@@ -104,6 +112,8 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
 
   const positionOf = (session: NoteSessionState): WritingPosition => {
     const block = blockAtOffset(session.blocks, session.selection.from)
+    const hasSurfaceScroll = Object.keys(session.scrollBySurface).length > 0
+    const hasSurfaceRatio = Object.keys(session.scrollRatioBySurface).length > 0
     return {
       noteId: session.noteId,
       blockId: block?.blockId,
@@ -111,6 +121,8 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       selection: { ...session.selection },
       docRevision: session.docRevision,
       scrollTop: session.scrollTop,
+      ...(hasSurfaceScroll ? { scrollBySurface: { ...session.scrollBySurface } } : {}),
+      ...(hasSurfaceRatio ? { scrollRatioBySurface: { ...session.scrollRatioBySurface } } : {}),
       updatedAt: hooks.now()
     }
   }
@@ -168,6 +180,10 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
           blocks,
           selection,
           scrollTop: position?.scrollTop ?? 0,
+          scrollBySurface: position?.scrollBySurface ? { ...position.scrollBySurface } : {},
+          scrollRatioBySurface: position?.scrollRatioBySurface ? { ...position.scrollRatioBySurface } : {},
+          scrollSeqBySurface: {},
+          lastEditSeq: 0,
           focused: false,
           writingPosition: {
             noteId,
@@ -197,7 +213,7 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
     },
 
     /** Applies a body change from typing; checkpoints undo history. */
-    syncBody (noteId: string, body: string): void {
+    syncBody (noteId: string, body: string, surface?: NoteSurface): void {
       const session = sessions.get(noteId)
       if (!session || session.body === body) return
       const now = hooks.now()
@@ -213,6 +229,10 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       session.selection = {
         from: clamp(session.selection.from, 0, body.length),
         to: clamp(session.selection.to, 0, body.length)
+      }
+      if (surface) {
+        session.lastEditSurface = surface
+        session.lastEditSeq = ++seq
       }
       session.writingPosition = positionOf(session)
       persistSoon(session)
@@ -252,11 +272,21 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
       persistSoon(session)
     },
 
-    setScroll (noteId: string, scrollTop: number): void {
+    setScroll (noteId: string, scrollTop: number, surface?: NoteSurface, scrollRatio?: number): void {
       const session = sessions.get(noteId)
       if (!session) return
       const next = Math.max(0, Math.round(scrollTop))
-      if (Math.abs(session.scrollTop - next) < 1) return
+      const ratio = typeof scrollRatio === 'number' && Number.isFinite(scrollRatio)
+        ? clamp(scrollRatio, 0, 1)
+        : undefined
+      const prevSurface = surface ? session.scrollBySurface[surface] : undefined
+      const prevRatio = surface ? session.scrollRatioBySurface[surface] : undefined
+      if (surface) {
+        session.scrollBySurface[surface] = next
+        if (ratio !== undefined) session.scrollRatioBySurface[surface] = ratio
+        session.scrollSeqBySurface[surface] = ++seq
+      }
+      if (Math.abs(session.scrollTop - next) < 1 && (!surface || (prevSurface === next && prevRatio === ratio))) return
       session.scrollTop = next
       session.writingPosition = positionOf(session)
       persistSoon(session)
@@ -294,11 +324,27 @@ export function createNoteSessionManager (initial: SessionHooks = {}) {
     },
 
     /** Selection and scroll to restore when the note becomes visible again. */
-    restore (noteId: string, body: string): { selection: SelectionRange; scrollTop: number } {
+    restore (noteId: string, body: string, surface?: NoteSurface): {
+      selection: SelectionRange
+      scrollTop: number
+      scrollRatio?: number
+      preferSelection: boolean
+    } {
       const session = manager.ensure(noteId, body)
       const selection = selectionForPosition(session.writingPosition, session.blocks, body)
       session.selection = selection
-      return { selection, scrollTop: session.scrollTop }
+      if (surface) {
+        const surfaceSeq = session.scrollSeqBySurface[surface] ?? 0
+        const editedElsewhere = Boolean(
+          session.lastEditSurface &&
+          session.lastEditSurface !== surface &&
+          session.lastEditSeq > surfaceSeq
+        )
+        const scrollTop = session.scrollBySurface[surface] ?? session.scrollTop
+        const scrollRatio = session.scrollRatioBySurface[surface]
+        return { selection, scrollTop, scrollRatio, preferSelection: editedElsewhere }
+      }
+      return { selection, scrollTop: session.scrollTop, preferSelection: false }
     },
 
     peekUndo (noteId: string): UndoEntry | undefined {

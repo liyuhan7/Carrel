@@ -45,4 +45,6 @@ test('recognizes Markdown clipboard content without hijacking ordinary prose or 
   }
   for (const text of ['内容', 'a == b', 'if (i < 10) i++;']) assert.equal(looksLikeMarkdown(text), false)
   assert.match(markdownToEditorHtml('[==阅读== $x$](https://example.org)'), /<mark>阅读<\/mark>/)
+  const noteRendered = renderNoteMarkdown('**CPU 虚拟化：**硬件支持，==**重点**==。')
+  assert.match(noteRendered.blocks[0].html, /<strong>CPU 虚拟化：<\/strong>硬件支持，<mark><strong>重点<\/strong><\/mark>。/)
 })

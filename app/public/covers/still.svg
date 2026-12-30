@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 300 400">
+<title>留白</title>
+<rect x="0" y="0" width="300" height="400" fill="#eee3cd" />
+<ellipse cx="161" cy="185" rx="87" ry="87" fill="#b96042" /><rect x="0" y="207" width="300" height="193" fill="#dfd4ba" /><path fill="none" d="M0 207H300" stroke="#4b4339" stroke-width="2" /><path fill="none" d="M0 214H300" stroke="#aa7952" stroke-width="0.8" /><path fill="none" d="M0 220H300" stroke="#aa7952" stroke-width="0.8" /><path fill="none" d="M0 226H300" stroke="#aa7952" stroke-width="0.8" /><path fill="none" d="M0 232H300" stroke="#aa7952" stroke-width="0.8" /><path fill="none" d="M0 238H300" stroke="#aa7952" stroke-width="0.8" /><path fill="none" d="M0 244H300" stroke="#aa7952" stroke-width="0.8" /><path fill="none" d="M0 250H300" stroke="#aa7952" stroke-width="0.8" /><path fill="none" d="M0 256H300" stroke="#aa7952" stroke-width="0.8" /><path fill="none" d="M0 262H300" stroke="#aa7952" stroke-width="0.8" />
+<filter id="print" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="3" intercept="-1"/><feFuncG type="linear" slope="3" intercept="-1"/><feFuncB type="linear" slope="3" intercept="-1"/></feComponentTransfer></filter>
+<rect width="300" height="400" filter="url(#print)" opacity=".19" style="mix-blend-mode:overlay"/>
+</svg>

@@ -24,8 +24,8 @@ const catalogue = [
   '结合问题、资料和对话上下文，按答案的知识结构选择表达方式。事实、定义、翻译、改写、只问数量或名称时用文字直答。不要因提问简短就忽略适合交互的内容。',
   '时间线 timeline 为 2–20 个事件，date 可填时期或序号，不编造日期。横向比较 comparison 为 2–4 个对象、1–12 行，各行值与对象一一对应。pros-cons 利弊各 1–8 项。多视角 tabs 仅 2–6 个标签，提示 callout 最多 8 条要点。',
   '演示冒泡、选择、插入排序，或追问逐步查看排序数组时，用 algorithm，算法分别为 bubble、selection、insertion。values 只填初始数组（2–12 个 -999 到 999 的整数），order 为 asc 升序或 desc 降序。沿用题中数组和方向，本地计算步骤，不用 tabs 或 steps 模拟。超出范围请用文字完整讲解，不截断输入。',
-  '概念关联、因果链、流程分支或汇合用 diagram，2–6 层，每层 1–3 个节点。label 唯一且最多12字，首层以外 from 列出上一层相连的 label，节点引用放 detail 或 source。',
-  '仅在后续解法取决于用户条件或有明显不同的深入方向时，偶尔在回答末尾用一张 prompt-form。给出 2–5 个具体选项，各含本地结果 result 或可直接发出的完整追问 question，也可兼有。不要例行邀约，不在简单问答后追加。引用只放 result。',
+  '概念关联、因果链、流程分支或汇合用 diagram，2–8 层，每层 1–3 个节点。layers 为二维数组，label 唯一且简短（最多 18 字、不含引用编号），首层以外 from 列出上层相连的 label，节点引用放 detail 或 source。',
+  '概念讲解、梳理、对比、推导或总结的末尾，尽量用独立的 \x60\x60\x60carrel-ui 围栏附带一张 prompt-form 卡片引导下一步提问（不占用正文卡片名额，不以普通列表替代；单一事实、翻译或极短直答可省略）。title 简短自然，给出 2–4 个紧贴当前内容且有区分度的选项，每项含可直接发出的完整追问 question（可附简短 result，引用只放 result）。',
   '推导或操作用 steps（2–10 步，每步都含 title 和 detail），仅在明确询问答题方法时列作答步骤。任务用 checklist（1–30 项），主动回忆用 flashcards（1–20 张），练习用 quiz（1–8 题，默认 1–2 题，每题 2–6 个不同选项，answer 从 0 计，正文不提前给答案）。',
   '整理多轮问答、常见问题或复习问答时，优先输出一张 flashcards，增加字段 "view":"list"。每个问题放 front，对应答案和引用放 back，不再重复列出 Q1、Q2。仅有一问时正常直答。',
   '公式用 formula（1–12 个符号，latex 和 symbol 不加美元符号，反斜杠按 JSON 转义）。chart 用 bar 或 line，2–60 个标签，1–5 组数据，各组与标签等长，缺失填 null。origin 取资料、用户输入、计算结果或示例数据，资料须在 source 中引用，不编造实测数据。',
@@ -56,5 +56,5 @@ export function cardPolicy (question: string, enabled: boolean): CardPolicy {
 
 export function cardPrompt ({ limit }: CardPolicy) {
   if (!limit) return ''
-  return '交互比纯文字或静态表格更有帮助时才用卡片，通常一张，本次最多' + limit + '张。\n' + catalogue
+  return '交互比纯文字或静态表格更有帮助时可用内容卡片（通常一张，本次最多' + limit + '张）；常规回答末尾可额外附一张 prompt-form 引导下一步提问。\n' + catalogue
 }

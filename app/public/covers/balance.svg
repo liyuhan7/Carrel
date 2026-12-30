@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 300 400">
+<title>平衡</title>
+<rect x="0" y="0" width="300" height="400" fill="#e9cdb3" />
+<g transform="rotate(13 150 200)" ><path fill="#26384c" d="M23 173a128 128 0 0 0 256 0Z" /><ellipse cx="99" cy="103" rx="66" ry="66" fill="#c45139" /><rect x="172" y="105" width="94" height="52" fill="#d39a38" /></g><path fill="#914438" d="M78 400L151 277L244 400Z" />
+<filter id="print" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="3" intercept="-1"/><feFuncG type="linear" slope="3" intercept="-1"/><feFuncB type="linear" slope="3" intercept="-1"/></feComponentTransfer></filter>
+<rect width="300" height="400" filter="url(#print)" opacity=".19" style="mix-blend-mode:overlay"/>
+</svg>

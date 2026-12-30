@@ -226,7 +226,7 @@ export function MindMapCanvas ({
                   key={`${from.node.id}-${to.node.id}`}
                   d={`M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
                   fill="none"
-                  stroke={to.depth === 1 ? '#8fa194' : '#cfc9ba'}
+                  stroke={to.depth === 1 ? 'var(--brand-border)' : 'var(--line-strong)'}
                   strokeWidth={to.depth === 1 ? 2 : 1.5}
                 />
               )
@@ -242,12 +242,12 @@ export function MindMapCanvas ({
                     ? 'var(--brand-soft)'
                     : 'var(--bg-paper)'
               const stroke = isSelected
-                ? '#b89352'
+                ? 'var(--evidence-hover-border)'
                 : item.depth === 0
-                  ? '#3e5446'
+                  ? 'var(--brand-strong)'
                   : item.depth === 1
-                    ? '#bfd0c3'
-                    : '#dcd6c8'
+                    ? 'var(--brand-border)'
+                    : 'var(--line-strong)'
               const textFill = item.depth === 0 ? 'var(--text-inverse)' : item.depth === 1 ? 'var(--brand-strong)' : 'var(--ink)'
 
               return (
@@ -267,7 +267,7 @@ export function MindMapCanvas ({
                     strokeWidth={isSelected ? 2.4 : 1.3}
                   />
                   {item.node.source && item.depth > 0 ? (
-                    <circle cx={14} cy={item.h / 2} r={3.5} fill="#b89352" />
+                    <circle cx={14} cy={item.h / 2} r={3.5} fill="var(--accent-gold)" />
                   ) : null}
                   <text
                     x={item.node.source && item.depth > 0 ? 25 : 16}
@@ -298,7 +298,7 @@ export function MindMapCanvas ({
                       }}
                     >
                       <title>{item.collapsed ? '展开分支' : '收起分支'}</title>
-                      <circle r={9.5} fill="var(--bg-surface)" stroke="#c8c2b4" strokeWidth={1.2} />
+                      <circle r={9.5} fill="var(--bg-surface)" stroke="var(--line-strong)" strokeWidth={1.2} />
                       <g transform="translate(-7 -7)" color="var(--brand-primary)">
                         {item.collapsed ? <IconPlus size={14} /> : <IconMinus size={14} />}
                       </g>

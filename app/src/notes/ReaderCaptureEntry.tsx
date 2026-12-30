@@ -56,10 +56,10 @@ export function ReaderCaptureEntry ({ x, y, onClose, ...source }: ReaderCaptureE
     }
   }
 
-  const left = Math.max(8, Math.min(x, window.innerWidth - 220))
-  const top = Math.max(8, Math.min(y, window.innerHeight - 60))
+  const left = Math.max(8, Math.min(x, window.innerWidth - 324))
+  const top = Math.max(8, Math.min(y, window.innerHeight - 320))
 
-  if (menuOpen || !targetId) {
+  if (menuOpen || !targetId || source.region) {
     return <CaptureMenu source={source} x={left} y={top} onClose={onClose} />
   }
 

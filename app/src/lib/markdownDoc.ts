@@ -8,6 +8,7 @@ import katex from 'katex'
 import DOMPurify from 'dompurify'
 import { highlightCodeHtml } from './highlight.ts'
 import { parseIntelligentUiBlock, type IntelligentUiBlock } from './intelligentUi.ts'
+import { cjkFriendlyEmphasis } from './markdownCjk.ts'
 
 export interface HeadingItem {
   id: string
@@ -107,6 +108,7 @@ const docMd: MarkdownIt = new MarkdownIt({
   }
 })
 
+docMd.use(cjkFriendlyEmphasis)
 docMd.use(texmath, {
   engine: katex,
   delimiters: 'dollars',
@@ -117,11 +119,16 @@ docMd.use(taskLists, { enabled: false })
 // Keep note-only highlighting out of code, equations, and ordinary course documents.
 docMd.inline.ruler.before('emphasis', 'note_mark', (state, silent) => {
   if (!state.env?.note || !state.src.startsWith('==', state.pos)) return false
-  const end = state.src.indexOf('==', state.pos + 2)
-  if (end <= state.pos + 2 || end >= state.posMax) return false
+  const start = state.pos
+  const end = state.src.indexOf('==', start + 2)
+  if (end <= start + 2 || end >= state.posMax) return false
   if (!silent) {
     state.push('mark_open', 'mark', 1)
-    state.push('text', '', 0).content = state.src.slice(state.pos + 2, end)
+    const oldPosMax = state.posMax
+    state.pos = start + 2
+    state.posMax = end
+    state.md.inline.tokenize(state)
+    state.posMax = oldPosMax
     state.push('mark_close', 'mark', -1)
   }
   state.pos = end + 2

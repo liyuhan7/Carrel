@@ -17,7 +17,7 @@
   position: absolute;
   border-radius: var(--radius-card);
   outline: 2px solid var(--bg-paper);
-  box-shadow: 0 0 0 100vmax rgba(33, 43, 36, .44);
+  box-shadow: 0 0 0 100vmax rgba(18, 20, 24, .44);
 }
 .tour-card {
   position: absolute;

@@ -3,6 +3,7 @@
 
 const dns = require('node:dns')
 const net = require('node:net')
+const { appFetch } = require('./http.cjs')
 
 const DEFAULT_TIMEOUT_MS = 10000
 const MAX_RESULTS = 6
@@ -163,7 +164,7 @@ async function fetchWithTimeout (url, options, fetchImpl, timeoutMs = DEFAULT_TI
     else upstream.addEventListener('abort', onAbort, { once: true })
   }
   try {
-    const fn = fetchImpl || fetch
+    const fn = fetchImpl || appFetch
     return await fn(url, { ...options, signal: controller.signal })
   } finally {
     clearTimeout(timer)

@@ -5,18 +5,31 @@ import { showRelationEntries } from '../components/relationVisibility'
 // slash commands (`/`), floating selection bar, and local image paste/drop.
 
 import {
+  type ReactNode,
   forwardRef,
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState
 } from 'react'
-import { useEditor, EditorContent, type Editor } from '@tiptap/react'
-import { EditorState } from '@tiptap/pm/state'
+import { createPortal } from 'react-dom'
+import { useEditor, useEditorState, EditorContent, type Editor } from '@tiptap/react'
+import { Select } from '../components/Select'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { resumeEvent } from '../navigation/History'
 import { CardNoteId } from './cardProgress'
 import { ActionDialog } from '../components/ActionDialog'
+import { IconDisclosure } from '../components/Icons'
+import {
+  BLOCK_FORMATS,
+  activeBlockFormat,
+  applyBlockFormat,
+  blockFormatOf,
+  type BlockFormatId
+} from './blockFormats'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import TaskList from '@tiptap/extension-task-list'
@@ -25,9 +38,19 @@ import Highlight from '@tiptap/extension-highlight'
 import Link from '@tiptap/extension-link'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
 import 'katex/dist/katex.min.css'
-import { CarrelUiNode, CsRefNode, MathBlockNode, MathInlineNode, NoteImageNode } from './editorNodes'
-import { docToMarkdown, editorBlockPosition, looksLikeMarkdown, markdownToEditorHtml, type ProseNode } from './markdownCodec'
+import 'highlight.js/styles/github.css'
+import { CarrelUiNode, CsRefNode, MathBlockNode, MathInlineNode, NoteCodeBlockNode, NoteImageNode } from './editorNodes'
+import { NoteTabExtension } from './tabIndent'
+import {
+  docToMarkdown,
+  editorBlockPosition,
+  editorSelectionToMarkdownOffset,
+  looksLikeMarkdown,
+  markdownToEditorHtml,
+  type ProseNode
+} from './markdownCodec'
 import { saveBlobToNoteAsset } from './noteImageCache'
+import { animateScrollTop } from '../lib/smoothScroll'
 import type { SourceStatusInput } from './sourceStatus'
 import type { RewriteTarget } from '../types'
 import './wysiwyg.css'
@@ -48,8 +71,10 @@ export interface WysiwygHandle {
   insertImageUrl: (url: string, alt?: string) => void
   insertTable: () => void
   insertMathBlock: () => void
+  insertCodeBlock: () => void
   triggerSlash: () => void
   scrollToText: (snippet: string, offset?: number) => void
+  restorePosition: (position: { scrollTop: number; scrollRatio?: number; selectionOffset?: number; preferSelection?: boolean }) => void
 }
 
 export interface NoteLinkCandidate {
@@ -66,6 +91,9 @@ interface SlashItem {
 }
 
 interface WysiwygEditorProps {
+  pageHeader?: ReactNode
+  pageSources?: ReactNode
+  formatHost?: HTMLElement | null
   noteId: string
   markdown: string
   placeholder?: string
@@ -79,7 +107,8 @@ interface WysiwygEditorProps {
   onRequestPickImage: () => void
   onNotify: (msg: string, kind?: 'info' | 'error') => void
   onFocusChange?: (focused: boolean) => void
-  onScroll?: (scrollTop: number) => void
+  onSelectionOffset?: (offset: number) => void
+  onScroll?: (scrollTop: number, restoring?: boolean, forNoteId?: string, scrollRatio?: number) => void
   onUndo?: () => void
   onRedo?: () => void
 }
@@ -95,10 +124,38 @@ interface SlashState {
 interface BubbleState {
   x: number
   y: number
+  menuUp: boolean
+  codeOnly: boolean
+}
+
+function PageFormats ({ editor }: { editor: Editor }) {
+  const marks = useEditorState({
+    editor,
+    selector: ({ editor }) => ({ block: activeBlockFormat(editor), bold: editor.isActive('bold'), italic: editor.isActive('italic') })
+  })
+  return (
+    <>
+      <Select className="select" aria-label="段落格式" value={marks.block}
+        onChange={event => applyBlockFormat(editor, event.target.value as BlockFormatId)}>
+        {BLOCK_FORMATS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </Select>
+      <button type="button" title="加粗" aria-label="加粗" aria-pressed={marks.bold}
+        onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().toggleBold().run()}>
+        <strong>B</strong>
+      </button>
+      <button type="button" title="斜体" aria-label="斜体" aria-pressed={marks.italic}
+        onMouseDown={event => event.preventDefault()} onClick={() => editor.chain().focus().toggleItalic().run()}>
+        <em>I</em>
+      </button>
+    </>
+  )
 }
 
 export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(function WysiwygEditor (
   {
+    pageHeader,
+    pageSources,
+    formatHost,
     noteId,
     markdown,
     placeholder = '直接开始写作，输入 / 插入块…',
@@ -112,6 +169,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     onRequestPickImage,
     onNotify,
     onFocusChange,
+    onSelectionOffset,
     onScroll,
     onUndo,
     onRedo
@@ -120,11 +178,19 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
 ) {
   const hostRef = useRef<HTMLDivElement>(null)
   const jumpFlash = useRef<Animation | null>(null)
+  const restoreCleanupRef = useRef<(() => void) | null>(null)
+  const restoringScrollRef = useRef<boolean>(false)
+  const cancelRestore = useCallback(() => {
+    restoreCleanupRef.current?.()
+    restoreCleanupRef.current = null
+    restoringScrollRef.current = false
+  }, [])
   useEffect(() => () => {
     jumpFlash.current?.cancel()
     jumpFlash.current = null
   }, [noteId])
   const bubbleRef = useRef<HTMLDivElement>(null)
+  const bubbleFormatRef = useRef<HTMLDivElement>(null)
   const lastNoteIdRef = useRef<string>(noteId)
   const lastEmittedRef = useRef<string>(markdown)
   const syncingRef = useRef<boolean>(false)
@@ -134,6 +200,8 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   const onNotifyLatest = useRef(onNotify)
   const onUndoLatest = useRef(onUndo)
   const onRedoLatest = useRef(onRedo)
+  const onSelectionOffsetLatest = useRef(onSelectionOffset)
+  const onScrollLatest = useRef(onScroll)
 
   statusInputRef.current = statusInput
   onOpenRefLatest.current = onOpenRef
@@ -141,12 +209,28 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   onNotifyLatest.current = onNotify
   onUndoLatest.current = onUndo
   onRedoLatest.current = onRedo
+  onSelectionOffsetLatest.current = onSelectionOffset
+  onScrollLatest.current = onScroll
+
+  useLayoutEffect(() => {
+    const currentId = noteId
+    return () => {
+      const host = hostRef.current
+      if (host && !restoringScrollRef.current && host.scrollHeight > host.clientHeight) {
+        const max = Math.max(0, host.scrollHeight - host.clientHeight)
+        onScrollLatest.current?.(host.scrollTop, false, currentId, max > 0 ? host.scrollTop / max : 0)
+      }
+      cancelRestore()
+    }
+  }, [noteId, cancelRestore])
 
   const [slash, setSlash] = useState<SlashState | null>(null)
   const [slashIndex, setSlashIndex] = useState(0)
   const [wiki, setWiki] = useState<SlashState | null>(null)
   const [wikiIndex, setWikiIndex] = useState(0)
   const [bubble, setBubble] = useState<BubbleState | null>(null)
+  const [bubbleFormatOpen, setBubbleFormatOpen] = useState(false)
+  const [activeFormat, setActiveFormat] = useState<BlockFormatId>('paragraph')
   const [linkDraft, setLinkDraft] = useState<{ url: string; error?: string } | null>(null)
   const [inTable, setInTable] = useState(false)
   const [convertUndo, setConvertUndo] = useState<string | null>(null)
@@ -182,38 +266,13 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   }, [])
 
   const slashItems = useMemo<SlashItem[]>(() => [
-    {
-      id: 'h1', label: '一级标题', hint: 'H1', keywords: 'h1 标题 heading title',
-      run: (ed) => ed.chain().focus().toggleHeading({ level: 1 }).run()
-    },
-    {
-      id: 'h2', label: '二级标题', hint: 'H2', keywords: 'h2 标题 heading subtitle',
-      run: (ed) => ed.chain().focus().toggleHeading({ level: 2 }).run()
-    },
-    {
-      id: 'h3', label: '三级标题', hint: 'H3', keywords: 'h3 标题 heading',
-      run: (ed) => ed.chain().focus().toggleHeading({ level: 3 }).run()
-    },
-    {
-      id: 'bullet', label: '无序列表', hint: '- 列表', keywords: 'ul bullet 列表 无序',
-      run: (ed) => ed.chain().focus().toggleBulletList().run()
-    },
-    {
-      id: 'ordered', label: '有序列表', hint: '1. 列表', keywords: 'ol ordered 有序 编号',
-      run: (ed) => ed.chain().focus().toggleOrderedList().run()
-    },
-    {
-      id: 'task', label: '待办清单', hint: '☐ 任务', keywords: 'todo task 待办 清单 checkbox',
-      run: (ed) => ed.chain().focus().toggleTaskList().run()
-    },
-    {
-      id: 'quote', label: '引用块', hint: '> 引用', keywords: 'quote blockquote 引用 摘录',
-      run: (ed) => ed.chain().focus().toggleBlockquote().run()
-    },
-    {
-      id: 'code', label: '代码块', hint: '</>', keywords: 'code 代码',
-      run: (ed) => ed.chain().focus().toggleCodeBlock().run()
-    },
+    ...BLOCK_FORMATS.map((item) => ({
+      id: item.id,
+      label: item.label,
+      hint: item.hint,
+      keywords: item.keywords,
+      run: (ed: Editor) => { applyBlockFormat(ed, item.id) }
+    })),
     {
       id: 'table', label: '表格', hint: '3 × 3', keywords: 'table 表格 对比',
       run: (ed) => ed.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
@@ -292,10 +351,12 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     const { state, view } = ed
     const { selection } = state
     setInTable(ed.isActive('table'))
+    setActiveFormat(activeBlockFormat(ed))
 
     // 1. Slash command & `[[` note interlink detection
     if (selection.empty) {
       setBubble(null)
+      setBubbleFormatOpen(false)
       const $from = selection.$from
       if ($from.parent.isTextblock && $from.parent.type.name !== 'codeBlock') {
         const textBefore = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
@@ -336,20 +397,18 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     // 2. Bubble toolbar detection for non-empty text selections
     setSlash(null)
     setWiki(null)
-    if (ed.isActive('codeBlock')) {
-      setBubble(null)
-      return
-    }
+    const codeOnly = ed.isActive('codeBlock')
     const text = state.doc.textBetween(selection.from, selection.to, ' ').trim()
     if (!text) {
       setBubble(null)
+      setBubbleFormatOpen(false)
       return
     }
     const startCoords = view.coordsAtPos(selection.from)
     const endCoords = view.coordsAtPos(selection.to)
     const rect = host.getBoundingClientRect()
     const availableW = Math.max(120, host.clientWidth - 16)
-    const estW = Math.min(bubbleRef.current?.offsetWidth || 306, availableW)
+    const estW = Math.min(Math.max(bubbleRef.current?.offsetWidth || (codeOnly ? 196 : 376), codeOnly ? 196 : 0), availableW)
     const midX = (startCoords.left + endCoords.right) / 2 - rect.left
     const x = Math.max(8, Math.min(midX - estW / 2, host.clientWidth - estW - 8))
     const relTop = Math.min(startCoords.top, endCoords.top) - rect.top
@@ -358,7 +417,9 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     const y = relTop >= 46
       ? relTop + host.scrollTop - 42
       : relBottom + host.scrollTop + 8
-    setBubble({ x, y })
+    const bubbleRelY = y - host.scrollTop
+    const menuUp = host.clientHeight - bubbleRelY < 290 && bubbleRelY > 250
+    setBubble({ x, y, menuUp, codeOnly })
   }, [])
 
   const executeSlashItem = useCallback((ed: Editor, item: SlashItem) => {
@@ -374,8 +435,11 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4, 5, 6] },
-        link: false
+        codeBlock: false,
+        link: false,
+        dropcursor: { color: 'var(--brand-primary)', width: 2 }
       }),
+      NoteCodeBlockNode,
       Link.configure({
         openOnClick: false,
         autolink: true,
@@ -400,13 +464,32 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         getStatusInput: () => statusInputRef.current,
         onCardConverted: (title) => setConvertUndo(title)
       }),
-      NoteImageNode.configure({ onOpenRef: id => onOpenRefLatest.current(id) })
+      NoteImageNode.configure({ onOpenRef: id => onOpenRefLatest.current(id) }),
+      NoteTabExtension
     ],
     content: markdownToEditorHtml(markdown),
     editorProps: {
       attributes: {
         class: 'wysiwyg-prose',
         spellcheck: 'false'
+      },
+      handleDOMEvents: {
+        // Ensure DOM caret syncs when returning focus from outside the editor.
+        mousedown: (view, event) => {
+          if (event.button !== 0) return false
+          if (event.target instanceof Element && event.target.closest('[contenteditable="false"], button, input, textarea, select, a')) {
+            return false
+          }
+          const domSel = window.getSelection()
+          const outsideSelection = Boolean(
+            domSel && domSel.rangeCount > 0 && (!domSel.anchorNode || !view.dom.contains(domSel.anchorNode))
+          )
+          if (!outsideSelection && view.hasFocus()) return false
+          queueMicrotask(() => {
+            if (!view.isDestroyed) view.focus()
+          })
+          return false
+        }
       },
       handleKeyDown: (view, event) => {
         const curWiki = wikiRef.current
@@ -504,24 +587,44 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     onUpdate: ({ editor: ed }) => {
       if (syncingRef.current || ed.isDestroyed) return
       setConvertUndo(null)
-      const nextMd = docToMarkdown(ed.getJSON() as ProseNode)
+      const json = ed.getJSON() as ProseNode
+      const nextMd = docToMarkdown(json)
       if (nextMd !== lastEmittedRef.current) {
         lastEmittedRef.current = nextMd
         onChangeLatest.current(nextMd)
       }
+      const offset = editorSelectionToMarkdownOffset(json, ed.state.selection.$from.index(0), nextMd)
+      onSelectionOffsetLatest.current?.(offset)
       updateOverlays(ed)
     },
     onSelectionUpdate: ({ editor: ed }) => {
       if (syncingRef.current || ed.isDestroyed) return
+      const offset = editorSelectionToMarkdownOffset(
+        ed.getJSON() as ProseNode,
+        ed.state.selection.$from.index(0),
+        lastEmittedRef.current
+      )
+      onSelectionOffsetLatest.current?.(offset)
       updateOverlays(ed)
     },
-    onFocus: () => onFocusChange?.(true),
+    onFocus: ({ editor: ed }) => {
+      onFocusChange?.(true)
+      if (!syncingRef.current && !ed.isDestroyed) {
+        const offset = editorSelectionToMarkdownOffset(
+          ed.getJSON() as ProseNode,
+          ed.state.selection.$from.index(0),
+          lastEmittedRef.current
+        )
+        onSelectionOffsetLatest.current?.(offset)
+      }
+    },
     onBlur: () => {
       onFocusChange?.(false)
       // Delay hiding overlays slightly so button clicks inside bubble/slash complete
       setTimeout(() => {
         if (!hostRef.current?.contains(document.activeElement)) {
           setBubble(null)
+          setBubbleFormatOpen(false)
           setSlash(null)
           setWiki(null)
         }
@@ -551,14 +654,42 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         setSlash(null)
         setWiki(null)
         setBubble(null)
+        setBubbleFormatOpen(false)
+        setActiveFormat('paragraph')
         setInTable(false)
         setConvertUndo(null)
-        if (hostRef.current) hostRef.current.scrollTop = 0
       }
     } finally {
       syncingRef.current = false
     }
   }, [editor, noteId, markdown])
+
+  useEffect(() => {
+    if (!bubbleFormatOpen) return
+    const onDown = (event: MouseEvent) => {
+      if (bubbleFormatRef.current?.contains(event.target as Node)) return
+      setBubbleFormatOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setBubbleFormatOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [bubbleFormatOpen])
+
+  const selectBlockFormat = useCallback((format: BlockFormatId) => {
+    if (!editor || editor.isDestroyed) return
+    applyBlockFormat(editor, format)
+    setBubbleFormatOpen(false)
+    updateOverlays(editor)
+  }, [editor, updateOverlays])
 
   const readRange = useCallback((from: number, to: number): WysiwygSelection | null => {
     if (!editor || editor.isDestroyed || from < 0 || from >= to || to > editor.state.doc.content.size) return null
@@ -585,7 +716,10 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   }, [readRange])
 
   useImperativeHandle(ref, () => ({
-    focus: () => editor?.commands.focus(),
+    focus: () => {
+      if (!editor || editor.isDestroyed) return
+      editor.view.focus()
+    },
     getSelection: readSelection,
     matchesTarget,
     replaceRange: (target, markdownText) => {
@@ -614,11 +748,26 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     insertMathBlock: () => {
       editor?.chain().focus().insertContent({ type: 'mathBlock', attrs: { latex: '' } }).run()
     },
+    insertCodeBlock: () => {
+      if (!editor) return
+      applyBlockFormat(editor, 'codeBlock')
+      updateOverlays(editor)
+    },
     triggerSlash: () => {
       if (!editor) return
-      editor.chain().focus().insertContent('/').run()
+      const { selection } = editor.state
+      if (!selection.empty) {
+        editor.chain().focus().setTextSelection(selection.to).run()
+      }
+      const { $from } = editor.state.selection
+      const textBefore = $from.parent.isTextblock
+        ? $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
+        : ''
+      const needsSpace = textBefore.length > 0 && !/\s$/.test(textBefore)
+      editor.chain().focus().insertContent(needsSpace ? ' /' : '/').run()
     },
     scrollToText: (snippet: string, offset?: number) => {
+      cancelRestore()
       const host = hostRef.current
       if (!host || !editor || editor.isDestroyed || !snippet.trim()) return
       const pos = offset === undefined ? undefined : editorBlockPosition(editor.state.doc, lastEmittedRef.current, offset)
@@ -637,11 +786,158 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
       hit.scrollIntoView({ block: 'center', behavior: 'smooth' })
       // Animating without mutating class/style keeps ProseMirror from reparsing the target.
       const target = hit.querySelector('.wysiwyg-image-figure') ?? hit
-      const highlight = { backgroundColor: 'rgba(217,196,156,.55)', boxShadow: '0 0 0 3px rgba(190,145,65,.75)' }
+      const rootStyle = getComputedStyle(document.documentElement)
+      const flashBg = rootStyle.getPropertyValue('--evidence-hover').trim() || '#d6e8e0'
+      const flashRing = rootStyle.getPropertyValue('--accent-gold').trim() || '#61927e'
+      const highlight = { backgroundColor: flashBg, boxShadow: `0 0 0 3px ${flashRing}` }
       // Hold the highlight while smooth scrolling brings a distant block into view.
       jumpFlash.current = target.animate([highlight, { ...highlight, offset: 0.45 }, {}], 1500)
+    },
+    restorePosition: ({ scrollTop, scrollRatio, selectionOffset, preferSelection }) => {
+      cancelRestore()
+      const host = hostRef.current
+      if (!host || !editor || editor.isDestroyed) return
+
+      const resolveBlockPos = (offset: number): number | undefined => {
+        const doc = editor.state.doc
+        const direct = editorBlockPosition(doc, lastEmittedRef.current, offset)
+        if (direct !== undefined) return direct
+        if (offset > 0 && doc.childCount > 0) {
+          let pos = 0
+          for (let i = 0; i < doc.childCount - 1; i++) pos += doc.child(i).nodeSize
+          return pos
+        }
+        return undefined
+      }
+
+      // Restore ProseMirror caret quietly without focusing or jumping scroll.
+      if (selectionOffset !== undefined && selectionOffset > 0) {
+        const pos = resolveBlockPos(selectionOffset)
+        if (pos !== undefined) {
+          syncingRef.current = true
+          try {
+            const doc = editor.state.doc
+            const inside = Math.min(pos + 1, doc.content.size)
+            const selection = TextSelection.near(doc.resolve(inside))
+            editor.view.dispatch(editor.state.tr.setSelection(selection))
+          } catch {
+            // Keep existing selection when an atom block cannot take a text caret.
+          } finally {
+            syncingRef.current = false
+          }
+        }
+      }
+
+      const targetTop = Math.max(0, Math.round(scrollTop))
+      const hasRatio = typeof scrollRatio === 'number' && Number.isFinite(scrollRatio) && scrollRatio > 0
+      if (!preferSelection && targetTop <= 0 && !hasRatio) {
+        host.scrollTop = 0
+        return
+      }
+
+      let active = true
+      let rafId = 0
+      let animCancel: (() => void) | null = null
+      let animStarted = false
+      const start = performance.now()
+      restoringScrollRef.current = true
+
+      const stop = () => {
+        if (!active) return
+        active = false
+        restoringScrollRef.current = false
+        window.cancelAnimationFrame(rafId)
+        window.clearTimeout(timerId)
+        animCancel?.()
+        animCancel = null
+        resize?.disconnect()
+        host.removeEventListener('wheel', stop)
+        host.removeEventListener('pointerdown', stop)
+        host.removeEventListener('touchstart', stop)
+        host.removeEventListener('keydown', stop)
+        window.removeEventListener(resumeEvent, stop)
+        if (restoreCleanupRef.current === stop) restoreCleanupRef.current = null
+      }
+      restoreCleanupRef.current = stop
+
+      const computeTarget = (maxScroll: number): number => {
+        if (hasRatio && maxScroll > 0) {
+          const ratioTop = Math.round(scrollRatio! * maxScroll)
+          if (targetTop <= 0 || Math.abs(targetTop - ratioTop) > Math.max(120, host.clientHeight * 0.35)) {
+            return Math.min(ratioTop, maxScroll)
+          }
+        }
+        return Math.min(targetTop, maxScroll)
+      }
+
+      const launchGlide = (destination: number, emitAfter = false) => {
+        if (!active || animStarted) return
+        animStarted = true
+        resize?.disconnect()
+        animCancel = animateScrollTop(host, destination, {
+          mode: 'restore',
+          onDone: () => {
+            const landed = host.scrollTop
+            const max = Math.max(0, host.scrollHeight - host.clientHeight)
+            stop()
+            if (emitAfter) onScrollLatest.current?.(landed, false, undefined, max > 0 ? landed / max : 0)
+          },
+          onCancel: () => {
+            stop()
+          }
+        })
+      }
+
+      const apply = () => {
+        if (!active || animStarted || editor.isDestroyed) return
+        if (preferSelection && selectionOffset !== undefined && selectionOffset > 0) {
+          const pos = resolveBlockPos(selectionOffset)
+          const hit = pos === undefined ? null : editor.view.nodeDOM(pos)
+          if (hit instanceof Element && hit.getBoundingClientRect().height > 0) {
+            const hostRect = host.getBoundingClientRect()
+            const hitRect = hit.getBoundingClientRect()
+            const centered = hitRect.top - hostRect.top + host.scrollTop - (host.clientHeight - hitRect.height) / 2
+            launchGlide(centered, true)
+            return
+          }
+        } else {
+          const maxScroll = Math.max(0, host.scrollHeight - host.clientHeight)
+          const nextTop = computeTarget(maxScroll)
+          const elapsed = performance.now() - start
+          if (maxScroll > 0 && (maxScroll >= nextTop - 2 || elapsed >= 180)) {
+            launchGlide(nextTop)
+            return
+          } else if (elapsed >= 320) {
+            launchGlide(nextTop)
+            return
+          }
+        }
+        if (performance.now() - start > 1000) {
+          stop()
+          return
+        }
+        rafId = window.requestAnimationFrame(apply)
+      }
+
+      const prose = host.querySelector('.wysiwyg-prose')
+      const resize = typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (!animStarted) apply()
+          })
+        : null
+      if (resize) {
+        resize.observe(host)
+        if (prose) resize.observe(prose)
+      }
+      host.addEventListener('wheel', stop, { passive: true })
+      host.addEventListener('pointerdown', stop, { passive: true })
+      host.addEventListener('touchstart', stop, { passive: true })
+      host.addEventListener('keydown', stop)
+      window.addEventListener(resumeEvent, stop)
+      const timerId = window.setTimeout(stop, 1300)
+      apply()
     }
-  }), [editor, readSelection, matchesTarget])
+  }), [editor, readSelection, matchesTarget, updateOverlays, cancelRestore])
 
   const closeLink = () => {
     setLinkDraft(null)
@@ -662,49 +958,96 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
     closeLink()
   }
 
+  const focusBottomCanvas = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !editor || editor.isDestroyed) return
+    const target = event.target
+    const isCanvas = target === hostRef.current ||
+      (target instanceof HTMLElement && (
+        target.classList.contains('note-paper-sheet') ||
+        target.firstElementChild === editor.view.dom
+      ))
+    if (!isCanvas) return
+    event.preventDefault()
+    const domSel = window.getSelection()
+    if (domSel && domSel.rangeCount > 0 && (!domSel.anchorNode || !editor.view.dom.contains(domSel.anchorNode))) {
+      domSel.removeAllRanges()
+    }
+    const doc = editor.state.doc
+    const last = doc.lastChild
+    if (last && last.type.name !== 'paragraph') {
+      const end = doc.content.size
+      editor.chain().insertContentAt(end, { type: 'paragraph' }).focus('end').run()
+    } else {
+      editor.commands.setTextSelection(doc.content.size)
+      editor.view.focus()
+    }
+  }
+
+  const tableBar = inTable && editor ? (
+    <div className="wysiwyg-table-bar" role="toolbar" aria-label="表格操作">
+      <button type="button" onClick={() => editor.chain().focus().addRowAfter().run()}>+ 加一行</button>
+      <button type="button" onClick={() => editor.chain().focus().addColumnAfter().run()}>+ 加一列</button>
+      <button type="button" onClick={() => editor.chain().focus().deleteRow().run()}>删行</button>
+      <button type="button" onClick={() => editor.chain().focus().deleteColumn().run()}>删列</button>
+      <button type="button" className="is-danger" onClick={() => editor.chain().focus().deleteTable().run()}>删表</button>
+    </div>
+  ) : null
+
+  const convertUndoBar = convertUndo && editor ? (
+    <div className="wysiwyg-convert-undo" role="status" aria-live="polite">
+      <span>已将「{convertUndo}」转为正文</span>
+      <button
+        type="button"
+        className="wysiwyg-convert-undo-btn"
+        onClick={() => {
+          editor.chain().focus().undo().run()
+          setConvertUndo(null)
+        }}
+      >
+        撤回
+      </button>
+      <button
+        type="button"
+        className="wysiwyg-convert-undo-close"
+        aria-label="关闭提示"
+        onClick={() => setConvertUndo(null)}
+      >
+        ×
+      </button>
+    </div>
+  ) : null
+
   return (
     <div
       ref={hostRef}
       className="wysiwyg-host"
-      onScroll={(e) => onScroll?.(e.currentTarget.scrollTop)}
+      onMouseDown={focusBottomCanvas}
+      onScroll={(e) => {
+        const el = e.currentTarget
+        const max = Math.max(0, el.scrollHeight - el.clientHeight)
+        onScrollLatest.current?.(el.scrollTop, restoringScrollRef.current, undefined, max > 0 ? el.scrollTop / max : 0)
+      }}
     >
-      {inTable && editor ? (
-        <div className="wysiwyg-table-bar" role="toolbar" aria-label="表格操作">
-          <button type="button" onClick={() => editor.chain().focus().addRowAfter().run()}>+ 加一行</button>
-          <button type="button" onClick={() => editor.chain().focus().addColumnAfter().run()}>+ 加一列</button>
-          <button type="button" onClick={() => editor.chain().focus().deleteRow().run()}>删行</button>
-          <button type="button" onClick={() => editor.chain().focus().deleteColumn().run()}>删列</button>
-          <button type="button" className="is-danger" onClick={() => editor.chain().focus().deleteTable().run()}>删表</button>
+      {formatHost && editor && createPortal(<PageFormats editor={editor} />, formatHost)}
+      {pageHeader ? (
+        <div className="note-paper-sheet">
+          {pageHeader}
+          {tableBar}
+          {convertUndoBar}
+          <CardNoteId.Provider value={noteId}>
+            <EditorContent editor={editor} className="note-editor-content" />
+          </CardNoteId.Provider>
         </div>
-      ) : null}
-
-      {convertUndo && editor ? (
-        <div className="wysiwyg-convert-undo" role="status" aria-live="polite">
-          <span>已将「{convertUndo}」转为正文</span>
-          <button
-            type="button"
-            className="wysiwyg-convert-undo-btn"
-            onClick={() => {
-              editor.chain().focus().undo().run()
-              setConvertUndo(null)
-            }}
-          >
-            撤回
-          </button>
-          <button
-            type="button"
-            className="wysiwyg-convert-undo-close"
-            aria-label="关闭提示"
-            onClick={() => setConvertUndo(null)}
-          >
-            ×
-          </button>
-        </div>
-      ) : null}
-
-      <CardNoteId.Provider value={noteId}>
-        <EditorContent editor={editor} />
-      </CardNoteId.Provider>
+      ) : (
+        <>
+          {tableBar}
+          {convertUndoBar}
+          <CardNoteId.Provider value={noteId}>
+            <EditorContent editor={editor} />
+          </CardNoteId.Provider>
+        </>
+      )}
+      {pageSources}
 
       {linkDraft && editor && (
         <ActionDialog
@@ -738,75 +1081,118 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
           style={{ left: bubble.x, top: bubble.y }}
           onMouseDown={(e) => e.preventDefault()}
         >
-          <button
-            type="button"
-            className={editor.isActive('bold') ? 'is-active' : ''}
-            title="加粗"
-            onClick={() => editor.chain().focus().toggleBold().run()}
-          >
-            <strong>B</strong>
-          </button>
-          <button
-            type="button"
-            className={editor.isActive('italic') ? 'is-active' : ''}
-            title="斜体"
-            onClick={() => editor.chain().focus().toggleItalic().run()}
-          >
-            <em>I</em>
-          </button>
-          <button
-            type="button"
-            className={editor.isActive('strike') ? 'is-active' : ''}
-            title="删除线"
-            onClick={() => editor.chain().focus().toggleStrike().run()}
-          >
-            <s>S</s>
-          </button>
-          <button
-            type="button"
-            className={editor.isActive('highlight') ? 'is-active' : ''}
-            title="高亮"
-            onClick={() => editor.chain().focus().toggleHighlight().run()}
-          >
-            高亮
-          </button>
-          <button
-            type="button"
-            className={editor.isActive('code') ? 'is-active' : ''}
-            title="行内代码"
-            onClick={() => editor.chain().focus().toggleCode().run()}
-          >
-            {'</>'}
-          </button>
-          <button
-            type="button"
-            className={editor.isActive('link') ? 'is-active' : ''}
-            title="链接"
-            aria-haspopup="dialog"
-            onClick={() => setLinkDraft({ url: String(editor.getAttributes('link').href ?? '') })}
-          >
-            链接
-          </button>
-          <button
-            type="button"
-            title="转为行内公式"
-            onClick={() => {
-              const sel = readSelection()
-              if (!sel) return
-              editor.chain().focus().insertContentAt({ from: sel.from, to: sel.to }, {
-                type: 'mathInline',
-                attrs: { latex: sel.text.replace(/^\$+|\$+$/g, '').trim() }
-              }).run()
-            }}
-          >
-            fx
-          </button>
+          <div className="wysiwyg-bubble-format" ref={bubbleFormatRef}>
+            <button
+              type="button"
+              className={`wysiwyg-bubble-format-btn${bubbleFormatOpen ? ' is-open' : ''}`}
+              title="切换段落格式"
+              aria-haspopup="menu"
+              aria-expanded={bubbleFormatOpen}
+              onClick={() => setBubbleFormatOpen((open) => !open)}
+            >
+              <span>{blockFormatOf(activeFormat).shortLabel}</span>
+              <IconDisclosure size={10} expanded={bubbleFormatOpen} />
+            </button>
+            {bubbleFormatOpen ? (
+              <div
+                className={`wysiwyg-bubble-menu${bubble.menuUp ? ' is-up' : ''}`}
+                role="menu"
+                aria-label="段落格式"
+              >
+                {BLOCK_FORMATS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={activeFormat === item.id}
+                    className={`note-format-item${activeFormat === item.id ? ' is-active' : ''}`}
+                    onClick={() => selectBlockFormat(item.id)}
+                  >
+                    <span className="note-format-label">{item.label}</span>
+                    <span className="note-format-hint">{item.hint}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          {!bubble.codeOnly ? (
+            <>
+              <span className="wysiwyg-bubble-sep" />
+              <button
+                type="button"
+                className={editor.isActive('bold') ? 'is-active' : ''}
+                title="加粗"
+                onClick={() => editor.chain().focus().toggleBold().run()}
+              >
+                <strong>B</strong>
+              </button>
+              <button
+                type="button"
+                className={editor.isActive('italic') ? 'is-active' : ''}
+                title="斜体"
+                onClick={() => editor.chain().focus().toggleItalic().run()}
+              >
+                <em>I</em>
+              </button>
+              <button
+                type="button"
+                className={editor.isActive('strike') ? 'is-active' : ''}
+                title="删除线"
+                onClick={() => editor.chain().focus().toggleStrike().run()}
+              >
+                <s>S</s>
+              </button>
+              <button
+                type="button"
+                className={editor.isActive('highlight') ? 'is-active' : ''}
+                title="高亮"
+                onClick={() => editor.chain().focus().toggleHighlight().run()}
+              >
+                高亮
+              </button>
+              <button
+                type="button"
+                className={editor.isActive('code') ? 'is-active' : ''}
+                title="行内代码"
+                onClick={() => editor.chain().focus().toggleCode().run()}
+              >
+                {'</>'}
+              </button>
+              <button
+                type="button"
+                className={editor.isActive('link') ? 'is-active' : ''}
+                title="链接"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setBubbleFormatOpen(false)
+                  setLinkDraft({ url: String(editor.getAttributes('link').href ?? '') })
+                }}
+              >
+                链接
+              </button>
+              <button
+                type="button"
+                title="转为行内公式"
+                onClick={() => {
+                  const sel = readSelection()
+                  if (!sel) return
+                  editor.chain().focus().insertContentAt({ from: sel.from, to: sel.to }, {
+                    type: 'mathInline',
+                    attrs: { latex: sel.text.replace(/^\$+|\$+$/g, '').trim() }
+                  }).run()
+                }}
+              >
+                fx
+              </button>
+            </>
+          ) : null}
           <span className="wysiwyg-bubble-sep" />
           <button
             type="button"
             className="is-ai"
             title="调用 AI 局部改写选中片段"
             onClick={() => {
+              setBubbleFormatOpen(false)
               const sel = readSelection()
               if (sel) onRequestRewrite(sel)
             }}

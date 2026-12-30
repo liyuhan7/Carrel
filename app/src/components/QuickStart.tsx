@@ -4,7 +4,7 @@ import { IconClose } from './Icons'
 import './quick-start.css'
 
 export const steps = [
-  { view: 'home', target: '.home-head .btn-primary', title: '从首页开始学习',
+  { view: 'home', target: '.home-import', title: '从首页开始学习',
     text: '在这里导入第一份课件。以后回到首页，就能从上次读到的位置继续。' },
   { view: 'courses', target: '.courses-page .page-head .btn-primary', title: '按学期管理课程',
     text: '点「新建课程」，填入课程名并选择学期。之后就能把资料和笔记放在同一门课下。' },

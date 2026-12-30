@@ -116,3 +116,87 @@ test('editor jumps skip image placeholders but count image and formula nodes', (
     assert.equal(doc.nodeAt(editorBlockPosition(doc, md, offset)), blocks[index])
   }
 })
+
+test('CJK bold, italic, strike and highlight round-trip across punctuation and boundary spaces', () => {
+  const sample = [
+    '二、基于硬件辅助的虚拟化',
+    '',
+    '**CPU 虚拟化：**硬件支持虚拟化，敏感指令的捕获与状态切换由硬件完成。',
+    '',
+    '**内存虚拟化：**采用扩展页表（EPT），在硬件上支持 GVA→GPA→HPA 的两次地址转换。',
+    '',
+    '**I/O 虚拟化：**客户机直接访问 I/O 地址空间，设备直接访问客户机内存。',
+    '',
+    '节点通过**“任期（Term）”**和**（随机超时）**竞选，**人机交互(HCI)**是一门学科，支持**C++**开发与~~旧方案：~~新方案。',
+    '',
+    '这是==**加粗高亮**==，保持 `foo_bar_baz`、普通 foo_bar_baz、注*：说明，见*附表 与 2 * 3 * 4 原样。'
+  ].join('\n')
+
+  const html = markdownToEditorHtml(sample)
+  assert.match(html, /<strong>CPU 虚拟化：<\/strong>硬件支持虚拟化/)
+  assert.match(html, /<strong>内存虚拟化：<\/strong>采用扩展页表/)
+  assert.match(html, /<strong>I\/O 虚拟化：<\/strong>客户机直接访问/)
+  assert.match(html, /节点通过<strong>“任期（Term）”<\/strong>和<strong>（随机超时）<\/strong>竞选/)
+  assert.match(html, /<strong>人机交互\(HCI\)<\/strong>是一门学科/)
+  assert.match(html, /支持<strong>C\+\+<\/strong>开发/)
+  assert.match(html, /<s>旧方案：<\/s>新方案/)
+  assert.match(html, /<mark><strong>加粗高亮<\/strong><\/mark>/)
+  assert.match(html, /普通 foo_bar_baz、注\*：说明，见\*附表 与 2 \* 3 \* 4 原样/)
+  assert.doesNotMatch(html, /<em>：说明/)
+  assert.doesNotMatch(html, /\*\*CPU|\*\*内存|\*\*I\/O|\*\*“|\*\*人机|\*\*C\+\+|\*\*加粗/)
+
+  // Boundary whitespace inside marks is hoisted outside delimiters and shared marks coalesce cleanly.
+  const serialized = docToMarkdown({
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'CPU 虚拟化： ', marks: [{ type: 'bold' }] },
+          { type: 'text', text: '硬件支持，' },
+          { type: 'text', text: ' 重点', marks: [{ type: 'bold' }] },
+          { type: 'text', text: '与' },
+          { type: 'text', text: '支持 ', marks: [{ type: 'bold' }] },
+          { type: 'text', text: 'EPT', marks: [{ type: 'bold' }, { type: 'code' }] },
+          { type: 'text', text: ' 转换', marks: [{ type: 'bold' }] }
+        ]
+      }
+    ]
+  })
+  assert.equal(serialized, '**CPU 虚拟化：** 硬件支持， **重点**与**支持 `EPT` 转换**')
+  const roundTripped = markdownToEditorHtml(serialized)
+  assert.match(roundTripped, /<strong>CPU 虚拟化：<\/strong> 硬件支持， <strong>重点<\/strong>与<strong>支持 <code>EPT<\/code> 转换<\/strong>/)
+
+  // Full-width Tab prose indent survives Markdown round-trip without becoming a code block.
+  const indented = markdownToEditorHtml('\u3000\u3000**CPU 虚拟化：**硬件支持')
+  assert.match(indented, /^<p>\u3000\u3000<strong>CPU 虚拟化：<\/strong>硬件支持<\/p>\n?$/)
+})
+
+test('code blocks strip structural trailing newline and stay idempotent across reloads', () => {
+  const fencedHtml = markdownToEditorHtml('```ts\nconst a = 1\nconst b = 2\n```')
+  assert.equal(fencedHtml, '<pre><code class="language-ts">const a = 1\nconst b = 2</code></pre>\n')
+
+  const indentedHtml = markdownToEditorHtml('    line 1\n    line 2')
+  assert.equal(indentedHtml, '<pre><code>line 1\nline 2</code></pre>\n')
+
+  const emptyMd = docToMarkdown({
+    type: 'doc',
+    content: [{ type: 'codeBlock', attrs: { language: 'python' } }]
+  })
+  assert.equal(emptyMd, '```python\n```')
+  assert.equal(markdownToEditorHtml(emptyMd), '<pre><code class="language-python"></code></pre>\n')
+
+  const withTrailingBlank = docToMarkdown({
+    type: 'doc',
+    content: [{ type: 'codeBlock', attrs: { language: 'js' }, content: [{ type: 'text', text: 'const x = 1\n' }] }]
+  })
+  assert.equal(withTrailingBlank, '```js\nconst x = 1\n\n```')
+  assert.equal(markdownToEditorHtml(withTrailingBlank), '<pre><code class="language-js">const x = 1\n</code></pre>\n')
+
+  const nestedFenceMd = docToMarkdown({
+    type: 'doc',
+    content: [{ type: 'codeBlock', attrs: { language: 'md' }, content: [{ type: 'text', text: '```js\nhi()\n```' }] }]
+  })
+  assert.equal(nestedFenceMd, '````md\n```js\nhi()\n```\n````')
+  assert.equal(markdownToEditorHtml(nestedFenceMd), '<pre><code class="language-md">```js\nhi()\n```</code></pre>\n')
+})

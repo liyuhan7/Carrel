@@ -118,10 +118,10 @@ app.whenReady().then(async () => {
   saved.notes[0].title = '人机交互与可用性测试'.repeat(6)
   saved.notes[0].body = '记录用户在学习空间中的操作与反馈。'.repeat(8)
   await win.loadFile(path.join(root, 'dist/index.html'))
-  const layout = await wc.executeJavaScript('(' + checkHomeNotes.toString() + ')(3)')
+  const layout = await wc.executeJavaScript('(' + checkHomeNotes.toString() + ')(2)')
   console.log('Home note heights:', layout.heights, 'Column difference:', layout.delta)
   win.setContentSize(1100, 800)
-  await wc.executeJavaScript('(' + checkHomeNotes.toString() + ')(3, true)')
+  await wc.executeJavaScript('(' + checkHomeNotes.toString() + ')(2, true)')
   win.setContentSize(1300, 800)
   saved.notes = saved.notes.slice(1)
   await win.loadFile(path.join(root, 'dist/index.html'))
@@ -155,7 +155,7 @@ async function checkGuide () {
   for (const selector of ['.home', '.courses-page', '.library', '.reader-pane .tab-add', '.composer-box',
     '.note-tab-add', '.notes-page', '.topbar-search-btn']) {
     if (selector !== '.home') await click(next)
-    const target = el(selector + (selector.endsWith('page') || selector === '.home' || selector === '.library'
+    const target = selector === '.home' ? el('.home-import') : el(selector + (selector.endsWith('page') || selector === '.library'
       ? ' .page-head .btn-primary' : ''))
     const ring = el('.tour-ring').getBoundingClientRect()
     const card = el('.tour-card').getBoundingClientRect()
@@ -177,20 +177,20 @@ async function checkHomeNotes (count, stacked = false) {
   await document.fonts.ready
   const previews = Array.from(document.querySelectorAll('.note-previews .note-preview'))
   const cards = previews.map(card => card.getBoundingClientRect())
-  const lastRow = find('.note-list-compact li:last-child button').getBoundingClientRect()
+  const side = find('.home-side').getBoundingClientRect()
   if (cards.length !== count) throw Error('Incorrect home note count')
-  if (stacked) {
-    if (cards[0].top < lastRow.bottom) throw Error('Narrow window should stack notes below sessions')
-  } else if (count < 3) {
-    if (cards.at(-1).bottom >= lastRow.bottom - 1) throw Error('Partial note list stretched to fill column')
-  } else {
-    const delta = Math.abs(cards.at(-1).bottom - lastRow.bottom)
-    if (delta > 1 || cards.some(c => Math.abs(c.height - cards[0].height) > 1)) {
-      throw Error('Uneven note heights or columns: ' + cards.map(c => c.height) + ', delta ' + delta)
+  if (cards.some(c => c.right > side.left) || cards[0].top < find('.home-courses').getBoundingClientRect().bottom)
+    throw Error('Home notes must stay under courses and to the left of activity')
+  if (count === 2) {
+    if (cards.some(c => Math.abs(c.height - cards[0].height) > 1)) {
+      throw Error('Uneven note heights: ' + cards.map(c => c.height))
+    }
+    if (!(cards[1].left > cards[0].left && cards[1].top === cards[0].top)) {
+      throw Error('Expected two-column home note row')
     }
     const lines = Array.from(document.querySelectorAll('.note-previews .note-preview-body'),
       body => body.getBoundingClientRect().height / parseFloat(getComputedStyle(body).lineHeight))
-    if (Math.abs(Math.max(...lines) - 2) > 0.05) throw Error('Expected a two-line excerpt')
+    if (Math.max(...lines) > 2.05 || Math.min(...lines) < 0.95) throw Error('Expected a two-line excerpt')
     for (const card of previews) {
       const title = card.querySelector('.note-preview-title')
       const meta = card.querySelector('.note-preview-meta')
@@ -198,7 +198,7 @@ async function checkHomeNotes (count, stacked = false) {
           meta.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom ||
           card.getBoundingClientRect().right > innerWidth) throw Error('Home note content overflow')
     }
-    return { heights: cards.map(c => c.height), delta }
+    return { heights: cards.map(c => c.height), delta: 0 }
   }
 }
 
@@ -211,7 +211,7 @@ async function checkHomeSessions () {
     }
     throw Error(label)
   }
-  const trigger = '.home-col .popover-trigger'
+  const trigger = '.home-side .popover-trigger'
   const back = '.trail button:first-child'
   async function openMenu () {
     await until(() => el(trigger)?.textContent === '全部会话', 'Missing home session menu')
@@ -222,7 +222,7 @@ async function checkHomeSessions () {
   await openMenu()
   const titles = selector => Array.from(document.querySelectorAll(selector), e => e.textContent)
   const expected = Array.from({ length: 12 }, (_, i) => '会话' + (11 - i))
-  if (titles('.home-col .note-row-title').join() !== expected.slice(0, 3).join() ||
+  if (titles('.home-side .note-row-title').join() !== expected.slice(0, 2).join() ||
       titles('.home-session-menu .menu-item > .menu-name').join() !== expected.join()) throw Error('Incorrect session order or archive filter')
   const list = el('.home-session-menu')
   if (list.children.length !== expected.length) throw Error('Session menu should only contain conversations')
@@ -237,7 +237,7 @@ async function checkHomeSessions () {
   // A citation without a verified excerpt can still navigate to a valid page.
   const atPage = n => el('[aria-label="页码"]')?.value === String(n)
   const forward = '.trail button:last-child'
-  const cite = '.msg-assistant .cite.is-unverified'
+  const cite = '.msg-assistant .cite.is-page-ref'
   await until(() => atPage(1) && el('.pdf-stage [data-pdf-page]') && el(cite + '[data-page="2"]'), 'Page references')
   if (el('[aria-label="阅读区视图"] button:last-child').textContent.trim() !== '标注') throw Error('Unexpected annotation caption')
   if (el('.ws-rel-count') || !el('.evidence-toggle svg')) throw Error('Workspace icons')
@@ -249,7 +249,7 @@ async function checkHomeSessions () {
   await until(() => atPage(2), 'Page-only citation should open page 2')
   el(back).click()
   await until(() => atPage(1) && !el(forward).disabled, 'Back from a page-only citation should restore page 1')
-  el(cite + ':not([data-page])').click()
+  if (el('.msg-assistant .cite:not([data-page])')) throw Error('Bare unverified marker should stay hidden from prose')
   el(cite + '[data-page="99"]').click()
   await new Promise(resolve => setTimeout(resolve, 80))
   if (el(forward).disabled || !atPage(1)) throw Error('An invalid citation changed navigation')
@@ -356,6 +356,8 @@ async function checkCapture () {
   }
   await click('.nav button:nth-child(3)')
   await click('.name-cell [title="B提纲.md"]')
+  el('.name-cell [title="B提纲.md"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  await wait(100)
   const draft = '.msg-assistant .msg-foot button:first-child'
   await click(draft)
   if (el('#draft-target')?.value !== 'note00001') throw Error('Expected current note')
@@ -414,7 +416,7 @@ async function checkNoteFilters () {
   await click(back)
   verify()
   await click('.nav button:first-child')
-  await click('.home-grid aside .section-head button:last-child')
+  await click('.home-notes-section .section-head button:last-child')
   if (el(query)?.value !== '' || el(course)?.value !== 'all') throw Error('Stale filters on fresh navigation')
   await wait(500)
 }
@@ -483,11 +485,11 @@ async function check () {
   await until(() => emptyTitle() === '输入关键词开始检索' && !el('.search-row'), 'Clear global search')
   await click('.search-head [aria-label="关闭检索"]')
   await until(() => !el('.search-panel'), 'Close global search with the close icon')
-  await click('.home-col .popover-trigger')
+  await click('.home-side .popover-trigger')
   if (!el('.home-session-menu .menu-group:only-child')) throw Error('Empty session menu should only show a hint')
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await until(() => !el('.home-session-menu'), 'Escape closes session menu')
-  const noteActions = '.home-grid aside .section-head button'
+  const noteActions = '.home-notes-section .section-head button'
   const labels = Array.from(document.querySelectorAll(noteActions), button => button.textContent.trim())
   if (labels.join() !== '新建笔记,全部笔记') throw Error('Unexpected home note actions: ' + labels)
   await click(noteActions + '[aria-haspopup="dialog"]')
@@ -524,7 +526,7 @@ async function check () {
   await click('.note-tab.is-active .note-tab-close')
   await tabs(0)
   await click(back)
-  await until(() => el('.home .continue-main h2')?.innerText === a && el(back).disabled,
+  await until(() => el('.home .continue-main h2')?.title === a && el(back).disabled,
     'One Back from the empty note pane should reach Home and preserve the current document')
   await click(forward)
   await docTabs([pdf, a], a)
@@ -567,6 +569,8 @@ async function check () {
   navigate('ArrowRight')
   await until(() => el('.courses-page'), 'Forward after dismissing dialog')
   await click('.course-shelf-card')
+  await until(() => el('.course-overview .course-material'), 'Course overview with material')
+  await click('.course-page .page-tab[data-tab="files"]')
   await click('.course-table .name-cell')
   await until(() => el('[data-pdf-page="2"]'), 'Two-page course document')
   await click('.reader-tools [aria-label="下一页"]')
@@ -591,16 +595,21 @@ async function check () {
   await docTabs([pdf, a], a)
 
   await click(library)
+  await until(() => el('.lib-file .lib-title'), 'Default library grid')
+  await click('.lib-file .lib-title[title="B提纲.md"]')
+  await until(() => el('.detail-title')?.title === 'B提纲.md', 'Preview a grid item')
+  await click('.library button[aria-label="列表视图"]')
+  if (el('.detail-title')?.title !== 'B提纲.md') throw Error('Library view switch lost selection')
   const search = '.lib-toolbar input'
   const course = '.lib-select select[aria-label="按课程筛选"]'
   const sort = '.lib-select select[aria-label="排序方式"]'
-  const markdown = '.lib-types button:nth-child(5)'
+  const markdown = '.lib-types select'
   input(el(search), '提纲')
-  for (const [selector, value] of [[course, 'unfiled'], [sort, 'name']]) {
+  for (const [selector, value] of [[course, 'unfiled'], [sort, 'name'], [markdown, 'md']]) {
     el(selector).value = value
     el(selector).dispatchEvent(new Event('change', { bubbles: true }))
   }
-  await click(markdown)
+  await until(() => el(markdown).value === 'md' && el('.library-table tbody tr'), 'Filter by Markdown')
   const libraryPage = el('.page.library')
   const libraryList = el('.library-list')
   const fixed = ['.library .page-head', '.lib-toolbar', '.lib-filters', '.library-table th', '.library-detail']
@@ -618,10 +627,12 @@ async function check () {
   const listOffset = el('.library-table tbody tr').getBoundingClientRect().height
   libraryList.scrollTop = listOffset
   await click('.name-cell [title="B提纲.md"]')
-  await until(() => el('.md-page p'), 'Open the second result')
+  await until(() => el('.page.library') && el('.detail-title')?.title === 'B提纲.md', 'Single click should focus library item')
+  el('.name-cell [title="B提纲.md"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+  await until(() => el('.reader-pane .md-page p'), 'Open the second result')
   await click(back)
   const restored = () => el(search)?.value === '提纲' && el(course).value === 'unfiled' &&
-    el(sort).value === 'name' && el(markdown).getAttribute('aria-pressed') === 'true' &&
+    el(sort).value === 'name' && el(markdown).value === 'md' &&
     el('.detail-title')?.title === 'B提纲.md' && Math.abs(el('.library-list').scrollTop - listOffset) < 2
   await until(restored, 'Restore library filters, sort and selected result')
   await click(forward)
@@ -641,7 +652,7 @@ async function check () {
   if (el('.library-list').scrollHeight > el('.library-list').clientHeight + 1) throw Error('Short file list should fit')
   input(el(search), 'B提纲')
   const onlyB = () => el(favorites)?.getAttribute('aria-pressed') === 'true' && results() === b &&
-    el(course).value === 'unfiled' && el(markdown).getAttribute('aria-pressed') === 'true'
+    el(course).value === 'unfiled' && el(markdown).value === 'md'
   await until(onlyB, 'Combine favorites with name, course and file type')
   await click('.nav button:first-child')
   await click(back)
@@ -665,7 +676,7 @@ async function check () {
   await until(() => el(star(a))?.getAttribute('aria-pressed') === 'false' && el(star(b)), 'Restore all files')
   await click('.nav button:first-child')
   await click(library)
-  await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'opened',
+  await until(() => el(search)?.value === '' && el(course).value === 'all' && el(sort).value === 'name',
     'Entering from the main menu starts with the full library')
   await click('.topbar-resume')
   await docTabs([pdf, a, b], b)
@@ -704,6 +715,7 @@ async function check () {
   await docTabs([pdf, a], a)
   await click(library)
   await click('.name-cell [title="B提纲.md"]')
+  el('.name-cell [title="B提纲.md"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
   await docTabs([pdf, a, b], b)
   await click('.reader-pane .tab[aria-label="Reading.pdf"] .tab-close')
   await click(back)

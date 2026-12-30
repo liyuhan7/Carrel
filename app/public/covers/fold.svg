@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200" viewBox="0 0 300 400">
+<title>折线</title>
+<rect x="0" y="0" width="300" height="400" fill="#9d422e" />
+<path fill="none" d="M-24 85l190 -106 165 106" stroke="#f3c476" stroke-width="32" /><path fill="none" d="M-24 147l190 -106 165 106" stroke="#f3c476" stroke-width="32" /><path fill="none" d="M-24 209l190 -106 165 106" stroke="#f3c476" stroke-width="32" /><path fill="none" d="M-24 271l190 -106 165 106" stroke="#f3c476" stroke-width="32" /><path fill="none" d="M-24 333l190 -106 165 106" stroke="#f3c476" stroke-width="32" /><path fill="none" d="M-24 395l190 -106 165 106" stroke="#f3c476" stroke-width="32" /><path fill="none" d="M-24 457l190 -106 165 106" stroke="#f3c476" stroke-width="32" /><path fill="none" d="M-24 519l190 -106 165 106" stroke="#f3c476" stroke-width="32" />
+<filter id="print" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="3" intercept="-1"/><feFuncG type="linear" slope="3" intercept="-1"/><feFuncB type="linear" slope="3" intercept="-1"/></feComponentTransfer></filter>
+<rect width="300" height="400" filter="url(#print)" opacity=".19" style="mix-blend-mode:overlay"/>
+</svg>

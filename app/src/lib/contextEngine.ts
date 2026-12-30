@@ -11,6 +11,7 @@ import type {
 import { cardPolicy, cardPrompt, type CardPolicy } from './cardPolicy.ts'
 import type { LearningProgress } from './learningCards.ts'
 import { flattenMessageUiToMarkdown } from './intelligentUi.ts'
+import { extractTrailingPromptForm } from './learningCards.ts'
 import { hasAnswerBody, stripCiteLines, stripInlineMarkers } from './verify.ts'
 
 export interface SourceDocInput {
@@ -243,10 +244,22 @@ export function rankUnitsBM25 (query: string, units: RetrievalUnit[]): ScoredUni
  * assistant turns and trims unusually huge individual turns while preserving
  * both head and tail context.
  */
-export function microCompactTurn (turn: HistoryTurnInput, maxTurnTokens = 1600): string {
-  const cleaned = turn.role === 'assistant'
-    ? stripInlineMarkers(stripCiteLines(flattenMessageUiToMarkdown(turn.content, turn.cardProgress))).trim()
+export function microCompactTurn (
+  turn: HistoryTurnInput,
+  maxTurnTokens = 1600,
+  opts?: { stripFollowUp?: boolean }
+): string {
+  const omitPromptForm = Boolean(opts?.stripFollowUp)
+  let cleaned = turn.role === 'assistant'
+    ? stripCiteLines(flattenMessageUiToMarkdown(turn.content, turn.cardProgress, undefined, { omitPromptForm })).trim()
     : turn.content.trim()
+  if (turn.role === 'assistant' && cleaned) {
+    if (omitPromptForm) {
+      const trailing = extractTrailingPromptForm(cleaned)
+      if (trailing && trailing.body.trim()) cleaned = trailing.body.trim()
+    }
+    cleaned = stripInlineMarkers(cleaned).trim()
+  }
   if (!cleaned) return ''
   const est = estimateTokens(cleaned)
   if (est <= maxTurnTokens) return cleaned
@@ -291,6 +304,7 @@ export function selectHistoryWindow (input: {
   summary?: string
   summaryUpToId?: string
   contextResetAfterId?: string
+  omitFollowUpPrompts?: boolean
 }): HistoryWindowResult {
   const activePool = completedHistory(input.history, input.contextResetAfterId)
 
@@ -331,7 +345,8 @@ export function selectHistoryWindow (input: {
   for (let i = rawPool.length - 1; i >= 0; i--) {
     const turn = rawPool[i]
     const perTurnCap = Math.min(1800, Math.floor(remainingBudget * 0.45))
-    const text = microCompactTurn(turn, Math.max(400, perTurnCap))
+    const stripFollowUp = Boolean(input.omitFollowUpPrompts) || i < rawPool.length - 1
+    const text = microCompactTurn(turn, Math.max(400, perTurnCap), { stripFollowUp })
     if (!text) continue
     const t = estimateTokens(text) + 8
     // Always keep at least the latest 2 turns even under tight budgets.
@@ -413,7 +428,7 @@ export function buildCompactionPrompt (input: {
 }): { system: string; prompt: string } {
   const system = '你是 Carrel 的对话压缩器。请将早期学习对话提炼为高信息密度、结构化的简体中文学习摘要，严格保留专有名词、核心定义、资料名与页码出处，不得编造对话中未出现的信息。'
   const transcript = input.turns
-    .map((m) => `${m.role === 'user' ? '学生' : '助手'}：${microCompactTurn(m, 900)}`)
+    .map((m) => `${m.role === 'user' ? '学生' : '助手'}：${microCompactTurn(m, 900, { stripFollowUp: true })}`)
     .join('\n\n')
   const parts = [
     input.docNames.length ? `当前会话涉及资料：${input.docNames.map((n) => `《${n}》`).join('、')}` : '',
@@ -725,7 +740,8 @@ export function assembleContext (input: ContextAssemblyInput): ContextAssemblyRe
     historyBudget: effectiveHistoryBudget,
     summary: input.summary,
     summaryUpToId: input.summaryUpToId,
-    contextResetAfterId: input.contextResetAfterId
+    contextResetAfterId: input.contextResetAfterId,
+    omitFollowUpPrompts: cards.limit === 0
   })
 
   const toolsEnabled = Boolean(

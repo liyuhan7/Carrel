@@ -227,9 +227,11 @@ test('prompt-form gets an independent slot alongside up to two content cards', (
   assert.equal(segs[2].kind === 'ui' && segs[2].spec.type, 'prompt-form')
   const persisted = flattenMessageUiToMarkdown(raw, undefined, policy)
   assert.equal(parseMessageSegments(persisted).filter(s => s.kind === 'ui').length, 3)
-  // Still disabled when user explicitly requests plain text.
+  // Plain-text requests disable cards and drop prompt-form fences.
   const plain = cardPolicy('纯文字回答', true)
   assert.deepEqual(parseMessageSegments(raw, false, plain).map(s => s.kind), ['markdown'])
+  const flattenedPlain = flattenMessageUiToMarkdown('正文内容。\n\n' + block(form), undefined, plain)
+  assert.equal(flattenedPlain, '正文内容。')
 })
 
 test('extractTrailingPromptForm recognizes trailing follow-up lists without touching normal summaries', () => {

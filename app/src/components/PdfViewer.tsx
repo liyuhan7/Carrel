@@ -571,6 +571,13 @@ export function PdfViewer ({
     return host.scrollWidth - host.clientWidth > 1
   }
 
+  const blurOutsideEditor = () => {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && !hostRef.current?.contains(active)) {
+      active.blur()
+    }
+  }
+
   const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
     const host = hostRef.current
     if (!host) return false
@@ -583,6 +590,7 @@ export function PdfViewer ({
       top: host.scrollTop
     }
     setPanning(true)
+    blurOutsideEditor()
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     return true
@@ -609,6 +617,7 @@ export function PdfViewer ({
       if (!pageElement || event.button !== 0) return
       const targetPage = Number(pageElement.dataset.pdfPage)
       if (!Number.isFinite(targetPage)) return
+      blurOutsideEditor()
       event.preventDefault()
       activate(targetPage)
       const point = pointFromClient(pageElement.getBoundingClientRect(), event.clientX, event.clientY)
@@ -643,6 +652,7 @@ export function PdfViewer ({
       if (canPan()) startPan(event)
       return
     }
+    blurOutsideEditor()
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     if (clicks >= 2) {
@@ -821,6 +831,7 @@ export function PdfViewer ({
       onPointerUp={handlePointerUp}
       onPointerCancel={() => {
         panRef.current = null
+        selectDragRef.current = null
         setPanning(false)
         setDrag(null)
       }}

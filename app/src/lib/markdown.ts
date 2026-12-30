@@ -4,6 +4,7 @@ import katex from 'katex'
 import type { Citation, DocManifestEntry } from '../types'
 import { citationIndex, INLINE_MARKER, type CitationTarget } from './citations.ts'
 import { highlightCodeHtml, normalizeCodeLanguage } from './highlight.ts'
+import { cjkFriendlyEmphasis } from './markdownCjk.ts'
 import { stripCiteLines } from './verify.ts'
 
 export const md = new MarkdownIt({
@@ -17,6 +18,7 @@ export const md = new MarkdownIt({
   }
 })
 
+md.use(cjkFriendlyEmphasis)
 md.use(texmath, {
   engine: katex,
   delimiters: ['brackets', 'dollars'],

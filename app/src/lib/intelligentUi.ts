@@ -605,7 +605,12 @@ export function parseMessageSegments (raw: string, isStreaming = false, policy?:
  * Replaces valid `carrel-ui` fenced blocks with clean Markdown while keeping
  * ordinary prose, `@cite` lines, and regular code blocks untouched.
  */
-export function flattenMessageUiToMarkdown (raw: string, progress?: LearningProgress, keep?: CardPolicy): string {
+export function flattenMessageUiToMarkdown (
+  raw: string,
+  progress?: LearningProgress,
+  keep?: CardPolicy,
+  opts?: { omitPromptForm?: boolean }
+): string {
   if (!raw || !/(?:carrel[-_]?ui|\bui\b)/i.test(raw)) return raw
   const lines = raw.split(/\r?\n/)
   const fences = scanFences(lines)
@@ -629,7 +634,10 @@ export function flattenMessageUiToMarkdown (raw: string, progress?: LearningProg
         else contentCount++
         ordinal++
       } else {
-        out.push(intelligentUiToMarkdown(spec, progress?.[ordinal]))
+        const dropPromptForm = spec.type === 'prompt-form' && (opts?.omitPromptForm || (keep && keep.limit <= 0))
+        if (!dropPromptForm) {
+          out.push(intelligentUiToMarkdown(spec, progress?.[ordinal]))
+        }
         if (!keep) ordinal++
       }
     } else {

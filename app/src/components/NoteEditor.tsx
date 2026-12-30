@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useStore } from '../store'
 import { useResume } from '../navigation/useResume'
 import type { Note, RewriteTarget } from '../types'
@@ -16,6 +16,7 @@ import { sourceStatus, type SourceStatusInput } from '../notes/sourceStatus'
 import { SourceInsertButton } from '../notes/SourceInsertButton'
 import { useNoteUi } from '../notes/ui'
 import { WysiwygEditor, type WysiwygHandle, type WysiwygSelection } from '../notes/WysiwygEditor'
+import { indentPlainTextLines } from '../notes/tabIndent'
 import { AnnotationSource, AnnotationSources, useAnnotationSources } from '../notes/AnnotationSource'
 // <<< integration:note-capture-editing
 
@@ -193,6 +194,31 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     if (!area || sourceRestoringRef.current) return
     const max = Math.max(0, area.scrollHeight - area.clientHeight)
     noteSessions.setScroll(note.id, area.scrollTop, variant, max > 0 ? area.scrollTop / max : 0)
+  }
+
+  const handleSourceKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (composingRef.current) return
+    if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault()
+      const area = event.currentTarget
+      const next = indentPlainTextLines(area.value, area.selectionStart, area.selectionEnd, event.shiftKey)
+      if (!next) return
+      markEdited()
+      noteSessions.syncBody(note.id, next.value, variant)
+      updateNote(note.id, { body: next.value })
+      requestAnimationFrame(() => area.setSelectionRange(next.start, next.end))
+      return
+    }
+    const mod = event.metaKey || event.ctrlKey
+    if (!mod) return
+    const key = event.key.toLowerCase()
+    if (key === 'z' && !event.shiftKey) {
+      event.preventDefault()
+      void undoNoteEdit(note.id)
+    } else if ((key === 'z' && event.shiftKey) || key === 'y') {
+      event.preventDefault()
+      redoNoteEdit(note.id)
+    }
   }
 
   useEffect(() => {
@@ -663,19 +689,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                       composingRef.current = false
                       trackSelection()
                     }}
-                    onKeyDown={(event) => {
-                      if (composingRef.current) return
-                      const mod = event.metaKey || event.ctrlKey
-                      if (!mod) return
-                      const key = event.key.toLowerCase()
-                      if (key === 'z' && !event.shiftKey) {
-                        event.preventDefault()
-                        void undoNoteEdit(note.id)
-                      } else if ((key === 'z' && event.shiftKey) || key === 'y') {
-                        event.preventDefault()
-                        redoNoteEdit(note.id)
-                      }
-                    }}
+                    onKeyDown={handleSourceKeyDown}
                   />
                 </div>
               </div>
@@ -708,19 +722,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
                   composingRef.current = false
                   trackSelection()
                 }}
-                onKeyDown={(event) => {
-                  if (composingRef.current) return
-                  const mod = event.metaKey || event.ctrlKey
-                  if (!mod) return
-                  const key = event.key.toLowerCase()
-                  if (key === 'z' && !event.shiftKey) {
-                    event.preventDefault()
-                    void undoNoteEdit(note.id)
-                  } else if ((key === 'z' && event.shiftKey) || key === 'y') {
-                    event.preventDefault()
-                    redoNoteEdit(note.id)
-                  }
-                }}
+                onKeyDown={handleSourceKeyDown}
               />
             )
           ) : (

@@ -238,6 +238,80 @@ test('conversational follow-up places the user question ahead of background page
   assert.doesNotMatch(String(follow.messages[1]?.content ?? ''), /\[\[c1\]\]/)
 })
 
+test('disabling smart UI omits follow-up guidance and strips prior prompt-form history', () => {
+  const doc = { id: 'virt', name: '虚拟化.pdf', pages: ['硬件辅助虚拟化通过根模式与非根模式实现隔离。'] }
+  const history = [
+    { id: 'u1', role: 'user', content: '讲一下硬件辅助虚拟化' },
+    {
+      id: 'a1',
+      role: 'assistant',
+      questionMessageId: 'u1',
+      status: 'done',
+      content: [
+        '硬件辅助虚拟化依赖根操作模式与非根操作模式。[[c1]]',
+        '',
+        '```carrel-ui',
+        '{"type":"prompt-form","title":"继续深入哪一块？","options":[{"label":"EPT 机制","question":"EPT 如何完成两次地址转换？"},{"label":"I/O 虚拟化","question":"DMA 重映射解决了什么问题？"}]}',
+        '```'
+      ].join('\n')
+    },
+    { id: 'u2', role: 'user', content: '再讲下内存虚拟化' },
+    {
+      id: 'a2',
+      role: 'assistant',
+      questionMessageId: 'u2',
+      status: 'done',
+      content: [
+        '内存虚拟化采用扩展页表 EPT。',
+        '',
+        '**追问方向**',
+        '- **地址转换**：GVA 到 GPA 再到 HPA 的具体过程是什么？',
+        '- **性能代价**：二级页表缺页会带来哪些开销？'
+      ].join('\n')
+    }
+  ]
+
+  const off = assembleContext({
+    activeFile: doc,
+    page: 1,
+    scope: 'page',
+    scopedFiles: [doc],
+    history,
+    question: '总结一下 I/O 虚拟化',
+    enableSmartUi: false
+  })
+  assert.equal(off.cards.limit, 0)
+  assert.doesNotMatch(off.system, /prompt-form|引导下一步提问|carrel-ui/)
+  const compactedA1 = String(off.messages[1]?.content ?? '')
+  const compactedA2 = String(off.messages[3]?.content ?? '')
+  assert.match(compactedA1, /根操作模式与非根操作模式/)
+  assert.doesNotMatch(compactedA1, /继续深入哪一块|EPT 机制|prompt-form/)
+  assert.match(compactedA2, /扩展页表 EPT/)
+  assert.doesNotMatch(compactedA2, /追问方向|性能代价/)
+
+  // With smart UI enabled, the immediately preceding turn preserves its prompt-form
+  // context so verbal follow-ups still resolve, while older turns stay compact.
+  const on = assembleContext({
+    activeFile: doc,
+    page: 1,
+    scope: 'page',
+    scopedFiles: [doc],
+    history,
+    question: '刚才第二个方向再展开说说',
+    enableSmartUi: true
+  })
+  assert.doesNotMatch(String(on.messages[1]?.content ?? ''), /继续深入哪一块|EPT 机制/)
+  assert.match(String(on.messages[3]?.content ?? ''), /性能代价/)
+
+  // A standalone answer whose entire body is a follow-up-style list is never erased to empty.
+  const standalone = microCompactTurn({
+    id: 'a3',
+    role: 'assistant',
+    content: '**进一步思考**\n- **方向一**：边界条件如何影响结论？\n- **方向二**：与容器隔离有何差异？'
+  }, 1600, { stripFollowUp: true })
+  assert.match(standalone, /边界条件如何影响结论/)
+})
+
 test('new prompts retain completed pairs only, even when a context divider is a failed answer', () => {
   const pair = (id, content, status = 'done') => [
     { id, role: 'user', content: id },

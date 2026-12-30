@@ -5,6 +5,7 @@
 import MarkdownIt from 'markdown-it'
 import type { Node as EditorNode } from '@tiptap/pm/model'
 import { parseIntelligentUiBlock } from '../lib/intelligentUi.ts'
+import { cjkFriendlyEmphasis } from '../lib/markdownCjk.ts'
 
 export interface ProseNode {
   type: string
@@ -23,21 +24,25 @@ function escapeAttr (value: string): string {
 }
 
 const mdParser = new MarkdownIt({ html: false, linkify: false, breaks: false })
+mdParser.use(cjkFriendlyEmphasis)
 
-// Support `==highlight==` inline syntax cleanly
+// Parse `==highlight==` inline marks, tokenizing nested inline formatting.
 mdParser.inline.ruler.before('emphasis', 'mark_highlight', (state, silent) => {
   const start = state.pos
   if (state.src.charCodeAt(start) !== 0x3d || state.src.charCodeAt(start + 1) !== 0x3d) return false
   const close = state.src.indexOf('==', start + 2)
-  if (close === -1 || close === start + 2) return false
+  if (close === -1 || close === start + 2 || close >= state.posMax) return false
   if (silent) {
     state.pos = close + 2
     return true
   }
   const openToken = state.push('mark_open', 'mark', 1)
   openToken.markup = '=='
-  const textToken = state.push('text', '', 0)
-  textToken.content = state.src.slice(start + 2, close)
+  const oldPosMax = state.posMax
+  state.pos = start + 2
+  state.posMax = close
+  state.md.inline.tokenize(state)
+  state.posMax = oldPosMax
   const closeToken = state.push('mark_close', 'mark', -1)
   closeToken.markup = '=='
   state.pos = close + 2
@@ -220,42 +225,84 @@ function serializeImage (node: ProseNode): string {
   return '![' + (node.attrs?.alt ?? '') + '](' + (node.attrs?.src ?? '') + link + ')'
 }
 
+const WRAP_MARKS = [
+  { type: 'highlight', delim: '==' },
+  { type: 'strike', delim: '~~' },
+  { type: 'bold', delim: '**' },
+  { type: 'italic', delim: '*' }
+] as const
+
+function wrapMark (text: string, delim: string): string {
+  const match = text.match(/^(\s*)([\s\S]*?)(\s*)$/)
+  if (!match || !match[2]) return text
+  return `${match[1]}${delim}${match[2]}${delim}${match[3]}`
+}
+
+function hasMark (node: ProseNode, type: string): boolean {
+  return Boolean(node.marks?.some((m) => m.type === type))
+}
+
+function linkHref (node: ProseNode): string | undefined {
+  const mark = node.marks?.find((m) => m.type === 'link')
+  return mark?.attrs?.href ? String(mark.attrs.href) : undefined
+}
+
+function serializeInlineLeaf (node: ProseNode): string {
+  if (node.type === 'hardBreak') return '  \n'
+  if (node.type === 'csref') {
+    const linkId = String(node.attrs?.linkId ?? '')
+    const label = String(node.attrs?.label ?? '来源')
+    return `[${label}](csref:${linkId})`
+  }
+  if (node.type === 'mathInline') {
+    const latex = String(node.attrs?.latex ?? '').trim()
+    return latex ? `$${latex}$` : ''
+  }
+  if (node.type === 'image') {
+    return serializeImage(node)
+  }
+  if (node.type !== 'text') return ''
+  const text = node.text ?? ''
+  if (!hasMark(node, 'code')) return text
+  const ticks = text.includes('`') ? '``' : '`'
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : ''
+  return `${ticks}${pad}${text}${pad}${ticks}`
+}
+
+function serializeWrapLayer (nodes: ProseNode[], layerIdx: number): string {
+  if (layerIdx >= WRAP_MARKS.length) {
+    return nodes.map(serializeInlineLeaf).join('')
+  }
+  const { type, delim } = WRAP_MARKS[layerIdx]
+  let out = ''
+  let i = 0
+  while (i < nodes.length) {
+    const active = nodes[i].type === 'text' && hasMark(nodes[i], type)
+    let j = i + 1
+    while (j < nodes.length && (nodes[j].type === 'text' && hasMark(nodes[j], type)) === active) {
+      j++
+    }
+    const chunk = serializeWrapLayer(nodes.slice(i, j), layerIdx + 1)
+    out += active ? wrapMark(chunk, delim) : chunk
+    i = j
+  }
+  return out
+}
+
 function serializeInline (nodes: ProseNode[] = []): string {
-  return nodes.map((node) => {
-    if (node.type === 'hardBreak') return '  \n'
-    if (node.type === 'csref') {
-      const linkId = String(node.attrs?.linkId ?? '')
-      const label = String(node.attrs?.label ?? '来源')
-      return `[${label}](csref:${linkId})`
+  let out = ''
+  let i = 0
+  while (i < nodes.length) {
+    const href = linkHref(nodes[i])
+    let j = i + 1
+    while (j < nodes.length && linkHref(nodes[j]) === href) {
+      j++
     }
-    if (node.type === 'mathInline') {
-      const latex = String(node.attrs?.latex ?? '').trim()
-      return latex ? `$${latex}$` : ''
-    }
-    if (node.type === 'image') {
-      return serializeImage(node)
-    }
-    if (node.type !== 'text') return ''
-    let text = node.text ?? ''
-    const marks = node.marks ?? []
-    // Apply code first, then emphasis/strong/strike/highlight, then link outermost
-    const hasCode = marks.some((m) => m.type === 'code')
-    if (hasCode) {
-      const ticks = text.includes('`') ? '``' : '`'
-      text = `${ticks}${text}${ticks}`
-    }
-    for (const mark of marks) {
-      if (mark.type === 'bold') text = `**${text}**`
-      else if (mark.type === 'italic') text = `*${text}*`
-      else if (mark.type === 'strike') text = `~~${text}~~`
-      else if (mark.type === 'highlight') text = `==${text}==`
-    }
-    const linkMark = marks.find((m) => m.type === 'link')
-    if (linkMark && linkMark.attrs?.href) {
-      text = `[${text}](${String(linkMark.attrs.href)})`
-    }
-    return text
-  }).join('')
+    const chunk = serializeWrapLayer(nodes.slice(i, j), 0)
+    out += href ? `[${chunk}](${href})` : chunk
+    i = j
+  }
+  return out
 }
 
 function serializeTable (node: ProseNode): string {

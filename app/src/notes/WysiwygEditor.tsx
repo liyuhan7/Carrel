@@ -40,6 +40,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import 'katex/dist/katex.min.css'
 import 'highlight.js/styles/github.css'
 import { CarrelUiNode, CsRefNode, MathBlockNode, MathInlineNode, NoteCodeBlockNode, NoteImageNode } from './editorNodes'
+import { NoteTabExtension } from './tabIndent'
 import {
   docToMarkdown,
   editorBlockPosition,
@@ -463,13 +464,32 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         getStatusInput: () => statusInputRef.current,
         onCardConverted: (title) => setConvertUndo(title)
       }),
-      NoteImageNode.configure({ onOpenRef: id => onOpenRefLatest.current(id) })
+      NoteImageNode.configure({ onOpenRef: id => onOpenRefLatest.current(id) }),
+      NoteTabExtension
     ],
     content: markdownToEditorHtml(markdown),
     editorProps: {
       attributes: {
         class: 'wysiwyg-prose',
         spellcheck: 'false'
+      },
+      handleDOMEvents: {
+        // Ensure DOM caret syncs when returning focus from outside the editor.
+        mousedown: (view, event) => {
+          if (event.button !== 0) return false
+          if (event.target instanceof Element && event.target.closest('[contenteditable="false"], button, input, textarea, select, a')) {
+            return false
+          }
+          const domSel = window.getSelection()
+          const outsideSelection = Boolean(
+            domSel && domSel.rangeCount > 0 && (!domSel.anchorNode || !view.dom.contains(domSel.anchorNode))
+          )
+          if (!outsideSelection && view.hasFocus()) return false
+          queueMicrotask(() => {
+            if (!view.isDestroyed) view.focus()
+          })
+          return false
+        }
       },
       handleKeyDown: (view, event) => {
         const curWiki = wikiRef.current
@@ -696,7 +716,10 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   }, [readRange])
 
   useImperativeHandle(ref, () => ({
-    focus: () => editor?.commands.focus(),
+    focus: () => {
+      if (!editor || editor.isDestroyed) return
+      editor.view.focus()
+    },
     getSelection: readSelection,
     matchesTarget,
     replaceRange: (target, markdownText) => {
@@ -936,17 +959,27 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
   }
 
   const focusBottomCanvas = (event: React.MouseEvent<HTMLDivElement>) => {
-    const isCanvas = event.target === hostRef.current ||
-      (event.target instanceof HTMLElement && event.target.classList.contains('note-paper-sheet'))
-    if (!isCanvas || !editor || editor.isDestroyed) return
+    if (event.button !== 0 || !editor || editor.isDestroyed) return
+    const target = event.target
+    const isCanvas = target === hostRef.current ||
+      (target instanceof HTMLElement && (
+        target.classList.contains('note-paper-sheet') ||
+        target.firstElementChild === editor.view.dom
+      ))
+    if (!isCanvas) return
     event.preventDefault()
+    const domSel = window.getSelection()
+    if (domSel && domSel.rangeCount > 0 && (!domSel.anchorNode || !editor.view.dom.contains(domSel.anchorNode))) {
+      domSel.removeAllRanges()
+    }
     const doc = editor.state.doc
     const last = doc.lastChild
     if (last && last.type.name !== 'paragraph') {
       const end = doc.content.size
       editor.chain().insertContentAt(end, { type: 'paragraph' }).focus('end').run()
     } else {
-      editor.commands.focus('end')
+      editor.commands.setTextSelection(doc.content.size)
+      editor.view.focus()
     }
   }
 

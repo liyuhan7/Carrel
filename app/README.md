@@ -103,6 +103,14 @@ npm test        # 引文核验、上下文引擎、联网搜索、推理参数�
 
 `scripts/assets.mjs` 把 pdf.js 的 cmaps 与标准字体复制到 `public/`；构建产物在 `dist/`，由 `app://` 协议加载。
 
+## 桌面安装包
+
+推送到 `main` 后，GitHub Actions 的 **Desktop packages** 工作流在 Windows x64、macOS Apple Silicon 和 macOS Intel 上分别执行测试、构建和打包。在运行页的 **Artifacts** 下载对应的 `.exe` 或 `.dmg`。验收包保留 14 天，名称包含对应提交 SHA。
+
+本地打包用 Node.js 24。在 `app/` 运行 `npm ci` 后，Windows x64 可运行 `npm run package -- --win nsis --x64`，macOS 可运行 `npm run package -- --mac dmg -c.mac.identity=- -c.mac.hardenedRuntime=false` 生成当前架构的验收包。产物在 `local/release/`。打包命令下载并校验对应平台的 LibreOffice，复用应用的本地转换流程检查 Word 和 PPT 预览。安装包附有 LibreOffice 的许可证和源码获取地址。
+
+正式签名包从 **Desktop packages → Run workflow** 在 `main` 上手动选择 `signed`。Windows 使用 `WIN_CSC_LINK` 和 `WIN_CSC_KEY_PASSWORD`，macOS 使用 `MAC_CSC_LINK`、`MAC_CSC_KEY_PASSWORD`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD` 和 `APPLE_TEAM_ID`，通过仓库 Actions Secrets 提供。签名工作流会验证 Windows 安装包和应用的签名及时间戳，并验证 macOS 磁盘映像的签名和公证票据。通过干净系统的安装与离线阅读验收后，将对应安装包手动上传到 GitHub Release。
+
 ## 目录
 
 桌面端视觉体系、六套主题色板与页面规格详见 [DESIGN.md](DESIGN.md)。

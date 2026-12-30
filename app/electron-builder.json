@@ -1,0 +1,29 @@
+{
+  "appId": "io.github.liyuhan7.carrel",
+  "directories": {
+    "output": "local/release"
+  },
+  "files": ["electron/**/*", "dist/**/*"],
+  "afterPack": "scripts/verify-packaged-office.cjs",
+  "extraResources": [
+    {
+      "from": "local/packaging/libreoffice",
+      "to": "libreoffice"
+    }
+  ],
+  "icon": "public/icons/carrel-app.png",
+  "win": {
+    "target": "nsis",
+    "artifactName": "Carrel-${version}-win-${arch}.${ext}"
+  },
+  "nsis": {
+    "differentialPackage": false,
+    "useZip": true
+  },
+  "mac": {
+    "category": "public.app-category.education",
+    "target": "dmg",
+    "artifactName": "Carrel-${version}-mac-${arch}.${ext}",
+    "signIgnore": ["/Contents/Resources/libreoffice/LibreOffice\\.app(/|$)"]
+  }
+}

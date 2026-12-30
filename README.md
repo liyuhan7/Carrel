@@ -65,7 +65,7 @@ Carrel 是一款本地优先的桌面学习工作空间，把课件阅读、AI �
 
 ### 课件阅读与标注
 
-支持导入 PDF、Word（`.docx`）、PowerPoint（`.pptx`）、Markdown 和图片。Word 和 PPT 会调用本机已安装的 Microsoft Office 或 LibreOffice 自动转成 PDF 缓存，和原生 PDF 一样支持连续滚动、缩放、拖拽平移、页内查找，以及高亮、下划线、删除线、批注、图形与手写标注和框选截图。
+支持导入 PDF、Word（`.docx`）、PowerPoint（`.pptx`）、Markdown 和图片。Word 和 PPT 在本地转成 PDF 缓存，和原生 PDF 一样支持连续滚动、缩放、拖拽平移、页内查找，以及高亮、下划线、删除线、批注、图形与手写标注和框选截图。桌面安装包随附 LibreOffice 转换运行时。
 
 Markdown 资料可以直接渲染 KaTeX 数学公式、代码高亮和相对路径引用的本地图片，也支持查看目录、切换源码、逐处查找，以及划词提问、标为疑问和加入笔记。阅读器与标注细节见[课程阅读与标注模块统一设计](docs/Carrel_课程阅读与标注模块统一设计.md)。
 
@@ -114,14 +114,14 @@ Carrel 按课程和学期来组织课件、会话、笔记、疑问和学习工�
 
 ### 环境要求
 
-- Node.js 22+、npm 10+（Windows 或 macOS）
-- 如果需要阅读 `.docx` 或 `.pptx`，本机需安装 Microsoft Office（Windows）或 LibreOffice；不安装也不影响 PDF、Markdown 和图片的正常使用
+- Windows x64 或 macOS（Apple Silicon、Intel）。已发布的安装包可在 [GitHub Releases](https://github.com/liyuhan7/Carrel/releases) 下载，安装后即可本地阅读和记笔记。真实 AI 问答在「设置 → 模型服务」中配置。
+- 从源码运行需要 Node.js 24 和 npm。此方式下预览 `.docx` 和 `.pptx` 需要本机的 Microsoft Office（Windows）或 LibreOffice。
 
 ### 安装与运行
 
 ```bash
 cd app
-npm install
+npm ci
 npm run dev
 ```
 

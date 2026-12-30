@@ -40,7 +40,7 @@ export function cachedPdf (fileId: string): PdfDoc | undefined {
 export function dropPdf (fileId: string): void {
   const doc = docs.get(fileId)
   docs.delete(fileId)
-  if (doc) void doc.destroy().catch(() => undefined)
+  if (doc) void doc.loadingTask.destroy().catch(() => undefined)
 }
 // <<< integration:course-reading-annotation
 

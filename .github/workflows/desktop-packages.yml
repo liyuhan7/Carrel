@@ -1,0 +1,110 @@
+name: Desktop packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: Build signed installers for release review
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            platform: win
+            arch: x64
+            extension: exe
+          - runner: macos-15
+            platform: mac
+            arch: arm64
+            extension: dmg
+          - runner: macos-15-intel
+            platform: mac
+            arch: x64
+            extension: dmg
+    name: ${{ matrix.platform }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Package Windows preview
+        if: runner.os == 'Windows' && !inputs.signed
+        run: npm run package -- --win nsis --x64
+      - name: Package macOS preview
+        if: runner.os == 'macOS' && !inputs.signed
+        run: npm run package -- --mac dmg --${{ matrix.arch }} -c.mac.identity=- -c.mac.hardenedRuntime=false
+      - name: Sign and verify Windows installer
+        if: runner.os == 'Windows' && inputs.signed
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          if (!$env:WIN_CSC_LINK) { throw 'WIN_CSC_LINK is required' }
+          npm run package -- --win nsis --x64 -c.forceCodeSigning=true
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $installer = Get-ChildItem -LiteralPath 'local/release' -Filter 'Carrel-*-win-x64.exe'
+          if (@($installer).Count -ne 1) { throw 'Expected a single x64 installer' }
+          $signedFiles = @($installer.FullName, (Resolve-Path 'local/release/win-unpacked/Carrel.exe').Path)
+          foreach ($file in $signedFiles) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) {
+              throw "Invalid or untimestamped signature: $file"
+            }
+          }
+      - name: Sign and notarize macOS installer
+        if: runner.os == 'macOS' && inputs.signed
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        shell: bash
+        run: |
+          : "${CSC_LINK:?MAC_CSC_LINK is required}"
+          : "${APPLE_ID:?APPLE_ID is required}"
+          : "${APPLE_APP_SPECIFIC_PASSWORD:?APPLE_APP_SPECIFIC_PASSWORD is required}"
+          : "${APPLE_TEAM_ID:?APPLE_TEAM_ID is required}"
+          npm run package -- --mac dmg --${{ matrix.arch }} -c.forceCodeSigning=true -c.mac.notarize=false -c.dmg.sign=true
+          set -- local/release/mac*/Carrel.app
+          test "$#" -eq 1
+          test -d "$1"
+          codesign --verify --deep --strict "$1"
+          set -- local/release/Carrel-*-mac-${{ matrix.arch }}.dmg
+          test "$#" -eq 1
+          test -f "$1"
+          image="$1"
+          codesign --verify "$image"
+          xcrun notarytool submit "$image" --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+          xcrun stapler staple "$image"
+          xcrun stapler validate "$image"
+      - name: Upload installer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Carrel-${{ inputs.signed && 'signed' || 'preview' }}-${{ matrix.platform }}-${{ matrix.arch }}-${{ github.sha }}
+          path: app/local/release/Carrel-*-${{ matrix.platform }}-${{ matrix.arch }}.${{ matrix.extension }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

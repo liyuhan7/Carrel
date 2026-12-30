@@ -2,7 +2,7 @@
 // Main-process Office conversion & safe relative document asset reader.
 // Converter lookup order:
 //   1. Windows Microsoft Office COM (only when genuine WINWORD/POWERPNT is installed)
-//   2. Bundled trimmed LibreOffice (resources/libreoffice or app/vendor/libreoffice)
+//   2. Bundled LibreOffice (resources/libreoffice or app/vendor/libreoffice)
 //   3. On-demand cached runtime (userData/runtime/libreoffice)
 //   4. System LibreOffice (soffice)
 
@@ -69,8 +69,11 @@ function sofficeCandidatesIn (root) {
   if (!root) return []
   if (process.platform === 'win32') {
     return [
+      path.join(root, 'program', 'soffice.com'),
       path.join(root, 'program', 'soffice.exe'),
+      path.join(root, 'App', 'libreoffice', 'program', 'soffice.com'),
       path.join(root, 'App', 'libreoffice', 'program', 'soffice.exe'),
+      path.join(root, 'soffice.com'),
       path.join(root, 'soffice.exe')
     ]
   }
@@ -420,6 +423,7 @@ async function readDocAsset (docPath, relPath) {
 module.exports = {
   detectConverters,
   resetConverterCache,
+  convertWithLibreOffice,
   convertToPdf,
   resolveSafeDocAssetPath,
   readDocAsset

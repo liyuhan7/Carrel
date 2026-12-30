@@ -536,7 +536,12 @@
 
 .app .workspace .panes {
   background: transparent;
-  padding: var(--space-3);
+  padding: var(--space-4) var(--space-3) var(--space-6);
+}
+@media (max-height: 765px) {
+  .app .workspace .panes {
+    padding: var(--space-3) var(--space-3) var(--space-4);
+  }
 }
 
 .app .workspace .pane {

@@ -202,13 +202,13 @@ ul { margin: 0; padding: 0; list-style: none; }
 /* ---------- desktop left icon rail ---------- */
 
 .topbar {
-  flex: 0 0 82px;
+  flex: 0 0 64px;
   height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 20px 6px;
-  gap: 8px;
+  padding: 16px 6px;
+  gap: 6px;
   background: var(--brand-rail);
   color: var(--brand-wash);
   user-select: none;
@@ -216,7 +216,6 @@ ul { margin: 0; padding: 0; list-style: none; }
   overflow-y: auto;
   scrollbar-width: none;
 }
-@media (max-width: 1359px) { .topbar { flex-basis: 72px; } }
 .topbar :focus-visible { outline-color: white; }
 .brand, .rail-btn {
   display: grid;
@@ -225,19 +224,19 @@ ul { margin: 0; padding: 0; list-style: none; }
   padding: 0;
   border: none;
   background: none;
-  border-radius: 12px;
+  border-radius: 10px;
   transition: background var(--motion-fast), color var(--motion-fast);
 }
-.brand { width: 42px; height: 42px; }
-.brand-emblem { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; }
-.nav, .top-actions { display: grid; gap: 6px; }
+.brand { width: 38px; height: 38px; }
+.brand-emblem { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; }
+.nav, .top-actions { display: grid; gap: 4px; }
 .top-actions { margin-top: auto; }
-.rail-btn { position: relative; width: 58px; height: 64px; gap: 7px; }
+.rail-btn { position: relative; width: 48px; height: 52px; gap: 5px; }
 .rail-label { font-size: var(--type-meta); line-height: 1.2; }
-.rail-divider-group { padding-top: 12px; border-top: 1px solid #ffffff30; }
-.rail-history .trail { width: 56px; justify-content: space-between; }
-.rail-history .trail .icon-btn { width: 26px; height: 26px; color: var(--brand-wash); }
-.rail-history .trail svg { width: 15px; height: 15px; }
+.rail-divider-group { padding-top: 10px; border-top: 1px solid #ffffff30; }
+.rail-history .trail { width: 48px; justify-content: space-between; }
+.rail-history .trail .icon-btn { width: 22px; height: 22px; color: var(--brand-wash); }
+.rail-history .trail svg { width: 14px; height: 14px; }
 .brand:hover, .rail-btn:hover, .rail-history .icon-btn:enabled:hover { background: #ffffff1c; }
 .rail-btn[aria-current="page"] {
   background: rgba(255, 255, 255, 0.16);
@@ -248,16 +247,16 @@ ul { margin: 0; padding: 0; list-style: none; }
   content: "";
   position: absolute;
   left: -6px;
-  top: 14px;
-  bottom: 14px;
+  top: 12px;
+  bottom: 12px;
   width: 3px;
   border-radius: 99px;
   background: var(--brand-tab);
 }
 @media (max-height: 765px) {
-  .topbar { padding-block: 12px; gap: 5px; }
+  .topbar { padding-block: 12px; gap: 4px; }
   .nav, .top-actions { gap: 3px; }
-  .rail-btn { height: 53px; gap: 5px; }
+  .rail-btn { height: 46px; gap: 4px; }
 }
 
 .save-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
@@ -627,14 +626,17 @@ button.icon-danger:is(:hover, :focus-visible):not(:disabled) {
 .workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 .ws-head {
-  height: 38px;
-  flex: 0 0 38px;
+  height: 56px;
+  flex: 0 0 56px;
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   background: var(--bg-app);
   border-bottom: 1px solid var(--border-default);
+}
+@media (max-height: 765px) {
+  .ws-head { height: 48px; flex-basis: 48px; }
 }
 .ws-path { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--type-meta); }
 button.ws-crumb {

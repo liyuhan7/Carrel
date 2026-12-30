@@ -7,15 +7,16 @@ import { FilePreview } from './FilePreview'
 import { CourseActions } from './CourseActions'
 import { useStore } from '../store'
 import { openNewNote } from '../notes/openNote'
-import type { Course, Session } from '../types'
+import type { Course, FileRec, Session } from '../types'
 import { compareFileNames, displayFileName, formatTime, plainExcerpt } from '../lib/format'
 import { ActionDialog } from './ActionDialog'
 import { coverStyle } from './CourseCover'
 import { courseCover } from '../courses/covers'
 import { CourseSelect } from './CourseSelect'
-import { FileTrashButton } from './TrashDialog'
+import { TrashDialog } from './TrashDialog'
+import { FileActions, FileMoreMenu } from './FileActions'
 import { DocIcon, TypeBadge } from './TypeBadge'
-import { IconArchive, IconArrowLeft, IconDisclosure, IconLayoutCards, IconList, IconPenTool, IconPin, IconRotateCcw, IconTrash } from './Icons'
+import { IconArchive, IconArrowLeft, IconDisclosure, IconLayoutCards, IconList, IconPenTool, IconPin, IconRotateCcw, IconStar, IconTrash } from './Icons'
 import { fileRelationSummary } from '../shared/services/relations'
 import { StudyStudio } from '../studio/StudyStudio'
 import { useDoubts, DoubtList } from '../reader/components/Doubts'
@@ -91,6 +92,7 @@ export function CoursePage ({ course }: { course: Course | null }) {
   const [editingSession, setEditingSession] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [pending, setPending] = useState<Session | null>(null)
+  const [trashingFile, setTrashingFile] = useState<FileRec>()
   const [tab, setTab] = useState<Tab>(courseId ? 'overview' : 'sessions')
   const filesLayout = useCourseListUi(s => s.filesLayout)
   const setFilesLayout = useCourseListUi(s => s.setFilesLayout)
@@ -101,6 +103,7 @@ export function CoursePage ({ course }: { course: Course | null }) {
     switchingStudio.current = false
     setEditingSession(null)
     setShowArchived(false)
+    setTrashingFile(undefined)
     panel.current?.scrollTo(0, 0)
   }, [courseId])
   useResume(location => {
@@ -194,6 +197,7 @@ export function CoursePage ({ course }: { course: Course | null }) {
           <p>会话及其全部消息和提问草稿将被删除，无法从回收站恢复。</p>
         </ActionDialog>
       )}
+      {trashingFile && <TrashDialog kind="file" item={trashingFile} onClose={() => setTrashingFile(undefined)} />}
       {course ? (
         <header className="page-head course-banner" style={coverStyle(courseCover(course), true)}>
           <div>
@@ -375,31 +379,37 @@ export function CoursePage ({ course }: { course: Course | null }) {
                 const rel = fileRelations.get(file.id) ?? { sessionCount: 0, noteCount: 0 }
                 return (
                   <article key={file.id} className="course-file-card">
-                    <button
-                      type="button"
-                      className="course-material"
-                      title={file.name}
-                      onClick={() => void openFromLibrary(file.id)}
-                    >
-                      <div className="course-paper">
-                        <FilePreview file={file} width={240} fill />
-                      </div>
-                      <strong>{displayFileName(file.name)}</strong>
-                      <span>
-                        {file.missing ? '文件缺失 · ' : file.changed ? '已修改 · ' : ''}
-                        {file.kind === 'md' ? 'Markdown' : file.ext.toUpperCase()}
-                        {file.kind !== 'image' && file.pageCount > 0 ? ` · ${file.pageCount} 页` : ''}
-                      </span>
-                      {(rel.sessionCount > 0 || rel.noteCount > 0) && (
-                        <div className="course-rel-cell course-card-rels">
-                          {rel.sessionCount > 0 ? <span className="course-rel-pill">{rel.sessionCount} 会话</span> : null}
-                          {rel.noteCount > 0 ? <span className="course-rel-pill is-ochre">{rel.noteCount} 笔记</span> : null}
-                        </div>
+                    <div className="course-paper">
+                      <FilePreview file={file} width={240} fill />
+                      {file.favorite && (
+                        <span className="course-file-star" role="img" aria-label="已收藏">
+                          <IconStar filled />
+                        </span>
                       )}
-                    </button>
-                    <div className="course-file-card-trash" onClick={(event) => event.stopPropagation()}>
-                      <FileTrashButton file={file} />
                     </div>
+                    <div className="course-file-caption">
+                      <button
+                        type="button"
+                        className="course-file-title"
+                        title={file.name}
+                        aria-label={file.name}
+                        onClick={() => void openFromLibrary(file.id)}
+                      >
+                        <span>{displayFileName(file.name)}</span>
+                      </button>
+                      <FileMoreMenu file={file} onTrash={setTrashingFile} />
+                    </div>
+                    <span className="course-file-meta">
+                      {file.missing ? '文件缺失 · ' : file.changed ? '已修改 · ' : ''}
+                      {file.kind === 'md' ? 'Markdown' : file.ext.toUpperCase()}
+                      {file.kind !== 'image' && file.pageCount > 0 ? ` · ${file.pageCount} 页` : ''}
+                    </span>
+                    {(rel.sessionCount > 0 || rel.noteCount > 0) && (
+                      <div className="course-rel-cell course-card-rels">
+                        {rel.sessionCount > 0 ? <span className="course-rel-pill">{rel.sessionCount} 会话</span> : null}
+                        {rel.noteCount > 0 ? <span className="course-rel-pill is-ochre">{rel.noteCount} 笔记</span> : null}
+                      </div>
+                    )}
                   </article>
                 )
               })}
@@ -447,7 +457,7 @@ export function CoursePage ({ course }: { course: Course | null }) {
                     <td className="num muted">{file.pageCount > 0 ? file.pageCount : '—'}</td>
                     <td className="muted">{formatTime(file.lastOpenedAt)}</td>
                     <td className="row-actions" onClick={(event) => event.stopPropagation()}>
-                      <FileTrashButton file={file} />
+                      <FileActions file={file} />
                     </td>
                   </tr>
                   )

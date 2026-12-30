@@ -14,10 +14,10 @@ import { FilePreview } from './FilePreview'
 import { Select } from './Select'
 import { CourseOptions } from './CourseFilter'
 import { RecoveryMenu } from './RecoveryMenu'
-import { FileTrashButton, TrashDialog } from './TrashDialog'
+import { TrashDialog } from './TrashDialog'
+import { FileActions, FileMoreMenu } from './FileActions'
 import { CourseSelect } from './CourseSelect'
-import { Popover } from './Popover'
-import { IconCheck, IconChevronRight, IconFolderPin, IconLayoutCards, IconList, IconMore, IconSearch, IconStar } from './Icons'
+import { IconCheck, IconChevronRight, IconLayoutCards, IconList, IconSearch, IconStar } from './Icons'
 import '../pages-polish.css'
 import './library.css'
 
@@ -30,23 +30,6 @@ const TYPES: { id: 'all' | FileKind; label: string }[] = [
   { id: 'image', label: '图片' },
   { id: 'other', label: '其他' }
 ]
-
-function FileActions ({ file }: { file: FileRec }) {
-  const toggleFavorite = useStore(s => s.toggleFavorite)
-  const revealFile = useStore(s => s.revealFile)
-  const label = file.favorite ? '取消收藏' : '收藏'
-  return (
-    <>
-      <button type="button" title={label} aria-label={label} aria-pressed={file.favorite} onClick={() => toggleFavorite(file.id)}>
-        <IconStar filled={file.favorite} />
-      </button>
-      <button type="button" title="在文件夹中显示" aria-label="在文件夹中显示" onClick={() => revealFile(file.id)}>
-        <IconFolderPin />
-      </button>
-      <FileTrashButton file={file} />
-    </>
-  )
-}
 
 function FileStatus ({ file }: { file: FileRec }) {
   if (file.missing) return <span className="flag is-error">文件缺失</span>
@@ -194,10 +177,8 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
   const files = useStore(s => s.files)
   const courses = useStore(s => s.courses)
   const openFromLibrary = useStore(s => s.openFromLibrary)
-  const toggleFavorite = useStore(s => s.toggleFavorite)
   const fileTrash = useStore(s => s.fileTrash)
   const restoreFile = useStore(s => s.restoreFile)
-  const revealFile = useStore(s => s.revealFile)
   const setFileCourse = useStore(s => s.setFileCourse)
   const { query, type, course, favoritesOnly, sort, selectedId, layout } = useStore(s => s.library)
   const updateLibrary = useStore(s => s.updateLibrary)
@@ -312,16 +293,7 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
                           onDoubleClick={() => void openFromLibrary(file.id)} onKeyDown={event => openOnEnter(event, file)}>
                           <span>{displayFileName(file.name)}</span>
                         </button>
-                        <Popover triggerLabel={`${file.name} 的更多操作`} width={170} align="right" dismissOnClick
-                          trigger={() => <span title="更多操作"><IconMore size={20} /></span>}>
-                          <button className="menu-item" type="button" onClick={() => toggleFavorite(file.id)}>
-                            {file.favorite ? '取消收藏' : '收藏'}
-                          </button>
-                          <button className="menu-item" type="button" onClick={() => revealFile(file.id)}>在文件夹中显示</button>
-                          <button className="menu-item is-danger" type="button" onClick={() => setTrashing(file)} aria-haspopup="dialog">
-                            移入回收站
-                          </button>
-                        </Popover>
+                        <FileMoreMenu file={file} onTrash={setTrashing} />
                       </div>
                       <div className="lib-file-meta">
                         <i style={{ backgroundColor: owner?.color }} />

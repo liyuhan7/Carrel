@@ -156,7 +156,9 @@
 .course-page .course-table:not(.notes-table) th:nth-child(2) { width: 164px; }
 .course-page .course-table:not(.notes-table) th:nth-child(3) { width: 90px; }
 .course-page .course-table:not(.notes-table) th:nth-last-child(2) { width: 124px; }
-.course-page .course-table:not(.notes-table) th:last-child { width: 64px; }
+.course-page .course-table:not(.notes-table) th:last-child { width: 116px; }
+.course-page .course-table:not(.notes-table) td.row-actions { padding-inline: var(--space-1); text-align: center; }
+.course-page .course-table:not(.notes-table) .row-actions button + button { margin-inline-start: var(--space-1); }
 .course-page .course-table tbody tr { cursor: pointer; }
 .course-page .session-list {
   padding: 6px 14px 12px;

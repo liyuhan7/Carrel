@@ -42,7 +42,7 @@ export function TopBar ({ view }: { view: View }) {
           title="Carrel · 返回首页"
           onClick={() => setView('home')}
         >
-          <span className="brand-emblem"><BrandMark size={36} /></span>
+          <span className="brand-emblem"><BrandMark size={32} /></span>
         </button>
       </div>
 
@@ -60,7 +60,7 @@ export function TopBar ({ view }: { view: View }) {
             title={label}
             onClick={() => setView(id)}
           >
-            <Icon size={18} />
+            <Icon size={17} />
             <span className="rail-label">{label}</span>
           </button>
         ))}

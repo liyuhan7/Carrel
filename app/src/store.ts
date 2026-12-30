@@ -3,7 +3,7 @@ import { createStateSaver, type SaveStatus } from './lib/stateSaver'
 import { matchesRewriteTarget } from './notes/rewrite'
 import type {
   ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, FileKind, FileRec,
-  Note, NoteRef, OfficeConverterStatus, PersistedState, ProviderAuthState, ProviderConnection, ReasoningEffort, Rect, RewriteState, Session,
+  Note, NoteRef, OfficeConverterStatus, OfficeRuntimeProgress, PersistedState, ProviderAuthState, ProviderConnection, ReasoningEffort, Rect, RewriteState, Session,
   RewriteTarget, SessionScrollState, SourceDetection, ToolScope, WorkspaceState
 } from './types'
 // >>> integration:course-reading-annotation
@@ -110,6 +110,8 @@ interface Store extends PersistedState {
   noteFilter: ListFilter
   updateNoteFilter: (patch: Partial<ListFilter>) => void
   officeConverters: OfficeConverterStatus | null
+  officeRuntime: OfficeRuntimeProgress | null
+  officeNeedsRuntime: Record<string, boolean>
   convertingFiles: Record<string, boolean>
   /** Course shown by the course detail view; null is 未归类. */
   courseId: string | null
@@ -184,7 +186,10 @@ interface Store extends PersistedState {
   setPage: (fileId: string, page: number) => void
   setZoom: (zoom: number) => void
   setReaderPanel: (panel: 'doc' | 'ann') => void
-  detectOfficeConverters: () => Promise<OfficeConverterStatus>
+  detectOfficeConverters: (forceRefresh?: boolean) => Promise<OfficeConverterStatus>
+  refreshOfficeRuntimeState: () => Promise<OfficeRuntimeProgress | null>
+  installOfficeRuntime: (autoConvertFileId?: string) => Promise<OfficeRuntimeProgress | null>
+  cancelInstallOfficeRuntime: () => Promise<void>
   convertFileToPdf: (fileId: string) => Promise<boolean>
   setContextScope: (scope: WorkspaceState['contextScope']) => void
   toggleFavorite: (id: string) => void
@@ -589,6 +594,7 @@ export const useStore = create<Store>((set, get) => {
   const inflightLibraryOpen = new Map<string, Promise<void>>()
   // Keep original selectors only in memory. After reload use the persisted evidence.
   const retrySelections = new WeakMap<ChatMessage, NonNullable<Store['selection']>>()
+  let officeRuntimeSubscribed = false
 
   return {
     files: [],
@@ -650,6 +656,8 @@ export const useStore = create<Store>((set, get) => {
     updateNoteFilter: (patch) => set(s => ({ noteFilter: { ...s.noteFilter, ...patch } })),
     unfiledOrigin: 'home',
     officeConverters: null,
+    officeRuntime: null,
+    officeNeedsRuntime: {},
     convertingFiles: {},
     courseId: null,
     saveStatus: 'saved',
@@ -1191,7 +1199,15 @@ export const useStore = create<Store>((set, get) => {
               await window.cs.saveText(rec.id, pages)
             } else {
               rec.previewError = result.message || '无法转换为 PDF 预览'
-              get().notify(`${info.name}：${rec.previewError}`, 'error')
+              if (result.code === 'NO_CONVERTER') {
+                set((s) => ({
+                  officeNeedsRuntime: { ...s.officeNeedsRuntime, [rec.id]: true }
+                }))
+                void get().detectOfficeConverters(false)
+                void get().refreshOfficeRuntimeState()
+              } else {
+                get().notify(`${info.name}：${rec.previewError}`, 'error')
+              }
             }
           } else if (kind === 'md') {
             const text = await window.cs.readText(filePath)
@@ -1440,11 +1456,11 @@ export const useStore = create<Store>((set, get) => {
 
     setReaderPanel: (panel) => set((s) => ({ workspace: { ...s.workspace, readerPanel: panel } })),
 
-    detectOfficeConverters: async () => {
+    detectOfficeConverters: async (forceRefresh = false) => {
       const existing = get().officeConverters
-      if (existing) return existing
+      if (existing && !forceRefresh) return existing
       try {
-        const status = await window.cs.officeConverters()
+        const status = await window.cs.officeConverters(forceRefresh)
         set({ officeConverters: status })
         return status
       } catch {
@@ -1452,6 +1468,47 @@ export const useStore = create<Store>((set, get) => {
         set({ officeConverters: fallback })
         return fallback
       }
+    },
+
+    refreshOfficeRuntimeState: async () => {
+      if (!officeRuntimeSubscribed && typeof window.cs?.onOfficeRuntimeProgress === 'function') {
+        officeRuntimeSubscribed = true
+        window.cs.onOfficeRuntimeProgress((progress) => {
+          set({ officeRuntime: progress })
+        })
+      }
+      if (typeof window.cs?.officeRuntimeState !== 'function') return get().officeRuntime
+      try {
+        const progress = await window.cs.officeRuntimeState()
+        set({ officeRuntime: progress })
+        return progress
+      } catch {
+        return get().officeRuntime
+      }
+    },
+
+    installOfficeRuntime: async (autoConvertFileId) => {
+      await get().refreshOfficeRuntimeState()
+      if (typeof window.cs?.installOfficeRuntime !== 'function') return null
+      const finalState = await window.cs.installOfficeRuntime()
+      set({ officeRuntime: finalState })
+      if (finalState.phase === 'ready') {
+        await get().detectOfficeConverters(true)
+        set({ officeNeedsRuntime: {} })
+        const targetId = autoConvertFileId ?? get().workspace.activeTab
+        if (targetId) {
+          const target = get().files.find((f) => f.id === targetId)
+          if (target && isOfficeDocument(target)) {
+            void get().convertFileToPdf(target.id)
+          }
+        }
+      }
+      return finalState
+    },
+
+    cancelInstallOfficeRuntime: async () => {
+      if (typeof window.cs?.cancelInstallOfficeRuntime !== 'function') return
+      await window.cs.cancelInstallOfficeRuntime()
     },
 
     convertFileToPdf: async (fileId) => {
@@ -1462,18 +1519,31 @@ export const useStore = create<Store>((set, get) => {
         return false
       }
       if (get().convertingFiles[fileId]) return false
-      set((s) => ({
-        convertingFiles: { ...s.convertingFiles, [fileId]: true },
-        files: s.files.map((f) => (f.id === fileId ? { ...f, previewError: undefined } : f))
-      }))
+      set((s) => {
+        const nextNeeds = { ...s.officeNeedsRuntime }
+        delete nextNeeds[fileId]
+        return {
+          convertingFiles: { ...s.convertingFiles, [fileId]: true },
+          officeNeedsRuntime: nextNeeds,
+          files: s.files.map((f) => (f.id === fileId ? { ...f, previewError: undefined } : f))
+        }
+      })
       try {
         const result = await window.cs.convertToPdf(file.path, file.hash)
         if (!result.ok || !result.pdfPath || !result.pdfHash || !result.engine) {
           const message = result.message || '无法转换为 PDF 预览'
           set((s) => ({
+            officeNeedsRuntime: result.code === 'NO_CONVERTER'
+              ? { ...s.officeNeedsRuntime, [fileId]: true }
+              : s.officeNeedsRuntime,
             files: s.files.map((f) => (f.id === fileId ? { ...f, previewError: message } : f))
           }))
-          get().notify(message, 'error')
+          if (result.code === 'NO_CONVERTER') {
+            void get().detectOfficeConverters(false)
+            void get().refreshOfficeRuntimeState()
+          } else {
+            get().notify(message, 'error')
+          }
           return false
         }
         const pdfBytes = await window.cs.readBytes(result.pdfPath)

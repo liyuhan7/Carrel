@@ -11,7 +11,7 @@ Electron 主进程 + React 渲染层的本地优先桌面应用。界面只负�
 | 主进程 | `electron/main.cjs`、`closeGuard.cjs`、`editMenu.cjs` | 窗口、IPC、`app://` 协议（含 `__note_assets__` 本地插图读取）、右键编辑菜单、CSP、单实例、关闭前安全落盘 |
 | 存储 | `electron/store.cjs`、`environmentKey.cjs` | `state.json` 原子落盘与备份恢复、大文件哈希探测缓存、逐页文本、`note-assets/` 本地插图、转换 PDF 缓存、`safeStorage` 加密密钥与环境变量回退 |
 | 出站网络 | `electron/http.cjs` | 基于 Electron `net.fetch` 的网络请求封装，自动遵循系统代理与证书信任链 |
-| 办公转换 | `electron/office.cjs` | Microsoft Office COM / LibreOffice 探测、PDF 转换缓存、Markdown 本地相对图片安全读取 |
+| 办公转换 | `electron/office.cjs`、`officeRuntime.cjs` | Microsoft Office COM / LibreOffice 探测、应用内按需下载与校验私有 LibreOffice 运行时、PDF 转换缓存、Markdown 本地相对图片安全读取 |
 | 模型目录 | `electron/modelCatalog.cjs` | `models.dev` 远端模型目录抓取、裁剪与 24 小时本地缓存（`model-catalog.json`） |
 | 请求层 | `electron/ai.cjs`、`ai.mjs` | AI SDK v7 流式请求、多步工具循环、思考深度参数映射、模型列表与协议适配 |
 | 工具与联网 | `electron/studyTools.cjs`、`webSearch.cjs` | 白名单只读资料检索与翻页工具、原生联网路由探测、内置 Exa / DuckDuckGo 搜索与网页正文提取 |
@@ -51,7 +51,7 @@ Electron 主进程 + React 渲染层的本地优先桌面应用。界面只负�
 - 标注保存为页面归一化坐标 `[x, y, w, h]`，与缩放无关；窗口尺寸变化后按当前视口重新投影。支持高亮、下划线、删除线、批注、图形、手写、区域框选截图提问，以及选区/框选/整页「疑问」（`src/reader/doubts.ts`）。
 - 零配置缩略图预览：`FilePreview.tsx`、`src/reader/previewPage.ts` 与 `MarkdownThumbnail.tsx` 异步生成并按文件版本缓存资料封面；`electron/store.cjs` 对大文件哈希探测结果做内存与状态缓存以减少重复 I/O。
 - 每份文件的逐页文本存在 `texts/<fileId>.json`，同时作为问答上下文、本地检索和引文核对依据。
-- 多格式预览：Markdown 渲染支持 KaTeX 数学公式、highlight.js 代码高亮、目录大纲、源码切换、CSS Highlight 逐处查找、选区提问与本地相对图片；DOCX/PPTX 在主进程按顺序探测转换引擎（优先本机 Microsoft Office COM，其次应用内置 `resources/libreoffice` / `vendor/libreoffice`、本地运行时 `userData/runtime/libreoffice` 与本机 LibreOffice），自动转换为 PDF 并缓存于 `previews/`，完整复用 `PdfViewer` 的阅读、批注与视觉识图能力。
+- 多格式预览：Markdown 渲染支持 KaTeX 数学公式、highlight.js 代码高亮、目录大纲、源码切换、CSS Highlight 逐处查找、选区提问与本地相对图片；DOCX/PPTX 在主进程按顺序探测转换引擎（优先本机 Microsoft Office COM，其次应用私有运行时 `userData/runtime/libreoffice` 与本机 LibreOffice），未检测到可用引擎时由阅读区引导在应用内一键下载校验并静默解压私有 LibreOffice 运行时（免管理员权限），自动转换为 PDF 并缓存于 `previews/`，完整复用 `PdfViewer` 的阅读、批注与视觉识图能力。
 - 引文定位先做归一化（空白、标点、全半角），再按选区提示页 → 当前页 → 全文的顺序查找；定位失败会提示，不把引用挂到别的内容上。
 - 笔记来源锚点形如 `csref:r1`，由链接服务解析成「文件 + 页码 + 摘录」，点击时打开对应资料并定位。
 
@@ -107,7 +107,7 @@ npm test        # 引文核验、上下文引擎、联网搜索、推理参数�
 
 推送到 `main` 后，GitHub Actions 的 **Desktop packages** 工作流在 Windows x64、macOS Apple Silicon 和 macOS Intel 上分别执行测试、构建和打包。在运行页的 **Artifacts** 下载对应的 `.exe` 或 `.dmg`。验收包保留 14 天，名称包含对应提交 SHA。
 
-本地打包用 Node.js 24。在 `app/` 运行 `npm ci` 后，Windows x64 可运行 `npm run package -- --win nsis --x64`，macOS 可运行 `npm run package -- --mac dmg -c.mac.identity=- -c.mac.hardenedRuntime=false` 生成当前架构的验收包。产物在 `local/release/`。打包命令下载并校验对应平台的 LibreOffice，复用应用的本地转换流程检查 Word 和 PPT 预览。安装包附有 LibreOffice 的许可证和源码获取地址。
+本地打包用 Node.js 24。在 `app/` 运行 `npm ci` 后，Windows x64 可运行 `npm run package -- --win nsis --x64`，macOS 可运行 `npm run package -- --mac dmg -c.mac.identity=- -c.mac.hardenedRuntime=false` 生成当前架构的轻量验收包（不内置 LibreOffice，首次预览 Word / PPT 且本机无转换引擎时在应用内按需下载并校验私有运行时）。产物在 `local/release/`。
 
 正式签名包从 **Desktop packages → Run workflow** 在 `main` 上手动选择 `signed`。Windows 使用 `WIN_CSC_LINK` 和 `WIN_CSC_KEY_PASSWORD`，macOS 使用 `MAC_CSC_LINK`、`MAC_CSC_KEY_PASSWORD`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD` 和 `APPLE_TEAM_ID`，通过仓库 Actions Secrets 提供。签名工作流会验证 Windows 安装包和应用的签名及时间戳，并验证 macOS 磁盘映像的签名和公证票据。通过干净系统的安装与离线阅读验收后，将对应安装包手动上传到 GitHub Release。
 

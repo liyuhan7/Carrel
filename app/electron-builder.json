@@ -4,26 +4,18 @@
     "output": "local/release"
   },
   "files": ["electron/**/*", "dist/**/*"],
-  "afterPack": "scripts/verify-packaged-office.cjs",
-  "extraResources": [
-    {
-      "from": "local/packaging/libreoffice",
-      "to": "libreoffice"
-    }
-  ],
+  "electronLanguages": ["zh-CN", "en-US"],
   "icon": "public/icons/carrel-app.png",
   "win": {
     "target": "nsis",
     "artifactName": "Carrel-${version}-win-${arch}.${ext}"
   },
   "nsis": {
-    "differentialPackage": false,
-    "useZip": true
+    "differentialPackage": false
   },
   "mac": {
     "category": "public.app-category.education",
     "target": "dmg",
-    "artifactName": "Carrel-${version}-mac-${arch}.${ext}",
-    "signIgnore": ["/Contents/Resources/libreoffice/LibreOffice\\.app(/|$)"]
+    "artifactName": "Carrel-${version}-mac-${arch}.${ext}"
   }
 }

@@ -13,6 +13,7 @@ const oauth = require('./oauth.cjs')
 const subscriptions = require('./subscriptions.cjs')
 const modelCatalog = require('./modelCatalog.cjs')
 const office = require('./office.cjs')
+const { createRuntimeInstaller } = require('./officeRuntime.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
 const DEV_URL = process.env.CS_DEV_URL
@@ -169,7 +170,25 @@ function registerIpc () {
     return store.loadText(fileId)
   })
 
-  ipcMain.handle('office:converters', async () => {
+  const officeRuntime = createRuntimeInstaller({
+    onInstalled: async () => {
+      office.resetConverterCache()
+      const probe = await office.detectConverters({
+        resourcesPath: process.resourcesPath,
+        userDataDir: app.getPath('userData')
+      })
+      if (!probe.paths['libreoffice-runtime']) {
+        throw new Error('安装完成后未检测到 LibreOffice 可执行文件')
+      }
+    }
+  })
+
+  app.on('before-quit', () => {
+    officeRuntime.cancel()
+  })
+
+  ipcMain.handle('office:converters', async (_event, forceRefresh = false) => {
+    if (forceRefresh) office.resetConverterCache()
     const probe = await office.detectConverters({
       resourcesPath: process.resourcesPath,
       userDataDir: app.getPath('userData')
@@ -180,6 +199,21 @@ function registerIpc () {
       preferred: probe.preferred
     }
   })
+
+  ipcMain.handle('office:runtimeState', () => officeRuntime.getState())
+
+  ipcMain.handle('office:installRuntime', () =>
+    officeRuntime.install({
+      userDataDir: app.getPath('userData'),
+      onProgress: (progress) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('office:runtimeProgress', progress)
+        }
+      }
+    })
+  )
+
+  ipcMain.handle('office:cancelInstallRuntime', () => officeRuntime.cancel())
 
   ipcMain.handle('office:convertToPdf', (_event, filePath, sourceHash) =>
     office.convertToPdf({

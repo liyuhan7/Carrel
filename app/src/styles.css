@@ -1059,6 +1059,201 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 .doc-empty .row { display: flex; gap: 8px; margin-top: 6px; }
 .doc-error { color: var(--danger-text); }
 
+.office-setup-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 20px;
+  background: var(--bg-pdf-stage);
+}
+
+.office-setup-card {
+  width: 100%;
+  max-width: 452px;
+  padding: 24px 24px 22px;
+  border-radius: 14px;
+  background: var(--bg-paper);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+}
+
+.office-setup-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.office-setup-file {
+  font-size: var(--type-control);
+  font-weight: 500;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.office-setup-title {
+  margin: 0;
+  font-size: var(--type-section);
+  line-height: var(--leading-heading);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.office-setup-desc {
+  margin: -4px 0 0;
+  font-size: var(--type-control);
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.office-setup-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+}
+
+.office-setup-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.office-setup-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--type-meta);
+  color: var(--faint);
+}
+
+.office-setup-step.is-active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.office-setup-step.is-done {
+  color: var(--text-secondary);
+}
+
+.office-setup-step-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.office-setup-step.is-active .office-setup-step-dot,
+.office-setup-step.is-done .office-setup-step-dot {
+  background: var(--brand-primary);
+  color: var(--text-inverse);
+}
+
+.office-setup-bar-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.office-setup-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand-primary);
+  transition: width 160ms ease-out;
+}
+
+.office-setup-bar-track.is-indeterminate .office-setup-bar-fill {
+  width: 42% !important;
+  animation: office-setup-slide 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes office-setup-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .office-setup-bar-track.is-indeterminate .office-setup-bar-fill {
+    width: 100% !important;
+    animation: none;
+  }
+}
+
+.office-setup-stats {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--type-meta);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.office-setup-stats > span:first-child {
+  min-width: 0;
+}
+
+.office-setup-stats > span:last-child {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.office-setup-stats .is-ok {
+  color: var(--ok-text);
+  font-weight: 500;
+}
+
+.office-setup-alert {
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: var(--type-support);
+  line-height: 1.5;
+}
+
+.office-setup-alert.is-error {
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
+}
+
+.office-setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.office-setup-actions .btn-ghost {
+  padding-inline: 8px;
+}
+
 .image-stage { flex: 1; overflow: auto; background: var(--bg-pdf-stage); padding: 28px; }
 .image-stage img { display: block; margin: 0 auto; max-width: none; height: auto; background: var(--bg-paper); box-shadow: var(--shadow-panel); }
 

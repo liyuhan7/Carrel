@@ -324,7 +324,11 @@ async function convertToPdf ({ filePath, sourceHash, previewsDir, resourcesPath,
   const probe = await detectConverters({ resourcesPath, userDataDir })
   const candidates = enginesForExt(probe, ext)
   if (!candidates.length) {
-    return { ok: false, message: '未检测到 Microsoft Office 或 LibreOffice，无法转换为 PDF 预览' }
+    return {
+      ok: false,
+      code: 'NO_CONVERTER',
+      message: '未检测到 Microsoft Office 或 LibreOffice，无法转换为 PDF 预览'
+    }
   }
 
   await fsp.mkdir(previewsDir, { recursive: true })

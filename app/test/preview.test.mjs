@@ -12,6 +12,7 @@ import { pageUnits } from '../src/index/units.ts'
 
 const require = createRequire(import.meta.url)
 const officeMain = require('../electron/office.cjs')
+const officeRuntime = require('../electron/officeRuntime.cjs')
 
 test('global Markdown result locates the actual words across formatted text nodes', () => {
   const raw = '# 标题\n\n' + '普通段落\n\n'.repeat(100) + '关于**进程**隔离的说明'
@@ -197,4 +198,119 @@ test('convertToPdf validates extension, hash, and file existence before invoking
     previewsDir: os.tmpdir()
   })
   assert.equal(missing.ok, false)
+})
+
+test('officeRuntime builds mirror-first candidate sources for supported desktop architectures', () => {
+  for (const [platform, arch] of [['win32', 'x64'], ['darwin', 'arm64'], ['darwin', 'x64']]) {
+    const spec = officeRuntime.getPlatformSpec(platform, arch)
+    assert.ok(spec, `spec missing for ${platform}-${arch}`)
+    assert.match(spec.sha256, /^[0-9a-f]{64}$/)
+    assert.ok(spec.approxSizeMB > 100)
+    const sources = officeRuntime.buildCandidateSources(spec)
+    assert.ok(sources.length >= 4)
+    assert.ok(sources[0].url.includes('mirrors.tuna.tsinghua.edu.cn'))
+    assert.ok(sources.some((s) => s.url.includes('download.documentfoundation.org')))
+  }
+  assert.equal(officeRuntime.getPlatformSpec('linux', 'x64'), null)
+})
+
+test('officeRuntime falls back across mirrors, verifies SHA-256, extracts cleanly, and supports cancellation', async () => {
+  const http = await import('node:http')
+  const crypto = await import('node:crypto')
+  const payload = Buffer.from('carrel-mock-libreoffice-archive-payload-'.repeat(256))
+  const expectedSha256 = crypto.createHash('sha256').update(payload).digest('hex')
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/broken') {
+      res.writeHead(502)
+      res.end('bad gateway')
+      return
+    }
+    if (req.url === '/corrupt') {
+      res.writeHead(200, { 'Content-Length': '10' })
+      res.end('0123456789')
+      return
+    }
+    if (req.url === '/slow') {
+      res.writeHead(200, { 'Content-Length': String(10 * 1024 * 1024) })
+      res.write(Buffer.alloc(16 * 1024, 0x41))
+      const timer = setInterval(() => {
+        if (res.writableEnded || res.destroyed) { clearInterval(timer); return }
+        res.write(Buffer.alloc(4 * 1024, 0x42))
+      }, 150)
+      req.on('close', () => clearInterval(timer))
+      return
+    }
+    res.writeHead(200, { 'Content-Length': String(payload.length) })
+    res.end(payload)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  const base = `http://127.0.0.1:${port}`
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'carrel-rt-test-'))
+
+  try {
+    const phases = []
+    let installedDir = null
+    const installer = officeRuntime.createRuntimeInstaller({
+      platform: 'win32',
+      arch: 'x64',
+      fetchImpl: globalThis.fetch,
+      extractImpl: async (archivePath, targetDir) => {
+        const bytes = await fs.readFile(archivePath)
+        assert.equal(bytes.length, payload.length)
+        await fs.mkdir(path.join(targetDir, 'program'), { recursive: true })
+        await fs.writeFile(path.join(targetDir, 'program', 'soffice.exe'), 'mock')
+      },
+      onInstalled: async (dir) => { installedDir = dir }
+    })
+
+    const finalState = await installer.install({
+      userDataDir,
+      expectedSha256,
+      sources: [
+        { label: '镜像1', url: `${base}/broken` },
+        { label: '镜像2', url: `${base}/corrupt` },
+        { label: '镜像3', url: `${base}/valid` }
+      ],
+      onProgress: (p) => phases.push(p.phase)
+    })
+
+    assert.equal(finalState.phase, 'ready')
+    assert.equal(finalState.sourceLabel, '镜像3')
+    assert.ok(phases.includes('downloading'))
+    assert.ok(phases.includes('verifying'))
+    assert.ok(phases.includes('extracting'))
+    assert.equal(phases[phases.length - 1], 'ready')
+    assert.equal(installedDir, path.join(userDataDir, 'runtime', 'libreoffice'))
+    const notice = await fs.readFile(path.join(installedDir, 'LIBREOFFICE-NOTICE.txt'), 'utf8')
+    assert.match(notice, /LibreOffice/)
+    const leftover = (await fs.readdir(path.join(userDataDir, 'runtime'))).filter((n) => n.startsWith('.staging-'))
+    assert.equal(leftover.length, 0)
+
+    // Cancellation stops an active stream and cleans staging files.
+    const cancelInstaller = officeRuntime.createRuntimeInstaller({
+      platform: 'win32',
+      arch: 'x64',
+      fetchImpl: globalThis.fetch,
+      extractImpl: async () => { throw new Error('should not extract after cancel') }
+    })
+    const cancelPromise = cancelInstaller.install({
+      userDataDir,
+      expectedSha256,
+      sources: [{ label: '慢速源', url: `${base}/slow` }],
+      onProgress: (p) => {
+        if (p.phase === 'downloading' && (p.downloadedBytes || 0) > 0) {
+          cancelInstaller.cancel()
+        }
+      }
+    })
+    const cancelled = await cancelPromise
+    assert.equal(cancelled.phase, 'cancelled')
+    const leftoverAfterCancel = (await fs.readdir(path.join(userDataDir, 'runtime'))).filter((n) => n.startsWith('.staging-'))
+    assert.equal(leftoverAfterCancel.length, 0)
+  } finally {
+    server.close()
+    await fs.rm(userDataDir, { recursive: true, force: true })
+  }
 })

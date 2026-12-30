@@ -27,8 +27,31 @@ export interface OfficeConverterStatus {
   preferred?: OfficeEngine
 }
 
+export type OfficeRuntimePhase =
+  | 'idle'
+  | 'downloading'
+  | 'verifying'
+  | 'extracting'
+  | 'ready'
+  | 'error'
+  | 'cancelled'
+
+export interface OfficeRuntimeProgress {
+  phase: OfficeRuntimePhase
+  version: string
+  approxSizeMB: number
+  supported: boolean
+  downloadedBytes?: number
+  totalBytes?: number
+  percent?: number
+  speedBytesPerSec?: number
+  sourceLabel?: string
+  message?: string
+}
+
 export interface OfficeConvertResult {
   ok: boolean
+  code?: 'NO_CONVERTER'
   pdfPath?: string
   pdfHash?: string
   engine?: OfficeEngine
@@ -648,7 +671,11 @@ export interface Bridge {
   reveal(path: string): Promise<void>
   saveText(fileId: string, pages: string[]): Promise<void>
   getText(fileId: string): Promise<string[] | null>
-  officeConverters(): Promise<OfficeConverterStatus>
+  officeConverters(forceRefresh?: boolean): Promise<OfficeConverterStatus>
+  officeRuntimeState(): Promise<OfficeRuntimeProgress>
+  installOfficeRuntime(): Promise<OfficeRuntimeProgress>
+  cancelInstallOfficeRuntime(): Promise<boolean>
+  onOfficeRuntimeProgress(cb: (progress: OfficeRuntimeProgress) => void): () => void
   convertToPdf(filePath: string, sourceHash: string): Promise<OfficeConvertResult>
   readDocAsset(docPath: string, relPath: string): Promise<{ bytes: Uint8Array; mime: string } | null>
   saveNoteImage(bytes: Uint8Array, mime: string): Promise<{ assetId: string; url: string }>

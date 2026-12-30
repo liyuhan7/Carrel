@@ -14,7 +14,15 @@ contextBridge.exposeInMainWorld('cs', {
   reveal: (filePath) => ipcRenderer.invoke('files:reveal', filePath),
   saveText: (fileId, pages) => ipcRenderer.invoke('files:saveText', fileId, pages),
   getText: (fileId) => ipcRenderer.invoke('files:getText', fileId),
-  officeConverters: () => ipcRenderer.invoke('office:converters'),
+  officeConverters: (forceRefresh) => ipcRenderer.invoke('office:converters', Boolean(forceRefresh)),
+  officeRuntimeState: () => ipcRenderer.invoke('office:runtimeState'),
+  installOfficeRuntime: () => ipcRenderer.invoke('office:installRuntime'),
+  cancelInstallOfficeRuntime: () => ipcRenderer.invoke('office:cancelInstallRuntime'),
+  onOfficeRuntimeProgress: (callback) => {
+    const listener = (_event, progress) => callback(progress)
+    ipcRenderer.on('office:runtimeProgress', listener)
+    return () => ipcRenderer.removeListener('office:runtimeProgress', listener)
+  },
   convertToPdf: (filePath, sourceHash) => ipcRenderer.invoke('office:convertToPdf', filePath, sourceHash),
   readDocAsset: (docPath, relPath) => ipcRenderer.invoke('files:readDocAsset', docPath, relPath),
   saveNoteImage: (bytes, mime) => ipcRenderer.invoke('notes:saveImage', bytes, mime),

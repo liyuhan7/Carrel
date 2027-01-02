@@ -7,8 +7,9 @@ Electron 主进程 + React 渲染层的本地优先桌面应用。界面只负�
 | 层 | 位置 | 职责 |
 | --- | --- | --- |
 | 渲染层 | `src/` | React 19 + zustand：左侧图标导航、四页桌面工作台、可重排三栏学习空间、阅读器、所见即所得笔记、学习工坊、六套四层主题与设置 |
-| 预加载 | `electron/preload.cjs` | `contextBridge` 暴露的窗口 API；渲染层不开启 `nodeIntegration` |
+| 预加载 | `electron/preload.cjs`、`printPreload.cjs` | `contextBridge` 暴露的主窗口与隔离打印窗口 API；渲染层不开启 `nodeIntegration` |
 | 主进程 | `electron/main.cjs`、`closeGuard.cjs`、`editMenu.cjs` | 窗口、IPC、`app://` 协议（含 `__note_assets__` 本地插图读取）、右键编辑菜单、CSP、单实例、关闭前安全落盘 |
+| 导入导出 | `electron/folderImport.cjs`、`noteTransfer.cjs` | 课程文件夹递归扫描与拖拽路径展开、Markdown 笔记导入与图片迁移、Markdown（`.assets/`）及隔离窗口视觉卡片 PDF 导出 |
 | 存储 | `electron/store.cjs`、`environmentKey.cjs` | `state.json` 原子落盘与备份恢复、大文件哈希探测缓存、逐页文本、`note-assets/` 本地插图、转换 PDF 缓存、`safeStorage` 加密密钥与环境变量回退 |
 | 出站网络 | `electron/http.cjs` | 基于 Electron `net.fetch` 的网络请求封装，自动遵循系统代理与证书信任链 |
 | 办公转换 | `electron/office.cjs`、`officeRuntime.cjs` | Microsoft Office COM / LibreOffice 探测、应用内按需下载与校验私有 LibreOffice 运行时、PDF 转换缓存、Markdown 本地相对图片安全读取 |
@@ -37,7 +38,7 @@ Electron 主进程 + React 渲染层的本地优先桌面应用。界面只负�
 ## 课程、会话与来源索引
 
 - 资料、会话、笔记、自测题库与知识导图各自记录 `courseId`，`null` 表示未归类。修改归属不会连带移动关联内容。归档课程保留归属，删除课程后相关资料、会话、笔记、工坊产物与回收站项统一移至「未归类」。
-- 课程页采用左侧学期目录 + 右侧详情双栏，提供「概览 / 资料 / 会话 / 笔记 / 疑问 / 学习工坊」六个标签页（概览展示按最近打开排序的前 3 份资料、最近 2 场会话与 2 篇笔记；资料标签支持网格与列表切换）。资料页和笔记页可按「已归类」「未归类」或具体课程筛选，并提供文件/笔记双回收站恢复与永久清理。
+- 课程页采用左侧学期目录 + 右侧详情双栏，左侧目录支持快速编辑课程名称、学期与书封（`EditCourseDialog.tsx`），右侧提供「概览 / 资料 / 会话 / 笔记 / 疑问 / 学习工坊」六个标签页：概览展示前 3 份资料（超出时以第 4 张叠放卡片直达全部资料）、前 2 场会话与 2 篇笔记，并在右上角提供「检索本课」单课全文检索；资料支持多文件与文件夹一键导入及网格/列表切换；资料、会话、笔记均支持即时筛选、排序与实时让位拖拽排序（`src/courses/order.ts`、`src/components/useDragReorder.ts`，支持 FLIP 过渡与边缘自动滚动并持久化手动顺序），会话与笔记支持置顶与行内重命名。资料页同样支持手动拖拽排序，资料页和笔记页可按「已归类」「未归类」或具体课程筛选，并提供文件/笔记双回收站恢复与永久清理。
 - 学习工坊的「当前课程」决定可选来源和新生成内容的归属。已保存的题库和导图可通过列表中的文件夹按钮单独移动，保留原始来源和答题记录。
 - 每份资料可以有多场独立会话，记录标题、资料范围（`scopeFileIds`）、批注开关、滚动摘要、上下文重置点与置顶/归档状态。打开资料时恢复包含该资料的最近会话，发出首条消息时创建会话；新会话在首次提问时继承当前资料课程，之后可在会话菜单或课程页修改归属。
 - 统一索引和链接服务（`src/shared/services/`、`src/index/`）维护资料、会话消息与笔记块的结构化锚点与全文检索：点击笔记中的 `csref:` 来源锚点或旁注条目可跨视图直达原页高亮或具体聊天消息；`Ctrl/Cmd + Shift + F` 全局统一检索同时覆盖课件正文、会话消息与笔记内容，点击命中项直接跳转定位。
@@ -59,7 +60,8 @@ Electron 主进程 + React 渲染层的本地优先桌面应用。界面只负�
 
 - 新建笔记时先填写标题并选择所属课程，也可保留「未归类」。笔记页和学习空间支持 `Ctrl/Cmd + N` 新建、`Ctrl/Cmd + J` 快速切换。从课程、资料或会话发起时会预选相应课程，确认创建前可修改，取消不会生成笔记。
 - 编辑器基于 TipTap v3 实现所见即所得块级编辑（`src/notes/WysiwygEditor.tsx`、`editorNodes.tsx`、`markdownCodec.ts`、`blockFormats.ts`），底层持久化始终为标准 Markdown 文本，可随时切换源码视图查看或复制；`src/notes/session.ts` 在跨页切换后自动恢复上次编辑与阅读位置。
-- 支持 `/` 块级菜单、选中文本悬浮格式条、工具栏「插入来源」、KaTeX 行内/块级公式、表格与任务列表；课件摘录与聊天回答均渲染为可点击的 `csref:` 原子来源芯片。独立笔记页配备吸顶工具栏与可折叠右侧旁注栏（`src/notes/NoteSources.tsx`，有来源时自动展开，无来源时默认收起，可手动切换）。
+- 支持 `/` 块级菜单、选中文本悬浮格式条、工具栏「插入来源」、KaTeX 行内/块级公式、表格与任务列表；课件摘录与聊天回答均渲染为可点击的 `csref:` 原子来源芯片。独立笔记页配备吸顶工具栏与可折叠右侧旁注栏（`src/notes/NoteSources.tsx`，默认收起并记住上次展开状态）；学习空间笔记页签 `+` 菜单支持打开当前课程/最近笔记、导入 Markdown 或新建笔记。
+- 导入与导出：`src/notes/noteImport.ts` 解析 Markdown Frontmatter、避免标题重复并迁移相对路径本地图片与 Base64 内嵌图；`src/notes/noteExport.ts`、`cardExport.ts`、`PrintNoteView.tsx` 与 `electron/noteTransfer.cjs` 支持单篇/批量导出为干净 Markdown（剥离应用内 `csref:` 链接、卡片转为结构化 Markdown、图片写入 `.assets/`）或自包含 PDF（内联图片并在隐藏打印窗口通过 `IntelligentUiWidget mode="print"` 展开渲染 14 类学习卡片）。
 - 粘贴、拖拽或通过工具栏选取本地图片时，主进程将图片写入 `userData/note-assets/`，正文以 `note-asset:<id>` 引用，渲染层经 `notes:readImage` 与内存 Blob URL 缓存加载。
 - 「AI 整理」将选中片段与指令发送给模型并流式预览；确认后只替换选区文本，保留其余段落与来源锚点，并支持即时撤销。
 
@@ -123,6 +125,9 @@ app/
 │  ├─ editMenu.cjs       原生中文右键编辑菜单
 │  ├─ environmentKey.cjs 环境变量模型密钥读取
 │  ├─ preload.cjs        contextBridge 暴露的窗口 API
+│  ├─ printPreload.cjs   隔离 PDF 打印窗口预加载桥
+│  ├─ folderImport.cjs   文件夹递归扫描与拖拽导入路径展开
+│  ├─ noteTransfer.cjs   笔记 Markdown 导入导出与隔离窗口 PDF 打印
 │  ├─ store.cjs          state.json 原子落盘、大文件哈希缓存、逐页文本、本地插图、加密密钥
 │  ├─ http.cjs           基于 Electron net.fetch 的系统代理出站封装
 │  ├─ office.cjs         Office COM / LibreOffice 转换与相对图片读取
@@ -139,12 +144,12 @@ app/
 │  ├─ store.ts           zustand 状态、导入、问答、上下文压缩、笔记、索引与学习工坊
 │  ├─ themes.css         六套四层主题语义色表
 │  ├─ components/        左侧图标导航、首页、课程、资料库、笔记、可重排三栏空间、气泡问答、设置与品牌标
-│  ├─ courses/           课程书封目录、学期分组、回收站与会话标题管理
+│  ├─ courses/           课程书封目录、学期分组、排序重排、回收站与会话标题管理
 │  ├─ evidence/          回答引文核验展示与悬停预览
 │  ├─ index/             全文内容索引、资源同步与统一检索面板
 │  ├─ navigation/        跨页面历史前进/后退与断点恢复
 │  ├─ reader/            阅读器、可视窗口渲染、标注、疑问体系与自动封面选页
-│  ├─ notes/             所见即所得块级编辑器、块格式转换、Markdown 编解码、本地插图与旁注栏
+│  ├─ notes/             所见即所得块级编辑器、块格式转换、Markdown 导入导出、PDF 打印视图、本地插图与旁注栏
 │  ├─ studio/            学习工坊（自测题库、交互式知识脉络导图与生成/判分引擎）
 │  ├─ shared/            资源、锚点、链接、关系与跨资源导航的契约和实现
 │  └─ lib/               pdf、文本层定位、引文核验、上下文引擎、主题偏好、空间布局、提供商目录与 Markdown

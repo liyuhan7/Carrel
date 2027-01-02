@@ -11,6 +11,17 @@
     "artifactName": "Carrel-${version}-win-${arch}.${ext}"
   },
   "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowElevation": true,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Carrel",
+    "runAfterFinish": true,
+    "deleteAppDataOnUninstall": false,
+    "installerLanguages": ["zh_CN", "en_US"],
+    "language": "2052",
     "differentialPackage": false
   },
   "mac": {

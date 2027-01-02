@@ -7,6 +7,7 @@ import { truncate } from '../lib/format'
 import { animateScrollTop } from '../lib/smoothScroll'
 import { CourseSelect } from './CourseSelect'
 import { IconCode, IconFormula, IconImage, IconMore, IconSlash, IconSource, IconTable } from './Icons'
+import { NoteExportDialog } from './NoteExportDialog'
 import { TrashDialog } from './TrashDialog'
 // >>> integration:note-capture-editing
 import { noteSessions } from '../notes/session'
@@ -19,6 +20,24 @@ import { WysiwygEditor, type WysiwygHandle, type WysiwygSelection } from '../not
 import { indentPlainTextLines } from '../notes/tabIndent'
 import { AnnotationSource, AnnotationSources, useAnnotationSources } from '../notes/AnnotationSource'
 // <<< integration:note-capture-editing
+
+const NOTE_SOURCES_OPEN_KEY = 'carrel.noteSourcesOpen'
+
+function loadNoteSourcesOpen (): boolean {
+  try {
+    return window.localStorage.getItem(NOTE_SOURCES_OPEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function saveNoteSourcesOpen (open: boolean): void {
+  try {
+    window.localStorage.setItem(NOTE_SOURCES_OPEN_KEY, open ? '1' : '0')
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | 'page' }) {
   const updateNote = useStore((s) => s.updateNote)
@@ -55,11 +74,19 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const sourceMode = mode === 'source'
   const annotationSources = useAnnotationSources(note)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [trashNoteId, setTrashNoteId] = useState<string | null>(null)
   const [instruction, setInstruction] = useState('润色，保持原意')
   const [range, setRange] = useState<RewriteTarget | null>(null)
   const [sourceTriggerTick, setSourceTriggerTick] = useState(0)
-  const [sourcePanel, setSourcePanel] = useState<{ noteId: string; open: boolean }>()
+  const [sourcesOpen, setSourcesOpen] = useState<boolean>(loadNoteSourcesOpen)
+  const toggleSourcesOpen = () => {
+    setSourcesOpen((prev) => {
+      const next = !prev
+      saveNoteSourcesOpen(next)
+      return next
+    })
+  }
 
   const wysiwygRef = useRef<WysiwygHandle>(null)
   const areaRef = useRef<HTMLTextAreaElement>(null)
@@ -355,7 +382,6 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
   const inlineRefIds = new Set(inlineRefMatches.map((item) => item.slice(6)))
   const chipRefs = note.refs.filter((ref) => !inlineRefIds.has(ref.id))
   const sourceCount = inlineRefMatches.length + chipRefs.length
-  const sourcesOpen = sourcePanel?.noteId === note.id ? sourcePanel.open : sourceCount > 0
 
   const target = rewrite?.noteId === note.id ? rewrite : range?.noteId === note.id ? range : null
   const stale = target && !matchesRewriteTarget(target, note, mode)
@@ -413,6 +439,16 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
             }}
           >
             {sourceMode ? '返回编辑' : '查看Markdown源码'}
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setMenuOpen(false)
+              setExportOpen(true)
+            }}
+          >
+            导出笔记…
           </button>
           <div className="menu-sep" />
           <button
@@ -550,7 +586,7 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
             aria-expanded={sourcesOpen}
             aria-controls="note-sources-rail"
             title={sourcesOpen ? '收起侧边旁注' : '展开侧边旁注'}
-            onClick={() => setSourcePanel({ noteId: note.id, open: !sourcesOpen })}
+            onClick={toggleSourcesOpen}
           >
             <span>旁注</span>
             {sourceCount > 0 ? <span className="note-sources-count">({sourceCount})</span> : null}
@@ -637,6 +673,9 @@ export function NoteEditor ({ note, variant }: { note: Note; variant: 'pane' | '
     <div className={`note-editor note-editor-${variant}`} data-note-id={note.id} data-note-mode={mode}>
       {trashNoteId === note.id && (
         <TrashDialog kind="note" item={note} onClose={() => setTrashNoteId(null)} />
+      )}
+      {exportOpen && (
+        <NoteExportDialog target={{ kind: 'single', note }} onClose={() => setExportOpen(false)} />
       )}
       {!page && header}
       {toolbar}

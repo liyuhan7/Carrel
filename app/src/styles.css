@@ -1628,7 +1628,7 @@ button.ws-crumb:hover { color: var(--brand-primary); }
   width: fit-content;
   padding: 10px 16px;
 }
-.msg-assistant .msg-bubble :is(.tool-trace, .web-sources) {
+.msg-assistant .msg-bubble :is(.tool-trace, .reasoning-trace, .web-sources) {
   max-width: 100%;
   margin: 0;
 }
@@ -1987,6 +1987,51 @@ button.ws-crumb:hover { color: var(--brand-primary); }
 }
 .tool-trace-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .tool-trace-summary { color: var(--faint); font-size: var(--type-meta); flex-shrink: 0; }
+
+.reasoning-trace {
+  margin-bottom: 4px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-2);
+  padding: 5px 9px;
+  max-width: 70ch;
+}
+.reasoning-trace-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--type-meta);
+  color: var(--muted);
+  cursor: pointer;
+}
+.reasoning-trace-toggle:hover { color: var(--ink); }
+.reasoning-trace-static {
+  font-size: var(--type-meta);
+  color: var(--muted);
+}
+.reasoning-trace-body {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-default);
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: var(--type-meta);
+  line-height: 1.6;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+.reasoning-trace-body > :first-child { margin-top: 0; }
+.reasoning-trace-body > :last-child { margin-bottom: 0; }
+.reasoning-trace-body p { margin: 0 0 6px; }
+.reasoning-trace-body strong { color: var(--ink); font-weight: 600; }
+.reasoning-trace-body ul,
+.reasoning-trace-body ol { margin: 0 0 6px; padding-left: 1.3em; }
+.reasoning-trace-body code { padding: 0 4px; border-radius: 3px; background: var(--surface-3); font-size: 0.92em; }
 
 .web-toggle.is-muted { opacity: 0.5; }
 .web-sources {
@@ -2885,9 +2930,6 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
 .course-table th:nth-child(3) { width: 12%; }
 .course-table th:nth-child(4),
 .course-table th:nth-child(5) { width: 10%; }
-.notes-table th:first-child { width: 55%; }
-.notes-table th:nth-child(2) { width: 20%; }
-.notes-table th:nth-child(3) { width: 25%; }
 .courses-page .course-table tbody tr { cursor: pointer; }
 .course-name-cell { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; font-weight: 500; }
 .course-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2957,10 +2999,10 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
 
 .notes-filter { flex: none; width: auto; margin: 0 var(--space-4) var(--space-2); }
 
-.notes-table th:first-child { width: 42%; }
-.notes-table th:nth-child(2) { width: 18%; }
-.notes-table th:nth-child(3) { width: 18%; }
-.notes-table th:nth-child(4) { width: 22%; }
+.notes-table th:first-child { width: auto; }
+.notes-table th:nth-child(2) { width: 164px; }
+.notes-table th:nth-child(3) { width: 132px; }
+.notes-table th:last-child { width: 116px; }
 
 .session-course { max-width: 110px; margin: 0 4px 0 0; }
 .note-course { max-width: 148px; margin: 0 2px 0 8px; }
@@ -2995,6 +3037,56 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
 .action-dialog .field :is(input, select) { color: var(--ink); }
 .action-dialog .field + p { margin-top: 8px; }
 .modal-actions { display: flex; align-items: center; gap: 8px; }
+
+.export-segment {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.export-segment-btn {
+  height: var(--control-height);
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-control, 8px);
+  background: var(--bg-paper);
+  color: var(--ink-2);
+  font-size: var(--type-control);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
+}
+.export-segment-btn:hover:not(:disabled) {
+  border-color: var(--brand-border);
+  color: var(--ink);
+}
+.export-segment-btn.is-active {
+  border-color: var(--brand-primary);
+  background: color-mix(in srgb, var(--brand-primary) 10%, var(--bg-paper));
+  color: var(--brand-primary);
+}
+.export-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.export-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  font-size: var(--type-control);
+  cursor: pointer;
+}
+.export-check input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--brand-primary);
+}
+.export-progress {
+  margin-top: 10px;
+  color: var(--brand-primary);
+  font-size: var(--type-meta);
+}
 
 /* ---------- sessions ---------- */
 
@@ -3112,3 +3204,60 @@ select option:focus-visible { outline: 1px solid var(--brand-primary); outline-o
   font-size: var(--type-body);
 }
 .session-archived-toggle { margin: 8px 0 2px; }
+
+body.is-reordering,
+body.is-reordering * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+.drag-ghost-shell {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 200;
+  pointer-events: none;
+  will-change: transform;
+}
+.drag-ghost-card {
+  border-radius: 10px;
+  background: var(--bg-paper);
+  border: 1px solid color-mix(in srgb, var(--brand-primary) 34%, var(--border-default));
+  box-shadow: var(--shadow-lg);
+  opacity: 0.96;
+  overflow: hidden;
+  transform: scale(1.015);
+  transform-origin: center;
+}
+.drag-ghost-card.is-grid-card {
+  padding: 0;
+  border-radius: 12px;
+  transform: scale(0.92);
+}
+.drag-ghost-card.is-grid-card .lib-stage,
+.drag-ghost-card.is-grid-card .course-paper {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg-paper);
+}
+.drag-ghost-card.is-grid-card .lib-check {
+  display: none;
+}
+.drag-ghost-card .session-row {
+  border-bottom: 0;
+  background: transparent;
+}
+.drag-ghost-card .session-actions,
+.drag-ghost-card .session-course {
+  opacity: 0 !important;
+}
+.drag-ghost-table {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+.drag-ghost-table td {
+  border-bottom: 0 !important;
+  background: transparent !important;
+}

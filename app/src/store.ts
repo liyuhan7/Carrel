@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import { createStateSaver, type SaveStatus } from './lib/stateSaver'
 import { matchesRewriteTarget } from './notes/rewrite'
 import type {
-  ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CredentialSource, FileKind, FileRec,
-  Note, NoteRef, OfficeConverterStatus, OfficeRuntimeProgress, PersistedState, ProviderAuthState, ProviderConnection, ReasoningEffort, Rect, RewriteState, Session,
+  ActiveModel, AIEvent, AIMessage, ChatMessage, Course, CourseFileSort, CourseItemSort, CredentialSource, FileKind, FileRec,
+  LibrarySort, Note, NoteRef, OfficeConverterStatus, OfficeRuntimeProgress, PersistedState, ProviderAuthState, ProviderConnection, ReasoningEffort, Rect, RewriteState, Session,
   RewriteTarget, SessionScrollState, SourceDetection, ToolScope, WorkspaceState
 } from './types'
 // >>> integration:course-reading-annotation
@@ -61,7 +61,7 @@ import { planTrashPurge, type TrashEntry, type TrashKind } from './courses/purge
 import { closeDocumentTab, questionBlockReason, sessionForFile } from './courses/documentTabs'
 import { normalizeSessionTitle } from './courses/sessionTitle'
 import { clearSentDraft, currentDraft, editDraft, type QuestionDraft, type QuestionDrafts } from './courses/questionDrafts'
-import { revisionOf } from './notes/blocks'
+import { reconcileBlocks, revisionOf } from './notes/blocks'
 import {
   buildAnswerCaptureMarkdown, capturePlacement, captureTargetNoteId
 } from './notes/capture'
@@ -87,12 +87,12 @@ interface LibraryView extends ListFilter {
   layout: 'grid' | 'list'
   type: 'all' | FileKind
   favoritesOnly: boolean
-  sort: 'opened' | 'name'
+  sort: LibrarySort
   selectedId: string | null
 }
 
-function initialLibrary (course = 'all'): LibraryView {
-  return { layout: 'grid', query: '', type: 'all', course, favoritesOnly: false, sort: 'name', selectedId: null }
+function initialLibrary (course = 'all', sort: LibrarySort = 'name'): LibraryView {
+  return { layout: 'grid', query: '', type: 'all', course, favoritesOnly: false, sort, selectedId: null }
 }
 
 /** Extracted page text lives outside React state: it can be megabytes. */
@@ -153,6 +153,8 @@ interface Store extends PersistedState {
   openSettings: (connectionId?: string) => void
   closeSettings: () => void
   importDialog: (courseId?: string | null) => Promise<void>
+  importFolderDialog: (courseId?: string | null) => Promise<void>
+  importFolderPath: (dirPath: string, courseId?: string | null) => Promise<void>
   setView: (view: View, initialLibraryFilter?: 'all' | 'unfiled') => void
   restoreNavigation: (target: Pick<Store, 'view' | 'courseId' | 'workspace' | 'library' | 'noteFilter'>, page?: number) => void
   notify: (text: string, tone?: 'info' | 'error', action?: ToastAction) => void
@@ -161,6 +163,13 @@ interface Store extends PersistedState {
   openCourse: (id: string | null) => void
   createCourse: (name: string, term?: string) => string
   updateCourse: (id: string, patch: Partial<Pick<Course, 'name' | 'term' | 'coverId' | 'color'>>) => void
+  setCourseFileSort: (id: string, sort: CourseFileSort) => void
+  reorderCourseFiles: (id: string, order: string[]) => void
+  setCourseSessionSort: (id: string, sort: CourseItemSort) => void
+  reorderCourseSessions: (id: string, order: string[]) => void
+  setCourseNoteSort: (id: string, sort: CourseItemSort) => void
+  reorderCourseNotes: (id: string, order: string[]) => void
+  reorderLibraryFiles: (order: string[]) => void
   archiveCourse: (id: string) => void
   restoreCourse: (id: string) => void
   deleteCourse: (id: string) => void
@@ -177,7 +186,7 @@ interface Store extends PersistedState {
   setSessionScroll: (sessionId: string, scroll: SessionScrollState, immediate?: boolean) => void
   getSessionScroll: (sessionId: string) => SessionScrollState | undefined
 
-  importPaths: (paths: string[], courseId?: string | null) => Promise<void>
+  importPaths: (paths: string[], courseId?: string | null, options?: { openFirst?: boolean; skipped?: number; truncated?: boolean }) => Promise<void>
   refreshFileAvailability: (id: string) => Promise<void>
   prepareFile: (id: string) => Promise<{ resourceId: string | null } | null>
   openFile: (id: string, beforeActivate?: () => boolean) => Promise<void>
@@ -220,8 +229,11 @@ interface Store extends PersistedState {
   // <<< integration:course-reading-annotation
 
   createNote: (title: string, courseId: string | null, origin?: Note['origin']) => string
+  importNotes: (items: Array<{ title: string; body: string; courseId: string | null }>) => string[]
   selectNote: (id: string) => void
   updateNote: (id: string, patch: Partial<Pick<Note, 'title' | 'body'>>) => void
+  renameNote: (id: string, title: string) => void
+  toggleNotePin: (id: string) => void
   deleteNote: (id: string) => void
   insertToNote: (noteId: string, markdown: string, refs?: Omit<NoteRef, 'id' | 'createdAt'>[]) => string
   insertSelectionToNote: () => void
@@ -366,7 +378,9 @@ function snapshot (state: Store): PersistedState {
     mindMaps: state.mindMaps,
     connections: state.connections.map(({ hasKey, endpointKeys, environmentKeyUrl, ...rest }) => rest),
     activeModel: state.activeModel,
-    workspace: state.workspace
+    workspace: state.workspace,
+    librarySort: state.library.sort,
+    libraryFileOrder: state.libraryFileOrder
   }
 }
 
@@ -590,6 +604,7 @@ export const useStore = create<Store>((set, get) => {
 
   const studioPending = new Map<string, StudioRequest>()
   const pendingAutoCompact = new Map<string, { sessionId: string; shouldAutoCompact: boolean }>()
+  const reasoningStartedAt = new Map<string, number>()
   const inflightOpen = new Map<string, Promise<void>>()
   const inflightLibraryOpen = new Map<string, Promise<void>>()
   // Keep original selectors only in memory. After reload use the persisted evidence.
@@ -648,10 +663,17 @@ export const useStore = create<Store>((set, get) => {
     firstLaunch: false,
     view: 'home',
     library: initialLibrary(),
-    updateLibrary: (patch) => set((s) => {
-      const changed = (Object.keys(patch) as (keyof LibraryView)[]).some((key) => s.library[key] !== patch[key])
-      return changed ? { library: { ...s.library, ...patch } } : s
-    }),
+    libraryFileOrder: [],
+    updateLibrary: (patch) => {
+      let sortChanged = false
+      set((s) => {
+        const changed = (Object.keys(patch) as (keyof LibraryView)[]).some((key) => s.library[key] !== patch[key])
+        if (!changed) return s
+        sortChanged = patch.sort !== undefined && patch.sort !== s.library.sort
+        return { library: { ...s.library, ...patch } }
+      })
+      if (sortChanged) persist()
+    },
     noteFilter: { query: '', course: 'all' },
     updateNoteFilter: (patch) => set(s => ({ noteFilter: { ...s.noteFilter, ...patch } })),
     unfiledOrigin: 'home',
@@ -685,6 +707,35 @@ export const useStore = create<Store>((set, get) => {
     importDialog: async (courseId) => {
       const paths = await window.cs.pickFiles()
       await get().importPaths(paths, courseId)
+    },
+    importFolderDialog: async (courseId) => {
+      if (!window.cs?.pickFolder) {
+        get().notify('当前环境不支持文件夹导入', 'error')
+        return
+      }
+      const folderPath = await window.cs.pickFolder()
+      if (!folderPath) return
+      await get().importFolderPath(folderPath, courseId)
+    },
+    importFolderPath: async (dirPath, courseId = null) => {
+      if (!window.cs?.scanFolder) {
+        get().notify('当前环境不支持文件夹导入', 'error')
+        return
+      }
+      try {
+        const scan = await window.cs.scanFolder(dirPath)
+        if (!scan.files.length) {
+          get().notify('该文件夹中没有可导入的资料', 'error')
+          return
+        }
+        await get().importPaths(scan.files, courseId, {
+          openFirst: false,
+          skipped: scan.skipped,
+          truncated: scan.truncated
+        })
+      } catch (err) {
+        get().notify(`读取文件夹失败：${(err as Error).message}`, 'error')
+      }
     },
 
     hydrate: async () => {
@@ -752,6 +803,8 @@ export const useStore = create<Store>((set, get) => {
           quizzes,
           mindMaps,
           workspace: migrated.workspace,
+          library: initialLibrary('all', state.librarySort ?? 'name'),
+          libraryFileOrder: Array.isArray(state.libraryFileOrder) ? state.libraryFileOrder : [],
           connections: connections.map((item) => withAuth(item, auth[item.id])),
           activeModel
         })
@@ -864,7 +917,9 @@ export const useStore = create<Store>((set, get) => {
     setView: (view, course) => set((s) => ({
       view,
       noteFilter: view === 'notes' && s.view !== 'notes' ? { query: '', course: 'all' } : s.noteFilter,
-      library: view === 'library' && (s.view !== 'library' || course) ? { ...initialLibrary(course), layout: s.library.layout } : s.library
+      library: view === 'library' && (s.view !== 'library' || course)
+        ? { ...initialLibrary(course, s.library.sort), layout: s.library.layout }
+        : s.library
     })),
     restoreNavigation: ({ view, courseId, workspace, library, noteFilter }, page) => {
       const file = workspace.activeTab
@@ -913,6 +968,56 @@ export const useStore = create<Store>((set, get) => {
             ? { ...course, ...patch, name: patch.name?.trim() || course.name }
             : course
         )
+      }))
+      persist()
+    },
+
+    setCourseFileSort: (id, sort) => {
+      set((s) => ({
+        courses: s.courses.map((course) => (course.id === id ? { ...course, fileSort: sort } : course))
+      }))
+      persist()
+    },
+
+    reorderCourseFiles: (id, order) => {
+      set((s) => ({
+        courses: s.courses.map((course) => (course.id === id ? { ...course, fileSort: 'manual', fileOrder: order } : course))
+      }))
+      persist()
+    },
+
+    setCourseSessionSort: (id, sort) => {
+      set((s) => ({
+        courses: s.courses.map((course) => (course.id === id ? { ...course, sessionSort: sort } : course))
+      }))
+      persist()
+    },
+
+    reorderCourseSessions: (id, order) => {
+      set((s) => ({
+        courses: s.courses.map((course) => (course.id === id ? { ...course, sessionSort: 'manual', sessionOrder: order } : course))
+      }))
+      persist()
+    },
+
+    setCourseNoteSort: (id, sort) => {
+      set((s) => ({
+        courses: s.courses.map((course) => (course.id === id ? { ...course, noteSort: sort } : course))
+      }))
+      persist()
+    },
+
+    reorderCourseNotes: (id, order) => {
+      set((s) => ({
+        courses: s.courses.map((course) => (course.id === id ? { ...course, noteSort: 'manual', noteOrder: order } : course))
+      }))
+      persist()
+    },
+
+    reorderLibraryFiles: (order) => {
+      set((s) => ({
+        libraryFileOrder: order,
+        library: s.library.sort === 'manual' ? s.library : { ...s.library, sort: 'manual' }
       }))
       persist()
     },
@@ -1133,14 +1238,36 @@ export const useStore = create<Store>((set, get) => {
       return pendingSessionScrolls.get(sessionId) ?? get().workspace.sessionScrolls?.[sessionId]
     },
 
-    importPaths: async (paths, courseId = null) => {
+    importPaths: async (paths, courseId = null, options = {}) => {
       if (!paths.length) return
+      let targetPaths = paths
+      let skipped = options.skipped ?? 0
+      let truncated = options.truncated ?? false
+      let hasFolders = false
+      if (window.cs?.expandImportPaths) {
+        try {
+          const expanded = await window.cs.expandImportPaths(paths)
+          targetPaths = expanded.files
+          skipped += expanded.skipped
+          truncated = truncated || expanded.truncated
+          hasFolders = expanded.hasFolders
+        } catch {
+          targetPaths = paths
+        }
+      }
+      if (!targetPaths.length) {
+        get().notify(hasFolders ? '所选文件夹中没有可导入的资料' : '没有可导入的资料', 'error')
+        return
+      }
       const opened: string[] = []
-      for (const filePath of paths) {
+      let newlyImported = 0
+      let existingCount = 0
+      for (const filePath of targetPaths) {
         const existing = get().files.find((f) => f.path === filePath)
         if (existing) {
           if (courseId && !existing.courseId) get().setFileCourse(existing.id, courseId)
           opened.push(existing.id)
+          existingCount += 1
           continue
         }
         try {
@@ -1152,6 +1279,7 @@ export const useStore = create<Store>((set, get) => {
               set(restored)
               if (courseId && !trashed.courseId) get().setFileCourse(trashed.id, courseId)
               opened.push(trashed.id)
+              newlyImported += 1
             }
             continue
           }
@@ -1219,13 +1347,24 @@ export const useStore = create<Store>((set, get) => {
           }
           set((s) => ({ files: [rec, ...s.files] }))
           opened.push(rec.id)
+          newlyImported += 1
         } catch (err) {
           get().notify(`${filePath.split(/[\\/]/).pop()} 导入失败：${(err as Error).message}`, 'error')
         }
       }
       if (opened.length) {
-        await get().openFile(opened[0])
-        get().notify(opened.length > 1 ? `已导入 ${opened.length} 份资料` : '已导入资料')
+        const shouldOpen = options.openFirst ?? !hasFolders
+        if (shouldOpen) await get().openFile(opened[0])
+        const parts: string[] = []
+        if (newlyImported > 0) {
+          parts.push(newlyImported > 1 ? `已导入 ${newlyImported} 份资料` : '已导入资料')
+        } else if (existingCount > 0) {
+          parts.push(`${existingCount} 份资料已在库中`)
+        }
+        if (newlyImported > 0 && existingCount > 0) parts.push(`${existingCount} 份已存在`)
+        if (skipped > 0) parts.push(`跳过 ${skipped} 个不支持文件`)
+        if (truncated) parts.push('已达单次 500 份上限')
+        get().notify(parts.join('，'))
       }
       persist()
     },
@@ -1819,6 +1958,59 @@ export const useStore = create<Store>((set, get) => {
       return note.id
     },
 
+    importNotes: (items) => {
+      if (!items.length) return []
+      const now = Date.now()
+      const created: Note[] = []
+      const nextBlocks: Record<string, NoteBlock[]> = {}
+      const nextPositions: Record<string, WritingPosition> = {}
+      let blockSeq = 0
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        const id = uid()
+        const body = item.body ?? ''
+        const docRevision = revisionOf(body)
+        const stamp = now - i
+        const blocks = reconcileBlocks({
+          noteId: id,
+          prev: [],
+          body,
+          docRevision,
+          now: stamp,
+          nextId: () => `blk-${id.slice(0, 6)}-${++blockSeq}`
+        })
+        created.push({
+          id,
+          title: item.title.trim() || '未命名笔记',
+          body,
+          refs: [],
+          createdAt: stamp,
+          updatedAt: stamp,
+          courseId: item.courseId
+        })
+        nextBlocks[id] = blocks
+        nextPositions[id] = {
+          noteId: id,
+          blockId: blocks[0]?.blockId,
+          docRevision,
+          selection: { from: 0, to: 0 },
+          scrollTop: 0,
+          updatedAt: stamp
+        }
+      }
+
+      const firstId = created[0].id
+      set((s) => ({
+        notes: [...created, ...s.notes],
+        workspace: { ...s.workspace, ...openNoteTab(s.workspace, firstId) },
+        noteBlocks: { ...s.noteBlocks, ...nextBlocks },
+        notePositions: { ...s.notePositions, ...nextPositions }
+      }))
+      persist()
+      return created.map((note) => note.id)
+    },
+
     selectNote: (id) => {
       if (!get().notes.some(note => note.id === id)) return
       set((s) => ({
@@ -1831,6 +2023,24 @@ export const useStore = create<Store>((set, get) => {
     updateNote: (id, patch) => {
       set((s) => ({
         notes: s.notes.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n))
+      }))
+      persist()
+    },
+
+    renameNote: (id, title) => {
+      const next = title.trim()
+      if (!next) return
+      const current = get().notes.find((n) => n.id === id)
+      if (!current || current.title === next) return
+      set((s) => ({
+        notes: s.notes.map((n) => (n.id === id ? { ...n, title: next } : n))
+      }))
+      persist()
+    },
+
+    toggleNotePin: (id) => {
+      set((s) => ({
+        notes: s.notes.map((n) => (n.id === id ? { ...n, pinned: !n.pinned } : n))
       }))
       persist()
     },
@@ -2617,13 +2827,22 @@ export const useStore = create<Store>((set, get) => {
         questionDrafts = editDraft(clearSentDraft(questionDrafts, pending), workspace, pending.text)
       }
       const submitted = draft && currentDraft(questionDrafts, workspace)
+      const reasoningEffort = connection.protocol !== 'demo' &&
+        supportsReasoning(model) &&
+        latest.workspace.reasoningEffort &&
+        latest.workspace.reasoningEffort !== 'auto'
+        ? latest.workspace.reasoningEffort
+        : undefined
+      const assistantMessage: ChatMessage = reasoningEffort
+        ? { ...assistant, reasoningEffort }
+        : assistant
       set((s) => ({
         sessions: s.sessions.some((item) => item.id === session.id)
           ? s.sessions.map((item) => (item.id === session.id ? { ...item, updatedAt: now, lastFileId: file.id } : item))
           : [...s.sessions, session],
         workspace,
         questionDrafts,
-        messages: [...s.messages, userMessage, assistant],
+        messages: [...s.messages, userMessage, assistantMessage],
         streaming: { reqId, messageId: assistant.id, sessionId: session.id, cards: assembled.cards },
         selection: selectedAnnotationId && !draft && selection ? { ...selection, sessionId: session.id } : null
       }))
@@ -2633,9 +2852,6 @@ export const useStore = create<Store>((set, get) => {
         fileName: file.name, page, pageText: activePages[page - 1] ?? '', selectedText: focusSelection?.text,
         question: trimmed, docKey: assembled.docRegistry.find(d => d.fileId === file.id)?.docKey
       }) : undefined
-      const reasoningEffort = supportsReasoning(model) && state.workspace.reasoningEffort && state.workspace.reasoningEffort !== 'auto'
-        ? state.workspace.reasoningEffort
-        : undefined
       try {
         const started = await window.cs.startAI(reqId, {
           route: routeOf(connection, model),
@@ -2782,10 +2998,35 @@ export const useStore = create<Store>((set, get) => {
         return
       }
 
+      if (event.type === 'reasoning') {
+        if (!reasoningStartedAt.has(event.reqId)) {
+          reasoningStartedAt.set(event.reqId, Date.now())
+        }
+        const delta = event.delta ?? event.reasoning ?? ''
+        if (!delta) return
+        set((s) => ({
+          messages: s.messages.map((m) =>
+            m.id === streaming.messageId ? { ...m, reasoning: (m.reasoning ?? '') + delta } : m
+          )
+        }))
+        return
+      }
+
       if (event.type === 'delta') {
         const delta = event.delta || ''
+        const startAt = reasoningStartedAt.get(event.reqId)
+        const elapsed = startAt ? Math.max(100, Date.now() - startAt) : undefined
+        if (startAt) reasoningStartedAt.delete(event.reqId)
         set((s) => ({
-          messages: s.messages.map((m) => (m.id === streaming.messageId ? { ...m, content: m.content + delta } : m))
+          messages: s.messages.map((m) =>
+            m.id === streaming.messageId
+              ? {
+                  ...m,
+                  content: m.content + delta,
+                  ...(elapsed != null && m.reasoningMs == null ? { reasoningMs: elapsed } : {})
+                }
+              : m
+          )
         }))
         return
       }
@@ -2793,6 +3034,8 @@ export const useStore = create<Store>((set, get) => {
       if (event.type === 'done') {
         const autoMeta = pendingAutoCompact.get(event.reqId)
         pendingAutoCompact.delete(event.reqId)
+        const startAt = reasoningStartedAt.get(event.reqId)
+        reasoningStartedAt.delete(event.reqId)
         const message = get().messages.find((m) => m.id === streaming.messageId)
         const fallbackFileId = message?.fileId ?? get().workspace.activeTab ?? undefined
         const registry = message?.docRegistry?.length
@@ -2821,6 +3064,9 @@ export const useStore = create<Store>((set, get) => {
             }
           }
         }
+        const finalReasoning = (event.reasoning ?? message?.reasoning ?? '').trim() || undefined
+        const finalReasoningMs = event.reasoningMs ?? message?.reasoningMs ??
+          (finalReasoning && startAt ? Math.max(100, Date.now() - startAt) : undefined)
         set((s) => ({
           streaming: null,
           messages: s.messages.map((m) =>
@@ -2831,6 +3077,8 @@ export const useStore = create<Store>((set, get) => {
                   citations: parsed.citations,
                   evidence: m.evidence?.region && m.withImage && parsed.hasTextLedger
                     ? { ...m.evidence, hasTextLedger: true } : m.evidence,
+                  reasoning: finalReasoning,
+                  reasoningMs: finalReasoningMs,
                   usage: event.usage ?? m.usage,
                   webSources: event.webSources?.length ? event.webSources : m.webSources,
                   status: event.stopped ? 'stopped' : empty ? 'error' : 'done',
@@ -2848,6 +3096,7 @@ export const useStore = create<Store>((set, get) => {
 
       if (event.type === 'error') {
         pendingAutoCompact.delete(event.reqId)
+        reasoningStartedAt.delete(event.reqId)
         set((s) => ({
           streaming: null,
           messages: s.messages.map((m) =>

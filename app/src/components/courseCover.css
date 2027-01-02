@@ -146,3 +146,120 @@
   .cover-samples h3:not(:first-child) { margin-top: 2px; }
   .action-dialog:has(.cover-picker) .modal-body { padding-block: 10px; }
 }
+
+.folder-pick-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.folder-pick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.folder-pick-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 170px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.folder-pick-count {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.folder-pick-pill .icon-btn {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.action-dialog:has(.edit-course-form) {
+  width: min(560px, 94vw);
+}
+.edit-course-form {
+  display: grid;
+  gap: 14px;
+}
+.edit-cover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.edit-cover-series {
+  display: flex;
+  gap: 4px;
+}
+.edit-cover-series button {
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.edit-cover-series button:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+.edit-cover-series button[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand-primary);
+  font-weight: 500;
+}
+.edit-cover-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-card);
+  background: var(--surface-2);
+}
+.edit-cover-grid button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.edit-cover-grid button:hover {
+  background: var(--bg-paper);
+}
+.edit-cover-grid button[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-color: var(--brand-primary);
+  color: var(--brand-strong);
+  font-weight: 500;
+}
+.edit-cover-grid .course-print {
+  width: 44px;
+  transform: none;
+}
+.edit-course-secondary {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

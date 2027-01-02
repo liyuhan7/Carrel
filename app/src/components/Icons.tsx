@@ -453,3 +453,21 @@ export function IconPaneCollapse (props: IconProps) {
     </Svg>
   )
 }
+
+export function IconImport (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M8 2.5v7.2M5.2 7.1 8 9.9l2.8-2.8" />
+      <path d="M3 10.6v1.6a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3v-1.6" />
+    </Svg>
+  )
+}
+
+export function IconExport (props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M8 9.7V2.5M5.2 5.1 8 2.3l2.8 2.8" />
+      <path d="M3 10.6v1.6a1.3 1.3 0 0 0 1.3 1.3h7.4a1.3 1.3 0 0 0 1.3-1.3v-1.6" />
+    </Svg>
+  )
+}

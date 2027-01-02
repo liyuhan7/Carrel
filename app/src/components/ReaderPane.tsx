@@ -17,6 +17,7 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconClose,
+  IconLibrary,
   IconMinus,
   IconPaneCollapse,
   IconPlus,
@@ -113,6 +114,7 @@ export function ReaderPane ({
   const closeTab = useStore((s) => s.closeTab)
   const openFile = useStore((s) => s.openFile)
   const importDialog = useStore((s) => s.importDialog)
+  const importFolderDialog = useStore((s) => s.importFolderDialog)
   const setReaderPanel = useStore((s) => s.setReaderPanel)
   const setZoom = useStore((s) => s.setZoom)
   const convertingFiles = useStore((s) => s.convertingFiles)
@@ -763,6 +765,14 @@ export function ReaderPane ({
             <IconPlus size={14} />
             <span className="menu-name">导入本地资料</span>
             <span className="menu-meta">Ctrl+O</span>
+          </button>
+          <button
+            type="button"
+            className="menu-item reader-add-import"
+            onClick={() => void importFolderDialog(activeCourse?.id ?? null)}
+          >
+            <IconLibrary size={14} />
+            <span className="menu-name">导入本地文件夹</span>
           </button>
         </Popover>
         <button

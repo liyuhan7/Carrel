@@ -97,6 +97,9 @@
 }
 .note-tab-close:hover { background: var(--surface-3); color: var(--ink-2); }
 .note-tab-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: var(--compact-height);
   min-width: var(--compact-height);
   padding: 0;
@@ -107,6 +110,33 @@
   color: var(--muted);
 }
 .note-tab-add:hover { background: var(--bg-hover); color: var(--ink); }
+.note-add-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.note-add-empty {
+  color: var(--faint);
+  font-weight: 400;
+}
+.note-add-item.is-active {
+  background: var(--brand-soft);
+  color: var(--brand-primary);
+  font-weight: 500;
+}
+.note-add-menu .menu-item {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.note-add-menu .menu-item .ui-icon {
+  flex: none;
+}
+.note-add-menu .menu-item .menu-name {
+  flex: 1;
+  text-align: left;
+}
+.note-add-menu .menu-item .menu-meta {
+  margin-left: auto;
+}
 
 .note-course-hint {
   display: flex;

@@ -29,9 +29,22 @@ function LibraryImportDialog ({ paths, onClose }: { paths: string[]; onClose: ()
     if (paths.length) void state.importPaths(paths, courseId)
     else void state.importDialog(courseId)
   }
+  const startFolderImport = () => {
+    onClose()
+    void useStore.getState().importFolderDialog(courseId)
+  }
   return (
-    <ActionDialog title="导入资料" action={paths.length ? `导入 ${paths.length} 份资料` : '选择文件'}
-      onClose={onClose} onConfirm={startImport}>
+    <ActionDialog
+      title="导入资料"
+      action={paths.length ? `导入 ${paths.length} 项` : '选择文件'}
+      extraAction={!paths.length ? (
+        <button type="button" className="btn action-extra" onClick={startFolderImport}>
+          选择文件夹
+        </button>
+      ) : undefined}
+      onClose={onClose}
+      onConfirm={startImport}
+    >
       <label className="field">
         <span>导入到课程</span>
         <Select data-dialog-input className="note-course-select" value={courseId ?? ''}
@@ -256,7 +269,7 @@ export default function App () {
       }} />}
       <NewNoteDialog />
       {libraryImport && <LibraryImportDialog paths={libraryImport} onClose={() => setLibraryImport(null)} />}
-      {dragging && <div className="drop-hint" role="status">松开鼠标导入文件</div>}
+      {dragging && <div className="drop-hint" role="status">松开鼠标导入资料或文件夹</div>}
       {settingsOpen && <SettingsModal />}
       {/* >>> integration:unified-content-index */}
       <SearchPanel />

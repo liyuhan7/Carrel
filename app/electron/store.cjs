@@ -289,9 +289,12 @@ async function saveNoteImage (bytes, mime) {
   if (buf.byteLength === 0 || buf.byteLength > 20 * 1024 * 1024) {
     throw new Error('图片大小超出限制（最大 20 MB）')
   }
-  const suffix = crypto.randomBytes(4).toString('hex')
-  const assetId = `img-${Date.now()}-${suffix}.${ext}`
-  await fsp.writeFile(path.join(noteAssetsDir(), assetId), buf)
+  const digest = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16)
+  const assetId = `img-${digest}.${ext}`
+  const target = path.join(noteAssetsDir(), assetId)
+  if (!fs.existsSync(target)) {
+    await fsp.writeFile(target, buf)
+  }
   return { assetId, url: `note-asset:${assetId}` }
 }
 

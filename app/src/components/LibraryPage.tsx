@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { documentResourceId, useStore } from '../store'
 import type { FileKind, FileRec } from '../types'
-import { compareFileNames, displayFileName, formatBytes, formatTime } from '../lib/format'
+import { displayFileName, formatBytes, formatTime } from '../lib/format'
+import { reorderIds, sortFiles } from '../courses/order'
+import { useDragReorder } from './useDragReorder'
 import { isPagedFile } from '../lib/office'
 import { readingProgress } from '../reader/readingProgress'
 import { clampPage } from '../reader/readingState'
@@ -180,25 +182,39 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
   const fileTrash = useStore(s => s.fileTrash)
   const restoreFile = useStore(s => s.restoreFile)
   const setFileCourse = useStore(s => s.setFileCourse)
+  const libraryFileOrder = useStore(s => s.libraryFileOrder)
+  const reorderLibraryFiles = useStore(s => s.reorderLibraryFiles)
   const { query, type, course, favoritesOnly, sort, selectedId, layout } = useStore(s => s.library)
   const updateLibrary = useStore(s => s.updateLibrary)
   const [trashing, setTrashing] = useState<FileRec>()
   const list = useRef<HTMLDivElement>(null)
 
+  const orderedFiles = useMemo(() => sortFiles(files, sort, libraryFileOrder), [files, sort, libraryFileOrder])
+
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
-    return files
-      .filter((file) =>
-        (!favoritesOnly || file.favorite) &&
-        (type === 'all' || file.kind === type) &&
-        matchesCourse(course, file.courseId) &&
-        (!keyword || file.name.toLowerCase().includes(keyword))
-      )
-      .sort((a, b) => (sort === 'name' ? compareFileNames(a.name, b.name) : b.lastOpenedAt - a.lastOpenedAt))
-  }, [files, query, type, course, favoritesOnly, sort])
+    return orderedFiles.filter((file) =>
+      (!favoritesOnly || file.favorite) &&
+      (type === 'all' || file.kind === type) &&
+      matchesCourse(course, file.courseId) &&
+      (!keyword || file.name.toLowerCase().includes(keyword))
+    )
+  }, [orderedFiles, query, type, course, favoritesOnly])
 
+  const fullFileIds = useMemo(() => orderedFiles.map((file) => file.id), [orderedFiles])
+  const visibleFileIds = useMemo(() => filtered.map((file) => file.id), [filtered])
+  const drag = useDragReorder({
+    ids: visibleFileIds,
+    orientation: layout,
+    onReorder: (fromId, toId, placement) => {
+      const next = reorderIds(fullFileIds, visibleFileIds, fromId, toId, placement)
+      if (next !== fullFileIds) reorderLibraryFiles(next)
+    }
+  })
+
+  const displayFiles = drag.orderItems(filtered, (file) => file.id)
   const noFavorites = favoritesOnly && filtered.length === 0 && !files.some(file => file.favorite)
-  const selected = filtered.find((file) => file.id === selectedId) ?? filtered[0] ?? null
+  const selected = displayFiles.find((file) => file.id === selectedId) ?? displayFiles[0] ?? null
 
   function changeLayout (next: typeof layout) {
     if (next === layout) return
@@ -258,6 +274,7 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
                 <Select value={sort} onChange={event => updateLibrary({ sort: event.target.value as typeof sort })} aria-label="排序方式">
                   <option value="name">名称</option>
                   <option value="opened">最近打开</option>
+                  <option value="manual">手动排序</option>
                 </Select>
               </div>
               <div className="lib-views" role="group" aria-label="资料视图">
@@ -275,12 +292,22 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
                 }}>清除筛选</button>
               </div>
             ) : (
-              <div className={`library-list is-${layout}`} role="region" aria-label="资料列表" ref={list} tabIndex={0}>
-                {layout === 'grid' ? filtered.map(file => {
+              <div
+                className={`library-list is-${layout}`}
+                role="region"
+                aria-label="资料列表"
+                ref={(node) => {
+                  list.current = node
+                  drag.containerRef.current = node
+                }}
+                tabIndex={0}
+              >
+                {layout === 'grid' ? displayFiles.map(file => {
                   const owner = courses.find(item => item.id === file.courseId)
                   const active = selected.id === file.id
+                  const dragProps = drag.getItemProps(file.id)
                   return (
-                    <article key={file.id} className={`lib-file${active ? ' is-selected' : ''}`}>
+                    <article key={file.id} className={`lib-file${active ? ' is-selected' : ''}`} {...dragProps}>
                       <div className="lib-stage">
                         <FilePreview file={file} width={240} fill />
                         {active && <span className="lib-check"><IconCheck size={14} /></span>}
@@ -315,8 +342,11 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {filtered.map(file => (
+                      {displayFiles.map(file => {
+                        const dragProps = drag.getItemProps(file.id)
+                        return (
                         <tr key={file.id} className={selected.id === file.id ? 'is-selected' : undefined}
+                          {...dragProps}
                           onClick={() => { if (selected.id !== file.id) updateLibrary({ selectedId: file.id }) }}
                           onDoubleClick={event => {
                             if ((event.target as HTMLElement).closest('select, .popover-wrap, .row-actions')) return
@@ -340,7 +370,8 @@ export function LibraryPage ({ onImport }: { onImport: () => void }) {
                             <FileActions file={file} />
                           </td>
                         </tr>
-                      ))}
+                        )
+                      })}
                     </tbody>
                   </table>
                 )}

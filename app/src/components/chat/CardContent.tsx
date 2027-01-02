@@ -7,7 +7,7 @@ import { renderAnswer, renderAnswerInline, renderNote, renderNoteInline } from '
 type CitationIndex = ReturnType<typeof citationIndex>
 
 export interface RenderContext {
-  mode?: 'chat' | 'note'
+  mode?: 'chat' | 'note' | 'print'
   citations: Citation[]
   docRegistry: DocManifestEntry[]
   index?: CitationIndex
@@ -17,7 +17,7 @@ export interface RenderContext {
 
 export function RichBlock ({ text, ctx }: { text: string; ctx: RenderContext }) {
   const html = useMemo(
-    () => ctx.mode === 'note'
+    () => (ctx.mode === 'note' || ctx.mode === 'print')
       ? renderNote(text, ctx.noteEnv)
       : renderAnswer(text, ctx.citations, ctx.docRegistry, ctx.index),
     [text, ctx.mode, ctx.noteEnv, ctx.citations, ctx.docRegistry, ctx.index]
@@ -27,7 +27,7 @@ export function RichBlock ({ text, ctx }: { text: string; ctx: RenderContext }) 
 
 export function RichInline ({ text, ctx }: { text: string; ctx: RenderContext }) {
   const html = useMemo(
-    () => ctx.mode === 'note'
+    () => (ctx.mode === 'note' || ctx.mode === 'print')
       ? renderNoteInline(text, ctx.noteEnv)
       : renderAnswerInline(text, ctx.citations, ctx.docRegistry, ctx.index),
     [text, ctx.mode, ctx.noteEnv, ctx.citations, ctx.docRegistry, ctx.index]

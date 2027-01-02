@@ -1,11 +1,13 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { openNewNote } from '../notes/openNote'
+import { importMarkdownPaths, pickAndImportNotes } from '../notes/transferActions'
 import { useStore } from '../store'
 import { NoteEditor } from './NoteEditor'
+import { NoteExportDialog } from './NoteExportDialog'
 import { CourseFilter } from './CourseFilter'
 import { matchesCourse } from '../courses/classification'
 import { RecoveryMenu } from './RecoveryMenu'
-import { IconSearch } from './Icons'
+import { IconExport, IconImport, IconSearch } from './Icons'
 import './notesPage.css'
 import { formatTime, plainExcerpt, truncate } from '../lib/format'
 import { courseNameOf } from './CourseSelect'
@@ -22,13 +24,55 @@ export function NotesPage () {
   const restoreNote = useStore((s) => s.restoreNote)
   const { query, course } = useStore(s => s.noteFilter)
   const updateFilter = useStore(s => s.updateNoteFilter)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
+
+  const defaultCourseId = courses.find(item => item.id === course)?.id ?? null
 
   const newNote = useCallback(() => openNewNote({
-    courseId: courses.find(item => item.id === course)?.id ?? null,
+    courseId: defaultCourseId,
     onCreated: (_, courseId) => {
       updateFilter({ query: '', course: matchesCourse(course, courseId) ? course : 'all' })
     }
-  }), [courses, course, updateFilter])
+  }), [defaultCourseId, course, updateFilter])
+
+  const handleImport = useCallback(() => {
+    void pickAndImportNotes({
+      courseId: defaultCourseId,
+      onImported: (_ids, firstCourseId) => {
+        updateFilter({ query: '', course: matchesCourse(course, firstCourseId) ? course : 'all' })
+      }
+    })
+  }, [defaultCourseId, course, updateFilter])
+
+  const handleDragOver = useCallback((event: DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    if (!dragOver) setDragOver(true)
+  }, [dragOver])
+
+  const handleDragLeave = useCallback((event: DragEvent<HTMLElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+    setDragOver(false)
+  }, [])
+
+  const handleDrop = useCallback((event: DragEvent<HTMLElement>) => {
+    event.preventDefault()
+    setDragOver(false)
+    const dropped = Array.from(event.dataTransfer.files)
+    if (!dropped.length) return
+    const paths = dropped
+      .map((file) => window.cs?.pathForFile?.(file) || '')
+      .filter(Boolean)
+    if (!paths.length) return
+    void importMarkdownPaths(paths, {
+      courseId: defaultCourseId,
+      onImported: (_ids, firstCourseId) => {
+        updateFilter({ query: '', course: matchesCourse(course, firstCourseId) ? course : 'all' })
+      }
+    })
+  }, [defaultCourseId, course, updateFilter])
 
   const selected = notes.find(note => note.id === activeNoteId) ?? notes[0]
   const filtered = useMemo(() => {
@@ -38,7 +82,7 @@ export function NotesPage () {
         matchesCourse(course, note.courseId) &&
         (!keyword || note.title.toLowerCase().includes(keyword) || note.body.toLowerCase().includes(keyword))
       )
-      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.updatedAt - a.updatedAt)
   }, [notes, query, course])
   const clearFilter = useCallback(() => updateFilter({ course: 'all', query: '' }), [updateFilter])
 
@@ -60,7 +104,23 @@ export function NotesPage () {
       <NoteModuleHost onNewNote={newNote} />
       {/* <<< integration:note-capture-editing */}
       <div className="notes-layout">
-        <aside className="notes-list">
+        {exportOpen && (
+          <NoteExportDialog
+            target={{
+              kind: 'batch',
+              initialScope: filtered.length > 0 && filtered.length < notes.length ? 'filtered' : 'all',
+              initialCourseId: defaultCourseId,
+              filteredIds: filtered.map((n) => n.id)
+            }}
+            onClose={() => setExportOpen(false)}
+          />
+        )}
+        <aside
+          className={`notes-list${dragOver ? ' is-drop-target' : ''}`}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
           <header className="page-head">
             <h1>笔记</h1>
             <button type="button" className="btn btn-primary" aria-haspopup="dialog" aria-label="新建笔记" onClick={newNote}>
@@ -137,6 +197,29 @@ export function NotesPage () {
                 restoreNote(id)
               }}
             />
+            <div className="notes-footer-actions">
+              <button
+                type="button"
+                className="btn notes-footer-btn icon-label"
+                title="导入 Markdown 笔记"
+                aria-label="导入笔记"
+                onClick={handleImport}
+              >
+                <IconImport size={14} />
+                <span>导入</span>
+              </button>
+              <button
+                type="button"
+                className="btn notes-footer-btn icon-label"
+                title="批量导出笔记"
+                aria-label="批量导出笔记"
+                disabled={notes.length === 0}
+                onClick={() => setExportOpen(true)}
+              >
+                <IconExport size={14} />
+                <span>导出</span>
+              </button>
+            </div>
           </div>
         </aside>
 
@@ -153,7 +236,11 @@ export function NotesPage () {
           ) : (
             <div className="empty-block">
               <h2>还没有笔记</h2>
-              <p>新建一篇笔记，或在阅读资料时选中文字加入笔记。</p>
+              <p>新建或导入一篇笔记，或在阅读资料时选中文字加入笔记。</p>
+              <div className="row">
+                <button type="button" className="btn btn-primary" aria-haspopup="dialog" onClick={newNote}>新建笔记</button>
+                <button type="button" className="btn" onClick={handleImport}>导入笔记</button>
+              </div>
             </div>
           )}
         </section>

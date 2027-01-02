@@ -172,7 +172,8 @@ app.whenReady().then(async () => {
   await wait(80)
   const message = await run('return store.getState().messages[0]')
   assert.equal(message.status, 'done')
-  assert.equal(message.reasoning, undefined)
+  assert.equal(message.reasoning, '内部推理')
+  assert.doesNotMatch(await run("return document.querySelector('.chat').innerText"), /内部推理|carrel-ui/)
   assert.equal(message.content.match(/carrel-ui/g).length, 2)
   assert.match(message.content, /- \[ \] 手算/)
   const recap = '**问答整理**\n\n**Q1：如何确定目标？**  \n通过视线定位。[[c3]]\n\n**Q2：如何确认？**\n捏合手指。'

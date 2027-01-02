@@ -100,14 +100,15 @@ function ComparisonWidget ({ spec, ctx }: { spec: ComparisonBlock; ctx: RenderCo
 }
 
 function StepsWidget ({ spec, ctx }: { spec: StepsBlock; ctx: RenderContext }) {
+  const isPrint = ctx.mode === 'print'
   const initialExpanded = () => {
-    if (spec.defaultExpanded === 'all' || spec.steps.length <= 2) {
+    if (isPrint || spec.defaultExpanded === 'all' || spec.steps.length <= 2) {
       return new Set(spec.steps.map((_, idx) => idx))
     }
     return new Set([0])
   }
   const [expanded, setExpanded] = useState<Set<number>>(initialExpanded)
-  const allOpen = expanded.size === spec.steps.length
+  const allOpen = isPrint || expanded.size === spec.steps.length
 
   const toggleStep = (index: number) => {
     setExpanded((prev) => {
@@ -138,23 +139,25 @@ function StepsWidget ({ spec, ctx }: { spec: StepsBlock; ctx: RenderContext }) {
         <strong className="iui-title">{spec.title || '分步推导'}</strong>
         <div className="iui-controls">
           <span className="iui-count">{spec.steps.length} 步</span>
-          <button type="button" className="iui-chip-btn" onClick={toggleAll}>
-            {allOpen ? '仅看首步' : '全部展开'}
-          </button>
+          {!isPrint ? (
+            <button type="button" className="iui-chip-btn" onClick={toggleAll}>
+              {allOpen ? '仅看首步' : '全部展开'}
+            </button>
+          ) : null}
           <CaptureCardButton spec={spec} onCapture={ctx.onCaptureCard} />
         </div>
       </div>
       <ol className="iui-step-list">
         {spec.steps.map((step, index) => {
-          const isOpen = expanded.has(index)
-          const hasNext = index + 1 < spec.steps.length && !expanded.has(index + 1)
+          const isOpen = isPrint || expanded.has(index)
+          const hasNext = !isPrint && index + 1 < spec.steps.length && !expanded.has(index + 1)
           return (
             <li key={index} className={`iui-step-item${isOpen ? ' is-open' : ''}`}>
               <button
                 type="button"
                 className="iui-step-trigger"
                 aria-expanded={isOpen}
-                onClick={() => toggleStep(index)}
+                onClick={() => !isPrint && toggleStep(index)}
               >
                 <span className="iui-step-num" aria-hidden="true">{index + 1}</span>
                 <span className="iui-step-heading">
@@ -163,7 +166,7 @@ function StepsWidget ({ spec, ctx }: { spec: StepsBlock; ctx: RenderContext }) {
                     <span className="iui-step-summary"><RichInline text={step.summary} ctx={ctx} /></span>
                   ) : null}
                 </span>
-                <IconDisclosure size={13} expanded={isOpen} className="iui-step-caret" />
+                {!isPrint ? <IconDisclosure size={13} expanded={isOpen} className="iui-step-caret" /> : null}
               </button>
               {isOpen ? (
                 <div className="iui-step-body">
@@ -190,6 +193,28 @@ function TabsWidget ({ spec, ctx }: { spec: TabsBlock; ctx: RenderContext }) {
   const [active, setActive] = useState(0)
   const safeActive = Math.min(active, spec.tabs.length - 1)
   const current = spec.tabs[safeActive]
+
+  if (ctx.mode === 'print') {
+    return (
+      <section className="iui-card iui-tabs iui-print-tabs" aria-label={spec.title || '多视角解析'}>
+        {spec.title ? (
+          <div className="iui-head">
+            <strong className="iui-title">{spec.title}</strong>
+          </div>
+        ) : null}
+        <div className="iui-print-tab-list">
+          {spec.tabs.map((tab, idx) => (
+            <div key={idx} className="iui-print-tab-item">
+              <div className="iui-print-tab-label">{tab.label}</div>
+              <div className="iui-tab-panel">
+                <RichBlock text={tab.content} ctx={ctx} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+    )
+  }
 
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, idx: number) => {
     if (event.key === 'ArrowRight') {
@@ -262,7 +287,7 @@ export function IntelligentUiWidget ({
   ...interaction
 }: Interaction & {
   spec: IntelligentUiBlock
-  mode?: 'chat' | 'note'
+  mode?: 'chat' | 'note' | 'print'
   citations?: Citation[]
   docRegistry?: DocManifestEntry[]
   index?: CitationIndex

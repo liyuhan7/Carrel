@@ -15,15 +15,16 @@ export interface Interaction {
 type Props<T extends LearningCard['type']> = { spec: Extract<LearningCard, { type: T }>; ctx: RenderContext }
 
 function Timeline ({ spec, ctx }: Props<'timeline'>) {
+  const isPrint = ctx.mode === 'print'
   const [open, setOpen] = useState([0])
-  const all = open.length === spec.events.length
+  const all = isPrint || open.length === spec.events.length
   return <>
     <div className="learn-events">
       {spec.events.map((event, i) => {
-        const expanded = open.includes(i)
+        const expanded = isPrint || open.includes(i)
         return <div key={i} className={expanded ? 'event active' : 'event'}>
-          <button aria-expanded={expanded} onClick={() => setOpen(expanded ? open.filter(n => n !== i) : [...open, i])}>
-            <span>{event.date}</span><strong>{event.title}</strong><span aria-hidden>{expanded ? '−' : '+'}</span>
+          <button aria-expanded={expanded} onClick={() => !isPrint && setOpen(expanded ? open.filter(n => n !== i) : [...open, i])}>
+            <span>{event.date}</span><strong>{event.title}</strong>{!isPrint && <span aria-hidden>{expanded ? '−' : '+'}</span>}
           </button>
           {expanded && <div className="learn-reveal">
             <RichBlock text={event.detail} ctx={ctx} />
@@ -32,9 +33,11 @@ function Timeline ({ spec, ctx }: Props<'timeline'>) {
         </div>
       })}
     </div>
-    <button className="learn-link" onClick={() => setOpen(all ? [] : spec.events.map((_, i) => i))}>
-      {all ? '全部收起' : '全部展开'}
-    </button>
+    {!isPrint && (
+      <button className="learn-link" onClick={() => setOpen(all ? [] : spec.events.map((_, i) => i))}>
+        {all ? '全部收起' : '全部展开'}
+      </button>
+    )}
   </>
 }
 
@@ -110,10 +113,21 @@ function Diagram ({ spec, ctx }: Props<'diagram'>) {
         })}
       </svg>
     </div>
-    <div key={active.label} className="learn-feedback learn-reveal" role="status">
-      <strong>{active.label}</strong>
-      <RichBlock text={[active.detail, active.source].filter(Boolean).join(' ')} ctx={ctx} />
-    </div>
+    {ctx.mode === 'print' ? (
+      <div className="learn-print-nodes">
+        {nodes.map((n) => (
+          <div key={n.label} className="learn-feedback learn-print-node">
+            <strong>{n.label}</strong>
+            <RichBlock text={[n.detail, n.source].filter(Boolean).join(' ')} ctx={ctx} />
+          </div>
+        ))}
+      </div>
+    ) : (
+      <div key={active.label} className="learn-feedback learn-reveal" role="status">
+        <strong>{active.label}</strong>
+        <RichBlock text={[active.detail, active.source].filter(Boolean).join(' ')} ctx={ctx} />
+      </div>
+    )}
   </>
 }
 
@@ -167,23 +181,55 @@ function Meter ({ total, count, label }: { total: number; count: number; label: 
 }
 
 function Checklist ({ spec, ctx, progress, onProgress }: Props<'checklist'> & Interaction) {
+  const isPrint = ctx.mode === 'print'
   const [pending, setPending] = useState(false)
   const checked = progress?.checked ?? []
   return <>
     <Meter label="已完成" count={checked.length} total={spec.items.length} />
     <div>{spec.items.map((item, i) => {
       const done = checked.includes(i)
-      return <div key={i} hidden={pending && done} className="learn-task">
-        <input type="checkbox" aria-label={stripInlineMarkers(item.title)} checked={done}
-          onChange={() => onProgress({ checked: done ? checked.filter(n => n !== i) : [...checked, i] })} />
+      return <div key={i} hidden={!isPrint && pending && done} className="learn-task">
+        <input type="checkbox" aria-label={stripInlineMarkers(item.title)} checked={done} readOnly={isPrint}
+          onChange={() => !isPrint && onProgress({ checked: done ? checked.filter(n => n !== i) : [...checked, i] })} />
         <div><RichInline text={item.title} ctx={ctx} />
           {item.detail && <RichBlock text={item.detail} ctx={ctx} />}</div>
       </div>
     })}</div>
-    {pending && checked.length === spec.items.length && <span role="status">全部完成</span>}
-    <button className="learn-link" aria-pressed={pending} onClick={() => setPending(!pending)}>
-      {pending ? '显示全部' : '只看未完成'}
-    </button>
+    {!isPrint && pending && checked.length === spec.items.length && <span role="status">全部完成</span>}
+    {!isPrint && (
+      <button className="learn-link" aria-pressed={pending} onClick={() => setPending(!pending)}>
+        {pending ? '显示全部' : '只看未完成'}
+      </button>
+    )}
+  </>
+}
+
+function PrintFlashcards ({ spec, ctx, progress }: Props<'flashcards'> & Interaction) {
+  const marks = progress?.marks ?? []
+  const known = marks.filter((m) => m === 'known').length
+  return <>
+    {known > 0 ? <Meter label="已掌握" total={spec.cards.length} count={known} /> : null}
+    <div className="learn-qa learn-print-qa">
+      {spec.cards.map((c, i) => {
+        const mark = marks[i]
+        return (
+          <div key={i} className="learn-print-qa-item">
+            <div className="learn-print-qa-head">
+              <span className="learn-print-num">{i + 1}</span>
+              <div className="learn-print-front"><RichInline text={c.front} ctx={ctx} /></div>
+              {mark ? (
+                <span className={`learn-print-badge is-${mark}`}>
+                  {mark === 'known' ? '已掌握' : '再复习'}
+                </span>
+              ) : null}
+            </div>
+            <div className="learn-print-back">
+              <RichBlock text={c.back} ctx={ctx} />
+            </div>
+          </div>
+        )
+      })}
+    </div>
   </>
 }
 
@@ -316,6 +362,40 @@ function Quiz ({ spec, ctx, progress, onProgress, onAsk }: Props<'quiz'> & Inter
   </>
 }
 
+function PrintQuiz ({ spec, ctx, progress }: Props<'quiz'> & Interaction) {
+  const answers = progress?.answers ?? []
+  return (
+    <div className="learn-print-quiz">
+      {spec.questions.map((q, i) => {
+        const choice = answers[i]
+        return (
+          <div key={i} className="learn-print-q">
+            <div className="learn-print-q-title">
+              <span className="learn-print-num">{i + 1}</span>
+              <RichBlock text={q.question} ctx={ctx} />
+            </div>
+            <div className="learn-options">
+              {q.options.map((option, n) => {
+                const result = n === q.answer ? 'right' : choice === n ? 'wrong' : ''
+                return (
+                  <div key={n} className={'learn-choice ' + result}>
+                    <span aria-hidden>{String.fromCharCode(65 + n) + (result === 'right' ? ' ✓' : result === 'wrong' ? ' ×' : '')}</span>
+                    <div><RichInline text={option} ctx={ctx} /></div>
+                  </div>
+                )
+              })}
+            </div>
+            <div className="learn-feedback">
+              <strong>正确答案：{String.fromCharCode(65 + q.answer)}</strong>
+              {q.explanation ? <RichBlock text={q.explanation} ctx={ctx} /> : null}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function LearningWidget ({ spec, ctx, ...interaction }: { spec: LearningCard; ctx: RenderContext } & Interaction) {
   function body () {
     switch (spec.type) {
@@ -324,10 +404,14 @@ export function LearningWidget ({ spec, ctx, ...interaction }: { spec: LearningC
       case 'prompt-form': return <PromptForm spec={spec} ctx={ctx} {...interaction} />
       case 'pros-cons': return <Tradeoffs spec={spec} ctx={ctx} />
       case 'checklist': return <Checklist spec={spec} ctx={ctx} {...interaction} />
-      case 'flashcards': return spec.view === 'list'
-        ? <QuestionDeck spec={spec} ctx={ctx} {...interaction} />
-        : <Flashcards spec={spec} ctx={ctx} {...interaction} />
-      case 'quiz': return <Quiz spec={spec} ctx={ctx} {...interaction} />
+      case 'flashcards': return ctx.mode === 'print'
+        ? <PrintFlashcards spec={spec} ctx={ctx} {...interaction} />
+        : spec.view === 'list'
+          ? <QuestionDeck spec={spec} ctx={ctx} {...interaction} />
+          : <Flashcards spec={spec} ctx={ctx} {...interaction} />
+      case 'quiz': return ctx.mode === 'print'
+        ? <PrintQuiz spec={spec} ctx={ctx} {...interaction} />
+        : <Quiz spec={spec} ctx={ctx} {...interaction} />
       case 'formula': return <Formula spec={spec} ctx={ctx} />
       case 'chart': return <Chart spec={spec} ctx={ctx} />
       case 'simulator': return <Simulator spec={spec} ctx={ctx} {...interaction} />

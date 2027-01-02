@@ -90,6 +90,23 @@
 .library-desk .library-table .name-cell:focus-visible .name { white-space: normal; overflow-wrap: anywhere; }
 .library-desk .library-table td { white-space: nowrap; }
 .library-desk .library-table tbody tr { cursor: pointer; user-select: none; }
+.library-desk .library-table tbody tr[data-dragging="true"] {
+  outline: 1.5px dashed color-mix(in srgb, var(--brand-primary) 56%, transparent);
+  outline-offset: -3px;
+  background: color-mix(in srgb, var(--brand-soft) 52%, transparent);
+}
+.library-desk .library-table tbody tr[data-dragging="true"]:hover {
+  background: color-mix(in srgb, var(--brand-soft) 52%, transparent);
+}
+.library-desk .library-table tbody tr[data-dragging="true"] td {
+  color: transparent !important;
+  background: transparent;
+  border-bottom-color: transparent;
+}
+.library-desk .library-table tbody tr[data-dragging="true"] td > * {
+  opacity: 0;
+  pointer-events: none;
+}
 .library-desk .library-table .is-selected td:first-child { box-shadow: inset 3px 0 var(--brand-primary); }
 .library-desk .library-list.is-grid {
   display: grid;
@@ -103,6 +120,16 @@
   scroll-padding-top: 8px;
 }
 .lib-file { min-width: 0; position: relative; user-select: none; }
+.lib-file[data-dragging="true"] > :not(.lib-stage),
+.lib-file[data-dragging="true"] .lib-stage > * {
+  opacity: 0;
+  pointer-events: none;
+}
+.lib-file[data-dragging="true"] .lib-stage {
+  border: 1.5px dashed color-mix(in srgb, var(--brand-primary) 56%, transparent);
+  background: color-mix(in srgb, var(--brand-soft) 52%, transparent);
+  box-shadow: none;
+}
 .lib-stage {
   height: var(--lib-stage);
   position: relative;

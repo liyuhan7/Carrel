@@ -97,6 +97,7 @@ interface RenderEnv {
   headings: HeadingItem[]
   seen: Map<string, number>
   note?: boolean
+  exportPdf?: boolean
 }
 
 const docMd: MarkdownIt = new MarkdownIt({
@@ -170,6 +171,17 @@ const defaultImageRule =
 docMd.renderer.rules.image = (tokens, idx, options, env, self) => {
   const token = tokens[idx]
   const src = token.attrGet('src') ?? ''
+  if (env?.exportPdf) {
+    if (/^note-asset:[a-z0-9._-]+$/i.test(src)) {
+      const assetId = src.slice('note-asset:'.length)
+      const alt = docMd.utils.escapeHtml(token.content || '笔记图片')
+      return `<img data-note-asset="${assetId}" alt="${alt}" />`
+    }
+    if (!/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(src)) {
+      return `<span class="note-image-unavailable">${docMd.utils.escapeHtml(token.content || '图片')}（外部图片未内嵌）</span>`
+    }
+    return defaultImageRule(tokens, idx, options, env, self)
+  }
   if (env?.note && !/^note-asset:[\w.-]+$/.test(src) && !/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(src)) {
     return `<span class="note-image-unavailable">${docMd.utils.escapeHtml(token.content || '图片')}（未加载外部图片）</span>`
   }
@@ -181,6 +193,16 @@ docMd.renderer.rules.image = (tokens, idx, options, env, self) => {
   if (ref) token.attrSet('title', '回到课件框选位置')
   const html = defaultImageRule(tokens, idx, options, env, self)
   return ref ? '<a class="region-image-link" data-ref="' + ref + '" href="#">' + html + '</a>' : html
+}
+
+const defaultTextRule =
+  docMd.renderer.rules.text ??
+  ((tokens, idx) => docMd.utils.escapeHtml(tokens[idx].content))
+
+docMd.renderer.rules.text = (tokens, idx, options, env, self) => {
+  const html = defaultTextRule(tokens, idx, options, env, self)
+  if (!env?.exportPdf) return html
+  return html.replace(/\[\^(\d+)\]/g, '<sup class="print-fn-ref">[$1]</sup>')
 }
 
 const defaultLinkOpen =
@@ -233,10 +255,15 @@ export function renderMarkdownDocument (raw: string): RenderedMarkdownDoc {
 function sanitizeMarkdown (unsafeHtml: string): string {
   return typeof window !== 'undefined'
       ? DOMPurify.sanitize(unsafeHtml, {
-          ADD_TAGS: ['input', 'math', 'semantics', 'mrow', 'mi', 'mo', 'mn', 'msup', 'msub', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'mtable', 'mtr', 'mtd', 'mtext', 'mspace', 'annotation', 'mover', 'munder', 'munderover'],
-          ADD_ATTR: ['data-local-src', 'target', 'rel', 'checked', 'disabled', 'type', 'xmlns', 'encoding', 'mathvariant', 'stretchy', 'fence', 'separator', 'lspace', 'rspace', 'aria-hidden', 'style']
+          ADD_TAGS: ['input', 'section', 'math', 'semantics', 'mrow', 'mi', 'mo', 'mn', 'msup', 'msub', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'mtable', 'mtr', 'mtd', 'mtext', 'mspace', 'annotation', 'mover', 'munder', 'munderover'],
+          ADD_ATTR: ['data-local-src', 'data-note-asset', 'target', 'rel', 'checked', 'disabled', 'type', 'xmlns', 'encoding', 'mathvariant', 'stretchy', 'fence', 'separator', 'lspace', 'rspace', 'aria-hidden', 'style']
         })
       : unsafeHtml
+}
+
+export function renderExportNoteHtml (raw: string): string {
+  const env: RenderEnv = { headings: [], seen: new Map(), note: true, exportPdf: true }
+  return sanitizeMarkdown(noteMd.render(raw, env))
 }
 
 // Share the document parser and plugins, but keep raw HTML literal in notes,

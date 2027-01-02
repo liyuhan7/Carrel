@@ -28,6 +28,32 @@ function MathLine ({ latex, symbol, inline = false }: { latex: string; symbol?: 
 
 export function Formula ({ spec, ctx }: Props<'formula'>) {
   const [selected, setSelected] = useState(0)
+  if (ctx.mode === 'print') {
+    return <>
+      <MathLine latex={spec.latex} />
+      <div className="learn-print-symbols">
+        {spec.symbols.map((part, i) => (
+          <div key={i} className="learn-reveal learn-print-symbol">
+            <div className="learn-print-symbol-head">
+              <MathLine latex={part.symbol} inline />
+              <strong>{part.name}</strong>
+            </div>
+            <RichBlock text={part.meaning} ctx={ctx} />
+            {part.unit && <div>单位　<RichInline text={part.unit} ctx={ctx} /></div>}
+            {part.range && <div>范围　<RichInline text={part.range} ctx={ctx} /></div>}
+            {part.intuition && <div className="learn-impact"><RichInline text={part.intuition} ctx={ctx} /></div>}
+          </div>
+        ))}
+      </div>
+      {spec.boundary && (
+        <div className="learn-print-boundary">
+          <strong>适用条件</strong>
+          <RichBlock text={spec.boundary} ctx={ctx} />
+        </div>
+      )}
+      {spec.source && <RichInline text={spec.source} ctx={ctx} />}
+    </>
+  }
   const part = spec.symbols[selected] ?? spec.symbols[0]
   return <>
     <MathLine latex={spec.latex} symbol={part.symbol} />
@@ -119,10 +145,13 @@ function Plot ({ data, kind }: { data: PlotData; kind: 'bar' | 'line' }) {
 
 export function Chart ({ spec, ctx }: Props<'chart'>) {
   const [mode, setMode] = useState<'bar' | 'line' | 'table'>(spec.kind)
+  const isPrint = ctx.mode === 'print'
   return <>
-    <div className="iui-seg">{(['bar','line','table'] as const).map((key, i) =>
-      <button key={key} aria-pressed={key === mode} className={'iui-seg-btn' + (mode === key ? ' is-active' : '')}
-        onClick={() => setMode(key)}>{['柱状图','折线图','数据表'][i]}</button>)}</div>
+    {!isPrint && (
+      <div className="iui-seg">{(['bar','line','table'] as const).map((key, i) =>
+        <button key={key} aria-pressed={key === mode} className={'iui-seg-btn' + (mode === key ? ' is-active' : '')}
+          onClick={() => setMode(key)}>{['柱状图','折线图','数据表'][i]}</button>)}</div>
+    )}
     {mode === 'table' ? <div className="md-table-wrap"><table>
       <thead><tr><th>{spec.axis || '项目'}</th>{spec.series.map((s,i) =>
         <th key={i}>{s.label}{spec.unit && ' (' + spec.unit + ')'}</th>)}</tr></thead>
@@ -141,6 +170,7 @@ export function Simulator ({ spec, ctx, progress, onProgress }: Props<'simulator
   const [drag, setDrag] = useState<number[] | null>(null)
   const values = drag ?? experimentValues(spec, progress?.values)
   const data = evaluateExperiment(spec, values)
+  const isPrint = ctx.mode === 'print'
   const commit = (next: number[]) => {
     setDrag(null)
     onProgress({ values: next })
@@ -148,28 +178,38 @@ export function Simulator ({ spec, ctx, progress, onProgress }: Props<'simulator
   return <>
     {spec.latex ? <MathLine latex={spec.latex} /> : <div className="learn-equation">{data.equation}</div>}
     <Plot data={data} kind={spec.mode === 'softmax' ? 'bar' : 'line'} />
-    {spec.parameters.map((p, i) => {
-      const update = (v: number) => values.map((n,j) => j === i ? v : n)
-      return <div className="learn-param" key={p.id}>
-        <span>{p.label}</span>
-        <input type="number" aria-label={p.label + '数值'} min={p.min} max={p.max} step={p.step}
-          key={values[i]} defaultValue={values[i]} onBlur={e => {
-            const el = e.currentTarget
-            if (el.value !== '' && el.validity.valid) commit(update(el.valueAsNumber))
-            else el.value = String(values[i])
-          }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
-        <input type="range" aria-label={p.label} min={p.min} max={p.max} step={p.step} value={values[i]}
-          onChange={e => setDrag(update(e.currentTarget.valueAsNumber))}
-          onPointerUp={e => commit(update(e.currentTarget.valueAsNumber))}
-          onKeyUp={e => commit(update(e.currentTarget.valueAsNumber))}
-          onBlur={() => { if (drag) commit(drag) }} onPointerCancel={() => setDrag(null)} />
-        <small>{p.min}</small><small>{p.max}</small>
+    {isPrint ? (
+      <div className="learn-print-params">
+        {spec.parameters.map((p, i) => (
+          <span key={p.id} className="learn-print-param">{p.label}：{values[i]}</span>
+        ))}
       </div>
-    })}
-    <div className="learn-actions">
-      {spec.presets?.map((preset,i) => <button key={i} onClick={() => commit(preset.values)}>{preset.label}</button>)}
-      <button onClick={() => commit(experimentValues(spec))}>重置</button>
-    </div>
+    ) : (
+      <>
+        {spec.parameters.map((p, i) => {
+          const update = (v: number) => values.map((n,j) => j === i ? v : n)
+          return <div className="learn-param" key={p.id}>
+            <span>{p.label}</span>
+            <input type="number" aria-label={p.label + '数值'} min={p.min} max={p.max} step={p.step}
+              key={values[i]} defaultValue={values[i]} onBlur={e => {
+                const el = e.currentTarget
+                if (el.value !== '' && el.validity.valid) commit(update(el.valueAsNumber))
+                else el.value = String(values[i])
+              }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+            <input type="range" aria-label={p.label} min={p.min} max={p.max} step={p.step} value={values[i]}
+              onChange={e => setDrag(update(e.currentTarget.valueAsNumber))}
+              onPointerUp={e => commit(update(e.currentTarget.valueAsNumber))}
+              onKeyUp={e => commit(update(e.currentTarget.valueAsNumber))}
+              onBlur={() => { if (drag) commit(drag) }} onPointerCancel={() => setDrag(null)} />
+            <small>{p.min}</small><small>{p.max}</small>
+          </div>
+        })}
+        <div className="learn-actions">
+          {spec.presets?.map((preset,i) => <button key={i} onClick={() => commit(preset.values)}>{preset.label}</button>)}
+          <button onClick={() => commit(experimentValues(spec))}>重置</button>
+        </div>
+      </>
+    )}
     {spec.source && <RichInline text={spec.source} ctx={ctx} />}
   </>
 }

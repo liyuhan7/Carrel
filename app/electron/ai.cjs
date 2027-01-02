@@ -26,7 +26,8 @@ function streamDemo ({ text, signal, onDelta }) {
 }
 
 // Some compatible endpoints put a leading <think> block in the text channel.
-function answerStream (emit) {
+// Keep answer text strictly separated while optionally forwarding extracted thinking text.
+function answerStream (emit, onReasoning) {
   let pending = ''
   let closing = ''
   let started = false
@@ -38,9 +39,14 @@ function answerStream (emit) {
       if (closing) {
         const end = pending.toLowerCase().indexOf(closing)
         if (end < 0) {
-          pending = pending.slice(1 - closing.length)
+          const safeLen = Math.max(0, pending.length - (closing.length - 1))
+          if (safeLen > 0) {
+            onReasoning?.(pending.slice(0, safeLen))
+            pending = pending.slice(safeLen)
+          }
           return
         }
+        if (end > 0) onReasoning?.(pending.slice(0, end))
         pending = pending.slice(end + closing.length)
         closing = ''
       }
@@ -67,14 +73,48 @@ async function start (reqId, payload, authFor, emit, loadText) {
     enableTools, toolScope, enableWebSearch, reasoningEffort
   } = payload
   let text = ''
+  let reasoning = ''
+  let reasoningSegStart = 0
+  let reasoningTotalMs = 0
+  let reasoningStarted = false
   let usage
   let webSources
+
+  const startReasoningTimer = () => {
+    if (!reasoningSegStart) reasoningSegStart = Date.now()
+    if (!reasoningStarted) {
+      reasoningStarted = true
+      emit('ai:reasoning', { reqId, phase: 'start' })
+    }
+  }
+  const stopReasoningTimer = () => {
+    if (!reasoningSegStart) return
+    reasoningTotalMs += Math.max(0, Date.now() - reasoningSegStart)
+    reasoningSegStart = 0
+  }
+  const emitReasoning = (delta) => {
+    if (!delta) return
+    startReasoningTimer()
+    reasoning += delta
+    emit('ai:reasoning', { reqId, delta })
+  }
   const onDelta = answerStream(delta => {
+    stopReasoningTimer()
     text += delta
     emit('ai:delta', { reqId, delta })
-  })
+  }, emitReasoning)
   const onTool = (toolEvent) => {
+    stopReasoningTimer()
     emit('ai:tool', { reqId, toolEvent })
+  }
+  const finalizeReasoning = () => {
+    stopReasoningTimer()
+    const trimmed = reasoning.trim()
+    const ms = reasoningTotalMs > 0 ? Math.max(100, reasoningTotalMs) : undefined
+    return {
+      ...(trimmed ? { reasoning: trimmed } : {}),
+      ...(ms != null && (trimmed || reasoningStarted) ? { reasoningMs: ms } : {})
+    }
   }
   try {
     if (route.protocol === 'demo') {
@@ -92,6 +132,9 @@ async function start (reqId, payload, authFor, emit, loadText) {
         messages,
         signal: controller.signal,
         onDelta,
+        onReasoningStart: startReasoningTimer,
+        onReasoning: emitReasoning,
+        onReasoningEnd: stopReasoningTimer,
         onTool,
         cacheSystem,
         enableTools,
@@ -103,10 +146,10 @@ async function start (reqId, payload, authFor, emit, loadText) {
       usage = outcome?.usage
       webSources = outcome?.webSources
     }
-    emit('ai:done', { reqId, text, stopped: controller.signal.aborted, usage, webSources })
+    emit('ai:done', { reqId, text, ...finalizeReasoning(), stopped: controller.signal.aborted, usage, webSources })
   } catch (err) {
     if (controller.signal.aborted) {
-      emit('ai:done', { reqId, text, stopped: true, usage, webSources })
+      emit('ai:done', { reqId, text, ...finalizeReasoning(), stopped: true, usage, webSources })
     } else {
       emit('ai:error', { reqId, message: err?.message || '请求失败' })
     }

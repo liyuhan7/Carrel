@@ -286,24 +286,104 @@ function withBody (err) {
   })
 }
 
+/** Identifies OpenAI-compatible domestic/vendor gateways that require vendor-specific thinking params. */
+function detectOpenAICompatVendor (route) {
+  const host = (() => {
+    try { return new URL(route?.baseUrl || '').hostname.toLowerCase() } catch { return '' }
+  })()
+  const id = String(route?.connectionId || '').toLowerCase()
+  if (host.includes('dashscope.aliyuncs.com') || id === 'dashscope') return 'dashscope'
+  if (host.includes('deepseek.com') || id === 'deepseek') return 'deepseek'
+  if (host.includes('bigmodel.cn') || host.includes('z.ai') || id === 'zhipu') return 'zhipu'
+  if (host.includes('volces.com') || host.includes('volcengine.com') || id === 'doubao') return 'doubao'
+  if (host.includes('moonshot.cn') || host.includes('moonshot.ai') || host.includes('kimi.com') || id === 'moonshot') return 'moonshot'
+  if (host.includes('minimaxi.com') || host.includes('minimax.io') || id === 'minimax') return 'minimax'
+  return 'generic'
+}
+
+function isOpenAIResponsesSummaryHost (route) {
+  const base = String(route?.baseUrl || '').toLowerCase()
+  const id = String(route?.connectionId || '').toLowerCase()
+  if (CHATGPT_CODEX.test(base) || id === 'openai-codex') return true
+  if (base.includes('api.openai.com') || id === 'openai') return true
+  return false
+}
+
+/**
+ * Resolves AI SDK v7 top-level `reasoning` and protocol/vendor-specific `providerOptions`
+ * from the user's effort preference (`low` | `medium` | `high`).
+ */
+export function reasoningRequestConfig (route, effort) {
+  if (!effort || effort === 'auto') return {}
+  if (effort !== 'low' && effort !== 'medium' && effort !== 'high') return {}
+
+  if (route?.protocol === 'openai-responses') {
+    return {
+      providerOptions: {
+        openai: {
+          reasoningEffort: effort,
+          forceReasoning: true,
+          ...(isOpenAIResponsesSummaryHost(route) ? { reasoningSummary: 'auto' } : {})
+        }
+      }
+    }
+  }
+
+  // Anthropic and Google SDKs natively adapt top-level `reasoning` per model generation
+  // (e.g. Claude 4.6+/5 adaptive+effort vs Claude 4/4.5 budgetTokens; Gemini 3+ level vs Gemini 2.5 budget).
+  if (route?.protocol === 'anthropic-messages') {
+    return { reasoning: effort }
+  }
+
+  if (route?.protocol === 'google-generate-content') {
+    return {
+      reasoning: effort,
+      providerOptions: {
+        google: { thinkingConfig: { includeThoughts: true } }
+      }
+    }
+  }
+
+  if (route?.protocol === 'openai-chat') {
+    const vendor = detectOpenAICompatVendor(route)
+    if (vendor === 'dashscope') {
+      const thinkingBudget = effort === 'low' ? 2048 : effort === 'high' ? 16384 : 6144
+      return {
+        providerOptions: {
+          carrel: { enable_thinking: true, thinking_budget: thinkingBudget }
+        }
+      }
+    }
+    if (vendor === 'deepseek' || vendor === 'zhipu') {
+      // DeepSeek and Zhipu GLM map effort tiers as low / high / max (medium collapses to high).
+      const mapped = effort === 'low' ? 'low' : effort === 'high' ? 'max' : 'high'
+      return {
+        providerOptions: {
+          carrel: { thinking: { type: 'enabled' }, reasoningEffort: mapped }
+        }
+      }
+    }
+    if (vendor === 'doubao' || vendor === 'moonshot') {
+      return {
+        providerOptions: {
+          carrel: { thinking: { type: 'enabled' }, reasoningEffort: effort }
+        }
+      }
+    }
+    // MiniMax M4 and generic OpenAI-compatible gateways use standard reasoning_effort.
+    return {
+      providerOptions: {
+        carrel: { reasoningEffort: effort }
+      }
+    }
+  }
+
+  return {}
+}
+
 /** Maps a user reasoning effort preference onto protocol-specific providerOptions. */
 export function reasoningProviderOptions (route, effort) {
-  if (!effort || effort === 'auto') return undefined
-  if (effort !== 'low' && effort !== 'medium' && effort !== 'high') return undefined
-  if (route?.protocol === 'openai-responses') {
-    return { openai: { reasoningEffort: effort } }
-  }
-  if (route?.protocol === 'anthropic-messages') {
-    const budgetTokens = effort === 'low' ? 2048 : effort === 'high' ? 12000 : 6000
-    return { anthropic: { thinking: { type: 'enabled', budgetTokens }, effort } }
-  }
-  if (route?.protocol === 'google-generate-content') {
-    return { google: { thinkingConfig: { thinkingLevel: effort, includeThoughts: true } } }
-  }
-  if (route?.protocol === 'openai-chat') {
-    return { carrel: { reasoningEffort: effort } }
-  }
-  return undefined
+  return reasoningRequestConfig(route, effort).providerOptions
 }
 
 export async function streamChat ({
@@ -313,6 +393,9 @@ export async function streamChat ({
   messages,
   signal,
   onDelta,
+  onReasoningStart,
+  onReasoning,
+  onReasoningEnd,
   onTool,
   cacheSystem,
   enableTools,
@@ -328,7 +411,7 @@ export async function streamChat ({
   const baseProviderOptions = codex
     ? { openai: { store: false, instructions: system || 'You are a helpful study assistant.' } }
     : undefined
-  const reasoningOpts = reasoningProviderOptions(route, reasoningEffort)
+  const { reasoning, providerOptions: reasoningOpts } = reasoningRequestConfig(route, reasoningEffort)
   let providerOptions = baseProviderOptions
   if (reasoningOpts) {
     providerOptions = {
@@ -371,15 +454,33 @@ export async function streamChat ({
     ...((codex || useCachedSystemMsg) ? {} : { system }),
     messages: mappedMessages,
     ...(mergedTools ? { tools: mergedTools, stopWhen: stepCountIs(5) } : {}),
+    ...(reasoning ? { reasoning } : {}),
     providerOptions,
     abortSignal: signal,
     maxRetries: 0
   })
+  let hasReasoningText = false
+  let needReasoningBreak = false
   try {
     for await (const part of result.fullStream) {
       if (part.type === 'text-delta') {
         const chunk = part.text ?? part.delta
         if (chunk) onDelta(chunk)
+      } else if (part.type === 'reasoning-start') {
+        if (hasReasoningText) needReasoningBreak = true
+        onReasoningStart?.()
+      } else if (part.type === 'reasoning-delta') {
+        const chunk = part.text ?? part.delta
+        if (chunk) {
+          if (needReasoningBreak) {
+            onReasoning?.('\n\n')
+            needReasoningBreak = false
+          }
+          hasReasoningText = true
+          onReasoning?.(chunk)
+        }
+      } else if (part.type === 'reasoning-end') {
+        onReasoningEnd?.()
       } else if (part.type === 'error') {
         throw part.error
       }
@@ -411,11 +512,16 @@ export async function streamChat ({
     usage?.inputTokenDetails?.cacheReadTokens ??
     usage?.cachedInputTokens ??
     undefined
+  const reasoningTokens =
+    usage?.outputTokenDetails?.reasoningTokens ??
+    usage?.reasoningTokens ??
+    undefined
   return {
     usage: {
       inputTokens: usage?.inputTokens,
       outputTokens: usage?.outputTokens,
-      cachedInputTokens
+      cachedInputTokens,
+      ...(reasoningTokens ? { reasoningTokens } : {})
     },
     webSources: Array.from(collectedSources.values())
   }

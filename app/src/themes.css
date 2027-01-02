@@ -4,7 +4,7 @@
 
 /* 松柏绿 · 164°（默认：安静松石纸境） */
 :root,
-[data-theme="pine"] {
+:root[data-theme="pine"] {
   --brand-primary: #205540;
   --brand-hover: #194835;
   --brand-strong: #12392a;
@@ -33,7 +33,7 @@
 }
 
 /* 砚蓝 · 244°（理性青灰宣纸） */
-[data-theme="ink"] {
+:root[data-theme="ink"] {
   --brand-primary: #215073;
   --brand-hover: #1a4362;
   --brand-strong: #13364f;
@@ -62,7 +62,7 @@
 }
 
 /* 鸢尾紫 · 294°（雾紫雅灰书案） */
-[data-theme="iris"] {
+:root[data-theme="iris"] {
   --brand-primary: #504573;
   --brand-hover: #443a62;
   --brand-strong: #362e50;
@@ -91,7 +91,7 @@
 }
 
 /* 桑葚 · 348°（柔粉藕灰纸面） */
-[data-theme="mulberry"] {
+:root[data-theme="mulberry"] {
   --brand-primary: #673951;
   --brand-hover: #582f45;
   --brand-strong: #472537;
@@ -120,7 +120,7 @@
 }
 
 /* 陶土 · 34°（暖陶砂岩书桌） */
-[data-theme="clay"] {
+:root[data-theme="clay"] {
   --brand-primary: #6f3e32;
   --brand-hover: #5f342a;
   --brand-strong: #4d2920;
@@ -149,7 +149,7 @@
 }
 
 /* 麦棕 · 88°（温润亚麻羊皮） */
-[data-theme="wheat"] {
+:root[data-theme="wheat"] {
   --brand-primary: #594b27;
   --brand-hover: #4c3f1f;
   --brand-strong: #3d3218;

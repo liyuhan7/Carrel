@@ -85,8 +85,69 @@ export function AlgorithmWidget ({ spec, ctx, progress, onProgress }: Interactio
     return () => window.clearTimeout(timer)
   }, [playing, page])
 
+  const isPrint = ctx.mode === 'print'
   const name = algorithmNames[spec.algorithm]
   const order = spec.order === 'desc' ? '降序' : '升序'
+
+  if (isPrint) {
+    const printPage = saved > 0 ? page : last
+    const passRows: Array<{ label: string; values: string; description: string }> = [
+      {
+        label: '初始',
+        values: `[${frames[0].items.map((v) => v.value).join(', ')}]`,
+        description: frames[0].description
+      }
+    ]
+    let prevPass = 0
+    for (let i = 1; i < frames.length; i++) {
+      const isLastOfPass = i === last || frames[i + 1].pass !== frames[i].pass
+      if (isLastOfPass && frames[i].pass !== prevPass) {
+        prevPass = frames[i].pass
+        passRows.push({
+          label: `第 ${frames[i].pass} 趟`,
+          values: `[${frames[i].items.map((v) => v.value).join(', ')}]`,
+          description: frames[i].description
+        })
+      }
+    }
+    if (passRows.length === 1 && last > 0) {
+      passRows.push({
+        label: '最终',
+        values: `[${frames[last].items.map((v) => v.value).join(', ')}]`,
+        description: frames[last].description
+      })
+    }
+
+    return <>
+      <div className="learn-print-algo-head">
+        <span>{!spec.title.includes(name) ? `${name} · ${order}` : order}</span>
+        <span>共 {last} 步 · 交换 {frames[last].swaps} 次</span>
+      </div>
+      <ArrayView frames={frames} page={printPage} />
+      <div className="md-table-wrap learn-print-algo-table">
+        <table>
+          <thead>
+            <tr>
+              <th>阶段</th>
+              <th>数组状态</th>
+              <th>说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            {passRows.map((row) => (
+              <tr key={row.label}>
+                <td>{row.label}</td>
+                <td><code>{row.values}</code></td>
+                <td>{row.description}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {spec.source && <small><RichInline text={spec.source} ctx={ctx} /></small>}
+    </>
+  }
+
   const playLabel = playing ? '暂停' : finished ? '重新播放' : '自动播放'
   return <>
     <div className="learn-meter">
@@ -104,29 +165,31 @@ export function AlgorithmWidget ({ spec, ctx, progress, onProgress }: Interactio
       <strong>{finished ? '排序完成' : page ? `第 ${frame.pass} 轮` : '初始数组'}</strong>
       {frame.description}
     </div>
-    <div className="learn-actions algorithm-controls" role="group" aria-label="排序演示控制"
-      onKeyDown={e => {
-        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
-        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-        e.preventDefault()
-        e.stopPropagation()
-        move(Math.max(0, Math.min(last, page + (e.key === 'ArrowLeft' ? -1 : 1))))
-      }}>
-      <button type="button" disabled={page === 0} onClick={() => move(page - 1)}>
-        <IconArrowLeft size={14} />上一步
-      </button>
-      <button type="button" className="learn-main" onClick={() => playing ? move(page) : setPlayhead(finished ? 0 : page)}>
-        <svg className="ui-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-          <path d={playing ? 'M4 3h3v10H4zM9 3h3v10H9z' : 'M4 2.5 13 8l-9 5.5z'} />
-        </svg>{playLabel}
-      </button>
-      <button type="button" disabled={finished} onClick={() => move(page + 1)}>
-        下一步<IconArrowRight size={14} />
-      </button>
-      <button type="button" aria-label="重置" title="重置" disabled={!page && !playing} onClick={() => move(0)}>
-        <IconRefresh size={15} />
-      </button>
-    </div>
+    {!isPrint && (
+      <div className="learn-actions algorithm-controls" role="group" aria-label="排序演示控制"
+        onKeyDown={e => {
+          if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+          e.preventDefault()
+          e.stopPropagation()
+          move(Math.max(0, Math.min(last, page + (e.key === 'ArrowLeft' ? -1 : 1))))
+        }}>
+        <button type="button" disabled={page === 0} onClick={() => move(page - 1)}>
+          <IconArrowLeft size={14} />上一步
+        </button>
+        <button type="button" className="learn-main" onClick={() => playing ? move(page) : setPlayhead(finished ? 0 : page)}>
+          <svg className="ui-icon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d={playing ? 'M4 3h3v10H4zM9 3h3v10H9z' : 'M4 2.5 13 8l-9 5.5z'} />
+          </svg>{playLabel}
+        </button>
+        <button type="button" disabled={finished} onClick={() => move(page + 1)}>
+          下一步<IconArrowRight size={14} />
+        </button>
+        <button type="button" aria-label="重置" title="重置" disabled={!page && !playing} onClick={() => move(0)}>
+          <IconRefresh size={15} />
+        </button>
+      </div>
+    )}
     {spec.source && <small><RichInline text={spec.source} ctx={ctx} /></small>}
   </>
 }

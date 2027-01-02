@@ -59,6 +59,10 @@ export interface OfficeConvertResult {
   message?: string
 }
 
+export type CourseFileSort = 'name' | 'opened' | 'manual'
+export type CourseItemSort = 'recent' | 'manual'
+export type LibrarySort = 'name' | 'opened' | 'manual'
+
 /** A course is the top-level container; null on a file means 未归类. */
 export interface Course {
   id: string
@@ -68,6 +72,12 @@ export interface Course {
   color: string
   createdAt: number
   archivedAt?: number
+  fileSort?: CourseFileSort
+  fileOrder?: string[]
+  sessionSort?: CourseItemSort
+  sessionOrder?: string[]
+  noteSort?: CourseItemSort
+  noteOrder?: string[]
 }
 
 /** One chat thread inside a course. P0 scopes it to a single document. */
@@ -152,6 +162,7 @@ export interface Note {
   title: string
   body: string
   refs: NoteRef[]
+  pinned?: boolean
   createdAt: number
   updatedAt: number
   /** Optional course; null or undefined means an independent note. */
@@ -179,6 +190,7 @@ export interface TokenUsage {
   inputTokens?: number
   outputTokens?: number
   cachedInputTokens?: number
+  reasoningTokens?: number
 }
 
 export interface ContextReceipt {
@@ -269,6 +281,12 @@ export interface ChatMessage {
   docRegistry?: DocManifestEntry[]
   /** Read-only study tool invocations performed while answering. */
   toolTrace?: ToolTraceItem[]
+  /** Optional chain-of-thought text returned by reasoning models (collapsed by default). */
+  reasoning?: string
+  /** Wall-clock milliseconds spent in the reasoning phase before answer text began. */
+  reasoningMs?: number
+  /** Explicit reasoning effort applied to this turn, when not 'auto'. */
+  reasoningEffort?: ReasoningEffort
   /** Web pages consulted while answering. */
   webSources?: WebSource[]
   cardProgress?: import('./lib/learningCards').LearningProgress
@@ -634,14 +652,18 @@ export interface PersistedState {
   connections: ProviderConnection[]
   activeModel: ActiveModel
   workspace: WorkspaceState
+  librarySort?: LibrarySort
+  libraryFileOrder?: string[]
 }
 
 export interface AIEvent {
   type: 'delta' | 'reasoning' | 'done' | 'error' | 'tool'
   reqId: string
+  phase?: 'start'
   delta?: string
   text?: string
   reasoning?: string
+  reasoningMs?: number
   message?: string
   stopped?: boolean
   usage?: TokenUsage
@@ -658,12 +680,93 @@ export type EditCommand = 'copy' | 'cut' | 'paste' | 'selectAll'
 export type EditMenuRequest = { id: number; x: number; y: number; commands: EditCommand[] }
 export type SaveDecision = 'retry' | 'cancel' | 'discard'
 
+export interface NoteImportFilePayload {
+  filePath: string
+  fileName: string
+  content: string
+}
+
+export interface NoteMarkdownExportEntry {
+  baseName: string
+  subdir?: string
+  markdown: string
+  assetPlaceholder: string
+  assets: Array<{ assetId: string; fileName: string }>
+}
+
+export type NoteMarkdownExportRequest =
+  | { mode: 'single'; filePath: string; entry: NoteMarkdownExportEntry }
+  | { mode: 'batch'; dirPath: string; entries: NoteMarkdownExportEntry[] }
+
+export type NotePdfSegment =
+  | { kind: 'html'; html: string }
+  | { kind: 'card'; spec: import('./lib/intelligentUi').IntelligentUiBlock; progress?: import('./lib/learningCards').CardProgress }
+
+export interface NotePdfExportEntry {
+  baseName: string
+  subdir?: string
+  title: string
+  courseName: string
+  dateLabel: string
+  segments: NotePdfSegment[]
+}
+
+export type NotePdfExportRequest =
+  | { mode: 'single'; filePath: string; entry: NotePdfExportEntry }
+  | { mode: 'batch'; dirPath: string; entries: NotePdfExportEntry[] }
+
+export interface NoteExportResult {
+  ok: boolean
+  canceled?: boolean
+  count: number
+  targetPath?: string
+  files: string[]
+  missingAssets: number
+}
+
+export interface NoteExportProgress {
+  current: number
+  total: number
+  title: string
+}
+
+export interface PrintBridge {
+  onRender(cb: (payload: {
+    jobId: string
+    title: string
+    courseName: string
+    dateLabel: string
+    segments: NotePdfSegment[]
+  }) => void): () => void
+  notifyBooted(): void
+  notifyReady(jobId: string): void
+  notifyError(jobId: string, message: string): void
+}
+
+export interface FolderScanResult {
+  folderPath: string
+  folderName: string
+  files: string[]
+  skipped: number
+  truncated: boolean
+}
+
+export interface ExpandedImportPaths {
+  files: string[]
+  skipped: number
+  truncated: boolean
+  hasFolders: boolean
+}
+
 export interface Bridge {
   getState(): Promise<{ state: PersistedState | null; auth: Record<string, ProviderAuthState>; version: string }>
   restoreBackup(): Promise<void>
   showDataFolder(): Promise<string>
   saveState(state: PersistedState, purgedFileIds?: string[]): Promise<void>
   pickFiles(): Promise<string[]>
+  pickFolder(): Promise<string | null>
+  scanFolder(dirPath: string): Promise<FolderScanResult>
+  expandImportPaths(paths: string[]): Promise<ExpandedImportPaths>
   probe(path: string): Promise<{ path: string; name: string; ext: string; size: number; mtime: number; hash: string }>
   readBytes(path: string): Promise<Uint8Array>
   readText(path: string): Promise<string>
@@ -681,6 +784,15 @@ export interface Bridge {
   saveNoteImage(bytes: Uint8Array, mime: string): Promise<{ assetId: string; url: string }>
   readNoteImage(assetId: string): Promise<{ bytes: Uint8Array; mime: string } | null>
   pickNoteImage(): Promise<{ assetId: string; url: string } | null>
+  pickImportNotes(): Promise<string[]>
+  readImportNoteFile(filePath: string): Promise<NoteImportFilePayload>
+  importNoteLocalImage(docPath: string, relPath: string): Promise<{ assetId: string; url: string } | null>
+  pickNoteExportFile(options: { defaultName: string; format: 'markdown' | 'pdf' }): Promise<string | null>
+  pickNoteExportDir(): Promise<string | null>
+  exportNotesMarkdown(request: NoteMarkdownExportRequest): Promise<NoteExportResult>
+  exportNotesPdf(request: NotePdfExportRequest): Promise<NoteExportResult>
+  cancelExportNotesPdf(): Promise<boolean>
+  onNoteExportProgress(cb: (progress: NoteExportProgress) => void): () => void
   setKey(id: string, key: string, endpointId?: string): Promise<void>
   clearKey(id: string, endpointId?: string): Promise<void>
   setOAuthClient(id: string, secret: string): Promise<void>
@@ -712,5 +824,6 @@ export interface Bridge {
 declare global {
   interface Window {
     cs: Bridge
+    csPrint?: PrintBridge
   }
 }

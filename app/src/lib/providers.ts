@@ -293,8 +293,15 @@ export function supportsTools (model: ModelDescriptor | null | undefined): boole
   return model.provenance !== 'preset'
 }
 
+const REASONING_MODEL_HINT = /(?:^|[-_/.])(?:o[134](?:$|[-_.])|gpt-[56]|deepseek-(?:r1|reasoner|chat|v4|flash)|qwq|qwen[34]|glm-[45]|kimi-k[23]|doubao-seed|minimax-m[34]|gemini-2\.5|gemini-[34]|claude-(?:sonnet|opus|haiku|fable)-[45]|grok-[345]|thinking|reasoner)/i
+const NON_REASONING_MODEL_HINT = /(?:^|[-_/.])(?:demo|gpt-3\.5|gpt-4(?:o|o-mini|-turbo|\.1)?$|claude-3-haiku|gemini-1\.5|gemini-2\.0|deepseek-coder|grok-build)/i
+
 export function supportsReasoning (model: ModelDescriptor | null | undefined): boolean {
-  return Boolean(model?.capabilities.includes('reasoning'))
+  if (!model) return false
+  if (model.capabilities.includes('reasoning')) return true
+  const id = (model.apiModelId ?? model.modelId ?? '').trim()
+  if (!id || NON_REASONING_MODEL_HINT.test(id)) return false
+  return REASONING_MODEL_HINT.test(id)
 }
 
 interface LegacyProvider {

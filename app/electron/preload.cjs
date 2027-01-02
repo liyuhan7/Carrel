@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld('cs', {
   showDataFolder: () => ipcRenderer.invoke('app:showDataFolder'),
   saveState: (state, purgedFileIds) => ipcRenderer.invoke('app:save', state, purgedFileIds),
   pickFiles: () => ipcRenderer.invoke('files:pick'),
+  pickFolder: () => ipcRenderer.invoke('files:pickFolder'),
+  scanFolder: (dirPath) => ipcRenderer.invoke('files:scanFolder', dirPath),
+  expandImportPaths: (paths) => ipcRenderer.invoke('files:expandImportPaths', paths),
   probe: (filePath) => ipcRenderer.invoke('files:probe', filePath),
   readBytes: (filePath) => ipcRenderer.invoke('files:readBytes', filePath),
   readText: (filePath) => ipcRenderer.invoke('files:readText', filePath),
@@ -28,6 +31,19 @@ contextBridge.exposeInMainWorld('cs', {
   saveNoteImage: (bytes, mime) => ipcRenderer.invoke('notes:saveImage', bytes, mime),
   readNoteImage: (assetId) => ipcRenderer.invoke('notes:readImage', assetId),
   pickNoteImage: () => ipcRenderer.invoke('notes:pickImage'),
+  pickImportNotes: () => ipcRenderer.invoke('notes:pickImportFiles'),
+  readImportNoteFile: (filePath) => ipcRenderer.invoke('notes:readImportFile', filePath),
+  importNoteLocalImage: (docPath, relPath) => ipcRenderer.invoke('notes:importLocalImage', docPath, relPath),
+  pickNoteExportFile: (options) => ipcRenderer.invoke('notes:pickExportFile', options),
+  pickNoteExportDir: () => ipcRenderer.invoke('notes:pickExportDir'),
+  exportNotesMarkdown: (request) => ipcRenderer.invoke('notes:exportMarkdown', request),
+  exportNotesPdf: (request) => ipcRenderer.invoke('notes:exportPdf', request),
+  cancelExportNotesPdf: () => ipcRenderer.invoke('notes:cancelExportPdf'),
+  onNoteExportProgress: (callback) => {
+    const listener = (_event, progress) => callback(progress)
+    ipcRenderer.on('notes:exportProgress', listener)
+    return () => ipcRenderer.removeListener('notes:exportProgress', listener)
+  },
   setKey: (id, key, endpointId) => ipcRenderer.invoke('secret:set', id, key, endpointId),
   clearKey: (id, endpointId) => ipcRenderer.invoke('secret:clear', id, endpointId),
   setOAuthClient: (id, secret) => ipcRenderer.invoke('oauth:client', id, secret),

@@ -81,6 +81,26 @@
   font-size: var(--type-meta);
 }
 
+.search-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 220px;
+  height: var(--compact-height);
+  padding: 0 10px;
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius-icon);
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  font-size: var(--type-meta);
+}
+
+.search-scope-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
 .search-results {
   --search-min-height: clamp(200px, 28vh, 248px);
   flex: 1 1 auto;

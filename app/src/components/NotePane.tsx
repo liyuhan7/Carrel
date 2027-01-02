@@ -7,6 +7,7 @@ import { IconNotes, IconPaneCollapse, IconSearch } from './Icons'
 import { NoteModuleHost, NoteTabs } from '../notes/NoteModuleHost'
 import { useNoteUi } from '../notes/ui'
 import { openNewNote } from '../notes/openNote'
+import { pickAndImportNotes } from '../notes/transferActions'
 import { relationsForDocument } from '../shared/services/relations'
 // <<< integration:note-capture-editing
 
@@ -151,6 +152,13 @@ export function NotePane ({
             )}
             <button type="button" className="btn btn-small" aria-haspopup="dialog" onClick={() => openNewNote()}>
               新建笔记
+            </button>
+            <button
+              type="button"
+              className="btn btn-small"
+              onClick={() => void pickAndImportNotes({ courseId: fileCourse?.id ?? null })}
+            >
+              导入笔记
             </button>
           </div>
         </div>

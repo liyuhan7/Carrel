@@ -97,8 +97,13 @@ function locatorText(result: SearchResult): string {
 
 export function SearchPanel() {
   const open = useIndexUi((state) => state.searchOpen)
+  const scopeCourseId = useIndexUi((state) => state.scopeCourseId)
   const closeSearch = useIndexUi((state) => state.closeSearch)
   const resources = useStore((state) => state.resources)
+  const courses = useStore((state) => state.courses)
+  const files = useStore((state) => state.files)
+  const sessions = useStore((state) => state.sessions)
+  const notes = useStore((state) => state.notes)
   const notify = useStore((state) => state.notify)
 
   const [query, setQuery] = useState('')
@@ -141,10 +146,37 @@ export function SearchPanel() {
     return () => clearTimeout(focus)
   }, [open])
 
+  const scopeLabel = useMemo(() => {
+    if (scopeCourseId === undefined) return null
+    if (scopeCourseId === null) return '未归类'
+    return courses.find((item) => item.id === scopeCourseId)?.name ?? '当前课程'
+  }, [scopeCourseId, courses])
+
+  const scopedResourceIds = useMemo(() => {
+    if (scopeCourseId === undefined) return undefined
+    const fileIds = new Set(files.filter((item) => (item.courseId ?? null) === scopeCourseId).map((item) => item.id))
+    const sessionIds = new Set(sessions.filter((item) => (item.courseId ?? null) === scopeCourseId).map((item) => item.id))
+    const noteIds = new Set(notes.filter((item) => (item.courseId ?? null) === scopeCourseId).map((item) => item.id))
+    return Object.values(resources)
+      .filter((resource) =>
+        (resource.kind === 'document' && fileIds.has(resource.sourceId)) ||
+        (resource.kind === 'conversation' && sessionIds.has(resource.sourceId)) ||
+        (resource.kind === 'note' && noteIds.has(resource.sourceId))
+      )
+      .map((resource) => resource.id)
+  }, [scopeCourseId, files, sessions, notes, resources])
+
   useEffect(() => {
     if (!open) return
     const text = query.trim()
     if (!text) {
+      setResults([])
+      setIncomplete(0)
+      setFailed(0)
+      setSearching(false)
+      return
+    }
+    if (scopedResourceIds && scopedResourceIds.length === 0) {
       setResults([])
       setIncomplete(0)
       setFailed(0)
@@ -157,7 +189,8 @@ export function SearchPanel() {
     const run = async () => {
       const detail = await runtime.search.searchDetailed({
         text,
-        resourceKinds: filter === 'all' ? undefined : [filter]
+        resourceKinds: filter === 'all' ? undefined : [filter],
+        resourceIds: scopedResourceIds
       })
       if (cancelled) return
       setResults(detail.groups)
@@ -174,7 +207,7 @@ export function SearchPanel() {
       clearTimeout(timer)
       unsubscribe()
     }
-  }, [open, query, filter])
+  }, [open, query, filter, scopedResourceIds])
 
   const groups = useMemo(() => {
     return GROUP_ORDER.map((kind) => ({
@@ -236,7 +269,7 @@ export function SearchPanel() {
           <input
             ref={inputRef}
             value={query}
-            placeholder="搜索资料、会话与笔记…"
+            placeholder={scopeLabel ? `在「${scopeLabel}」中搜索资料、会话与笔记…` : '搜索资料、会话与笔记…'}
             aria-label="搜索内容"
             onChange={(event) => {
               setQuery(event.target.value)
@@ -262,6 +295,11 @@ export function SearchPanel() {
               {item.label}
             </button>
           ))}
+          {scopeLabel && (
+            <span className="search-scope-pill" title={`仅在「${scopeLabel}」内检索`}>
+              <span className="search-scope-name">{scopeLabel}</span>
+            </span>
+          )}
           <span className="search-count">
             {searching ? '检索中…' : query.trim() ? `${results.length} 条结果` : null}
           </span>

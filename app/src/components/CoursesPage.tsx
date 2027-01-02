@@ -4,7 +4,8 @@ import { useCourseListUi } from '../courses/listUi'
 import { useStore } from '../store'
 import { CourseBook } from './CourseCover'
 import { CoursePage } from './CoursePage'
-import { IconChevronRight } from './Icons'
+import { EditCourseDialog } from './EditCourseDialog'
+import { IconChevronRight, IconPenTool } from './Icons'
 import { NewCourseDialog } from './NewCourseDialog'
 import '../pages-polish.css'
 import './courses.css'
@@ -18,7 +19,9 @@ export function CoursesPage () {
   const courseId = useStore(s => s.courseId)
   const unfiled = useStore(s => s.view === 'course' && s.courseId === null)
   const [creating, setCreating] = useState(false)
+  const [editingCourseId, setEditingCourseId] = useState<string | null>(null)
   const [term, setTerm] = useState(currentTerm)
+  const editingCourse = editingCourseId ? courses.find((item) => item.id === editingCourseId) ?? null : null
   const { expanded, setExpanded, pendingId, reveal, clearPending } = useCourseListUi()
   const pendingCard = useRef<HTMLButtonElement>(null)
   const { semesters, archived, selected: current } = groupCourses(courses, term, courseId)
@@ -65,7 +68,7 @@ export function CoursesPage () {
         </h3>
         {open && !items.length && <p className="muted">这个学期还没有课程。</p>}
         {open && items.map(course => (
-          <div key={course.id} className="course-entry">
+          <div key={course.id} className={`course-entry${course === selected ? ' is-selected' : ''}`}>
             <button type="button" className="course-shelf-card"
               aria-current={course === selected ? 'true' : undefined}
               ref={(pendingId ?? selected?.id) === course.id ? pendingCard : undefined}
@@ -80,6 +83,16 @@ export function CoursesPage () {
                   <span>{notes.filter(note => note.courseId === course.id).length} 笔记</span>
                 </span>
               </span>
+            </button>
+            <button
+              type="button"
+              className="course-edit-btn"
+              title="编辑课程"
+              aria-label={`编辑课程 ${course.name}`}
+              aria-haspopup="dialog"
+              onClick={() => setEditingCourseId(course.id)}
+            >
+              <IconPenTool size={14} />
             </button>
           </div>
         ))}
@@ -112,6 +125,7 @@ export function CoursesPage () {
         if (course) reveal(course)
         openCourse(id)
       }} />}
+      {editingCourse && <EditCourseDialog course={editingCourse} onClose={() => setEditingCourseId(null)} />}
     </div>
   )
 }

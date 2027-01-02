@@ -1,13 +1,15 @@
 // Note module host: tabs, quick switcher, keyboard shortcuts and capture feedback.
 // Mounted from the note pane and the notes page; owns no persisted state.
 
-import { IconClose, IconPlus } from '../components/Icons'
+import { IconClose, IconImport, IconNotes, IconPlus } from '../components/Icons'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Popover } from '../components/Popover'
 import { WorkspaceTabs } from '../components/WorkspaceTabs'
 import { useStore } from '../store'
 import { truncate } from '../lib/format'
 import { CaptureMenu } from './CaptureMenu'
 import { openNewNote, openNoteAt } from './openNote'
+import { pickAndImportNotes } from './transferActions'
 import { useNoteUi } from './ui'
 import './notes.css'
 import { useModalA11y } from '../lib/useModalA11y'
@@ -71,6 +73,9 @@ export function NoteTabs ({
   onHeaderPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void
 }) {
   const notes = useStore((s) => s.notes)
+  const files = useStore((s) => s.files)
+  const courses = useStore((s) => s.courses)
+  const activeTab = useStore((s) => s.workspace.activeTab)
   const activeNoteId = useStore((s) => s.workspace.activeNoteId)
   const tabIds = useStore((s) => s.workspace.noteTabs ?? [])
   const selectNote = useStore((s) => s.selectNote)
@@ -81,6 +86,17 @@ export function NoteTabs ({
   const order = previous.current.filter((id) => tabIds.includes(id))
   order.push(...tabIds.filter((id) => !order.includes(id)))
   useLayoutEffect(() => { previous.current = order }, [order])
+
+  const activeFile = activeTab ? files.find((item) => item.id === activeTab) : undefined
+  const activeNote = activeNoteId ? notes.find((item) => item.id === activeNoteId) : undefined
+  const targetCourseId = activeFile?.courseId ?? activeNote?.courseId ?? null
+  const activeCourse = targetCourseId ? courses.find((item) => item.id === targetCourseId) ?? null : null
+  const quickNotes = useMemo(() => {
+    const scoped = activeCourse
+      ? notes.filter((item) => item.courseId === activeCourse.id)
+      : notes
+    return [...scoped].sort((a, b) => b.updatedAt - a.updatedAt)
+  }, [notes, activeCourse])
 
   return (
     <div className="note-tabs-bar" onPointerDown={onHeaderPointerDown}>
@@ -96,10 +112,69 @@ export function NoteTabs ({
         onClose={closeNoteTab}
       />
       <div className="note-tabs-actions">
-        <button type="button" className="note-tab-add" aria-label="新建笔记" aria-haspopup="dialog"
-          title="新建笔记（Ctrl+N）" onClick={() => openNewNote()}>
-          <IconPlus size={14} />
-        </button>
+        <Popover
+          triggerLabel="打开课程笔记、导入或新建"
+          align="right"
+          width={280}
+          dismissOnClick
+          className="note-add-menu"
+          trigger={() => (
+            <span className="note-tab-add" title="打开课程笔记、导入或新建">
+              <IconPlus size={14} />
+            </span>
+          )}
+        >
+          <p className="menu-group">{activeCourse ? `${activeCourse.name} · 笔记` : '最近笔记'}</p>
+          {quickNotes.length === 0 ? (
+            <p className="menu-group note-add-empty">暂无可打开的笔记</p>
+          ) : (
+            <div className="note-add-list">
+              {quickNotes.map((item) => {
+                const isActive = item.id === activeNoteId
+                const isOpen = tabIds.includes(item.id)
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`menu-item note-add-item${isActive ? ' is-active' : ''}`}
+                    onClick={() => selectNote(item.id)}
+                  >
+                    <IconNotes size={14} />
+                    <span className="menu-name" title={item.title || '未命名笔记'}>{item.title || '未命名笔记'}</span>
+                    {isActive ? (
+                      <span className="menu-meta">当前</span>
+                    ) : isOpen ? (
+                      <span className="menu-meta">已打开</span>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          <div className="menu-sep" />
+          <button
+            type="button"
+            className="menu-item note-add-new"
+            onClick={() => openNewNote({ courseId: activeCourse?.id ?? null })}
+          >
+            <IconPlus size={14} />
+            <span className="menu-name">新建笔记</span>
+            <span className="menu-meta">Ctrl+N</span>
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => void pickAndImportNotes({
+              courseId: activeCourse?.id ?? null,
+              onImported: (ids) => {
+                if (ids[0]) selectNote(ids[0])
+              }
+            })}
+          >
+            <IconImport size={14} />
+            <span className="menu-name">导入 Markdown 笔记</span>
+          </button>
+        </Popover>
         {trailing}
       </div>
     </div>
@@ -211,7 +286,7 @@ function NoteCaptureFeedback () {
   )
 }
 
-function NoteUndoBanner () {
+export function NoteUndoBanner () {
   const banner = useNoteUi((s) => s.undoBanner)
   const showUndo = useNoteUi((s) => s.showUndo)
   const restoreNote = useStore((s) => s.restoreNote)

@@ -1,4 +1,6 @@
+import DOMPurify from 'dompurify'
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { md } from '../lib/markdown'
 import { showRelationEntries } from './relationVisibility'
 import { currentDraft } from '../courses/questionDrafts'
 import { messageCitationIndex } from '../lib/citations'
@@ -1110,6 +1112,7 @@ const Message = memo(function Message ({
   // >>> integration:note-capture-editing
   const [selectedText, setSelectedText] = useState('')
   const [traceOpen, setTraceOpen] = useState(false)
+  const [reasoningOpen, setReasoningOpen] = useState(false)
   const [webSourcesOpen, setWebSourcesOpen] = useState(false)
   // <<< integration:note-capture-editing
   const notify = useStore((s) => s.notify)
@@ -1175,6 +1178,28 @@ const Message = memo(function Message ({
   }
   // <<< integration:note-capture-editing
 
+  const reasoningText = message.reasoning?.trim() ?? ''
+  const reasoningHtml = useMemo(
+    () => (reasoningOpen && reasoningText ? DOMPurify.sanitize(md.render(reasoningText)) : ''),
+    [reasoningOpen, reasoningText]
+  )
+  const reasoningTokens = message.usage?.reasoningTokens
+  const activelyReasoning = !isUser && message.status === 'streaming' && !message.content && Boolean(reasoningText)
+  const showReasoningTrace = !isUser && (Boolean(reasoningText) || Boolean(reasoningTokens && reasoningTokens > 0))
+  const reasoningSummary = (() => {
+    if (activelyReasoning) return '正在思考中…'
+    const parts: string[] = []
+    if (message.reasoningMs && message.reasoningMs >= 1000) {
+      parts.push(`已思考 ${(message.reasoningMs / 1000).toFixed(1)} 秒`)
+    } else if (message.reasoningMs) {
+      parts.push('已思考 <1 秒')
+    } else {
+      parts.push('已思考')
+    }
+    if (reasoningTokens && reasoningTokens > 0) parts.push(`${reasoningTokens} tokens`)
+    return parts.join(' · ')
+  })()
+
   const isThinking = !isUser && !message.content && message.status === 'streaming'
   const assistantBody = (
     <>
@@ -1207,6 +1232,28 @@ const Message = memo(function Message ({
           ) : null}
         </div>
       ) : null}
+      {showReasoningTrace ? (
+        <div className={`reasoning-trace${activelyReasoning ? ' is-streaming' : ''}`}>
+          {reasoningText ? (
+            <>
+              <button
+                type="button"
+                className="reasoning-trace-toggle"
+                aria-expanded={reasoningOpen}
+                onClick={() => setReasoningOpen((v) => !v)}
+              >
+                <span>{reasoningSummary}</span>
+                <IconDisclosure size={14} expanded={reasoningOpen} />
+              </button>
+              {reasoningOpen ? (
+                <div className="reasoning-trace-body" dangerouslySetInnerHTML={{ __html: reasoningHtml }} />
+              ) : null}
+            </>
+          ) : (
+            <div className="reasoning-trace-static">{reasoningSummary}</div>
+          )}
+        </div>
+      ) : null}
       {message.content ? (
         <div
           className="msg-body"
@@ -1231,7 +1278,7 @@ const Message = memo(function Message ({
             onCaptureCard={message.status === 'done' ? (fence) => void startDraft(fence, true) : undefined}
           />
         </div>
-      ) : message.status === 'streaming' ? (
+      ) : message.status === 'streaming' && !activelyReasoning ? (
         <div className="msg-body msg-thinking">
           {toolTrace.some((t) => t.status === 'running')
             ? (() => {
@@ -1240,7 +1287,7 @@ const Message = memo(function Message ({
                 if (running?.tool === 'read_webpage') return '正在阅读网页正文…'
                 return '正在翻阅相关页面…'
               })()
-            : '正在阅读资料…'}
+            : '正在思考中…'}
         </div>
       ) : null}
       {webSources.length > 0 ? (

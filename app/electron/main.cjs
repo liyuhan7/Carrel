@@ -14,6 +14,8 @@ const subscriptions = require('./subscriptions.cjs')
 const modelCatalog = require('./modelCatalog.cjs')
 const office = require('./office.cjs')
 const { createRuntimeInstaller } = require('./officeRuntime.cjs')
+const noteTransfer = require('./noteTransfer.cjs')
+const folderImport = require('./folderImport.cjs')
 
 const DIST = path.join(__dirname, '..', 'dist')
 const DEV_URL = process.env.CS_DEV_URL
@@ -75,6 +77,7 @@ function createWindow () {
   mainWindow.on('closed', () => {
     // Keep requests alive if the user returns to editing after a failed save.
     for (const id of ai.activeRequests()) ai.cancel(id)
+    noteTransfer.destroyPrintWindows()
     onGenerationSettled = undefined
     mainWindow = null
   })
@@ -150,6 +153,9 @@ function registerIpc () {
     })
     return result.canceled ? [] : result.filePaths
   })
+  ipcMain.handle('files:pickFolder', () => folderImport.pickFolder(mainWindow))
+  ipcMain.handle('files:scanFolder', (_event, dirPath) => folderImport.scanFolder(dirPath))
+  ipcMain.handle('files:expandImportPaths', (_event, inputPaths) => folderImport.expandImportPaths(inputPaths))
 
   ipcMain.handle('files:probe', (_event, filePath) => store.probe(filePath))
   ipcMain.handle('files:readBytes', (_event, filePath) => fsp.readFile(filePath))
@@ -185,6 +191,7 @@ function registerIpc () {
 
   app.on('before-quit', () => {
     officeRuntime.cancel()
+    noteTransfer.destroyPrintWindows()
   })
 
   ipcMain.handle('office:converters', async (_event, forceRefresh = false) => {
@@ -241,6 +248,21 @@ function registerIpc () {
     const bytes = await fsp.readFile(filePath)
     return store.saveNoteImage(bytes, mime)
   })
+  ipcMain.handle('notes:pickImportFiles', () => noteTransfer.pickImportFiles(mainWindow))
+  ipcMain.handle('notes:readImportFile', (_event, filePath) => noteTransfer.readImportFile(filePath))
+  ipcMain.handle('notes:importLocalImage', (_event, docPath, relPath) => noteTransfer.importLocalImage(docPath, relPath))
+  ipcMain.handle('notes:pickExportFile', (_event, options) => noteTransfer.pickExportFile(mainWindow, options))
+  ipcMain.handle('notes:pickExportDir', () => noteTransfer.pickExportDir(mainWindow))
+  ipcMain.handle('notes:exportMarkdown', (_event, request) => noteTransfer.exportMarkdown(request))
+  ipcMain.handle('notes:exportPdf', (_event, request) => noteTransfer.exportPdf(request, {
+    getBaseUrl: () => DEV_URL || 'app://carrel/index.html',
+    onProgress: (progress) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('notes:exportProgress', progress)
+      }
+    }
+  }))
+  ipcMain.handle('notes:cancelExportPdf', () => noteTransfer.cancelExportPdf())
 
   ipcMain.handle('secret:set', (_event, id, key, endpointId) => store.setSecret(secretKey(id, endpointId), key))
   ipcMain.handle('secret:clear', (_event, id, endpointId) => store.clearSecret(secretKey(id, endpointId)))
@@ -385,7 +407,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow()
 
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      if (!mainWindow || mainWindow.isDestroyed()) createWindow()
     })
   })
 

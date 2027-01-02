@@ -68,6 +68,31 @@
 
 .answer-capture .note-draft-source { padding: 6px 0; font-size: 12.5px; line-height: 1.55; }
 .answer-capture .note-draft-source input { flex: none; }
+.draft-sources-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+.draft-sources-master {
+  color: var(--muted);
+  font-weight: 500;
+}
+.draft-sources-toggle {
+  flex: none;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.draft-sources-toggle:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
 .draft-group-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .draft-group-head button {
   flex: none;

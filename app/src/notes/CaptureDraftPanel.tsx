@@ -298,6 +298,12 @@ function SourceChoices ({ candidates, titles, onChange, disabled }: {
   disabled: boolean
 }) {
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  if (candidates.length === 0) return null
+
+  const selectedCount = candidates.filter(item => item.selected).length
+  const allSelected = selectedCount === candidates.length
+  const setAll = (selected: boolean) => onChange(candidates.map(item => ({ ...item, selected })))
+
   const checkbox = (indices: number[], label: string) => {
     const count = indices.filter(i => candidates[i].selected).length
     return (
@@ -313,7 +319,26 @@ function SourceChoices ({ candidates, titles, onChange, disabled }: {
   }
   return (
     <div className="note-draft-sources" role="group" aria-label="来源">
-      <p>{candidates.some(item => item.selected) ? '来源' : '来源（不关联）'}</p>
+      <div className="draft-sources-head">
+        <label className="note-draft-source draft-sources-master">
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={allSelected}
+            ref={el => { if (el) el.indeterminate = selectedCount > 0 && !allSelected }}
+            onChange={event => setAll(event.target.checked)}
+          />
+          <span>{selectedCount > 0 ? '来源' : '来源（不插入）'}</span>
+        </label>
+        <button
+          type="button"
+          className="draft-sources-toggle"
+          disabled={disabled}
+          onClick={() => setAll(selectedCount === 0)}
+        >
+          {selectedCount > 0 ? '不插入来源' : '全选来源'}
+        </button>
+      </div>
       {sourceGroups(candidates).map(indices => {
         const first = indices[0]
         const { resourceId, selector } = candidates[first]

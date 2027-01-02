@@ -174,9 +174,13 @@ function MathInlineView ({ node, updateAttributes, deleteNode, selected }: NodeV
   }
 
   return (
-    <NodeViewWrapper as="span" className={`wysiwyg-math-inline${selected ? ' is-selected' : ''}`} contentEditable={false}>
+    <NodeViewWrapper as="span" className={`wysiwyg-math-inline${selected ? ' is-selected' : ''}`} contentEditable={editing ? undefined : false}>
       {editing ? (
-        <span className="wysiwyg-math-inline-edit">
+        <span
+          className="wysiwyg-math-inline-edit"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
           <input
             ref={inputRef}
             className="wysiwyg-math-input"
@@ -246,7 +250,13 @@ export const MathInlineNode = Node.create({
   },
 
   addNodeView () {
-    return ReactNodeViewRenderer(MathInlineView)
+    return ReactNodeViewRenderer(MathInlineView, {
+      stopEvent: ({ event }) => {
+        const target = event.target instanceof Element ? event.target : null
+        return Boolean(target?.closest('.wysiwyg-math-inline-edit, input, button'))
+      },
+      ignoreMutation: () => true
+    })
   }
 })
 
@@ -279,9 +289,13 @@ function MathBlockView ({ node, updateAttributes, deleteNode, selected }: NodeVi
   }
 
   return (
-    <NodeViewWrapper className={`wysiwyg-math-block${selected ? ' is-selected' : ''}`} contentEditable={false}>
+    <NodeViewWrapper className={`wysiwyg-math-block${selected ? ' is-selected' : ''}`} contentEditable={editing ? undefined : false}>
       {editing ? (
-        <div className="wysiwyg-math-editor">
+        <div
+          className="wysiwyg-math-editor"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+        >
           <textarea
             ref={areaRef}
             rows={2}
@@ -351,7 +365,13 @@ export const MathBlockNode = Node.create({
   },
 
   addNodeView () {
-    return ReactNodeViewRenderer(MathBlockView)
+    return ReactNodeViewRenderer(MathBlockView, {
+      stopEvent: ({ event }) => {
+        const target = event.target instanceof Element ? event.target : null
+        return Boolean(target?.closest('.wysiwyg-math-editor, textarea, button'))
+      },
+      ignoreMutation: () => true
+    })
   }
 })
 
@@ -388,7 +408,9 @@ function NoteImageView ({ node, deleteNode, selected, extension }: NodeViewProps
       <figure className="wysiwyg-image-figure" data-drag-handle="">
         <span className="wysiwyg-image-drag" aria-hidden="true" title="拖动调整图片位置">⋮⋮</span>
         {failed ? (
-          <div className="wysiwyg-image-fallback">本地图片缺失或无法读取</div>
+          <div className="wysiwyg-image-fallback">
+            {src.startsWith('note-asset:') ? '本地图片缺失或无法读取' : '外部图片无法加载（本地模式不加载网络图片）'}
+          </div>
         ) : resolved && ref ? (
           <div
             role="button"
@@ -404,10 +426,10 @@ function NoteImageView ({ node, deleteNode, selected, extension }: NodeViewProps
               }
             }}
           >
-            <img src={resolved} alt={alt || '框选截图'} className="wysiwyg-image" draggable={false} />
+            <img src={resolved} alt={alt || '框选截图'} className="wysiwyg-image" draggable={false} onError={() => setFailed(true)} />
           </div>
         ) : resolved ? (
-          <img src={resolved} alt={alt || '笔记图片'} className="wysiwyg-image" draggable={false} />
+          <img src={resolved} alt={alt || '笔记图片'} className="wysiwyg-image" draggable={false} onError={() => setFailed(true)} />
         ) : (
           <div className="wysiwyg-image-loading">加载图片…</div>
         )}
@@ -688,7 +710,7 @@ export const CarrelUiNode = Node.create<CarrelUiOptions>({
     return ReactNodeViewRenderer(CarrelUiView, {
       stopEvent: ({ event }) => {
         const target = event.target instanceof Element ? event.target : null
-        return Boolean(target?.closest('.wysiwyg-card-editor, .wysiwyg-card-convert, textarea, input, button, select, a[data-ref]'))
+        return Boolean(target?.closest('.wysiwyg-card-editor, .wysiwyg-card-convert, .wysiwyg-card-bar, textarea, input, button, select, label, a[data-ref]'))
       },
       ignoreMutation: () => true
     })

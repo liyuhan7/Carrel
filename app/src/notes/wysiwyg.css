@@ -27,6 +27,8 @@
   overflow-y: auto;
   padding: var(--space-4) var(--space-4) 45vh;
   background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .note-editor-page .wysiwyg-host {
@@ -46,6 +48,8 @@
   font-size: 14.5px;
   line-height: 1.76;
   word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .wysiwyg-prose:focus,
@@ -370,6 +374,8 @@
   border-radius: 5px;
   background: var(--evidence-soft);
   border: 1px solid var(--evidence-border);
+  user-select: none;
+  -webkit-user-select: none;
   transition: background 120ms ease, border-color 120ms ease;
 }
 
@@ -445,6 +451,8 @@
   padding: 0 4px;
   background: color-mix(in srgb, var(--brand-primary) 7%, transparent);
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .wysiwyg-math-inline.is-selected {
@@ -460,6 +468,8 @@
   background: var(--bg-paper);
   color: var(--ink);
   min-width: 120px;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .wysiwyg-math-block {
@@ -468,6 +478,8 @@
   border: 1px solid var(--line);
   background: var(--bg-inset);
   padding: 10px 14px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .wysiwyg-math-block.is-selected {
@@ -502,6 +514,8 @@
   background: var(--bg-paper);
   color: var(--ink);
   resize: vertical;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .wysiwyg-math-preview {
@@ -521,6 +535,8 @@
 /* Local Note Image node */
 .wysiwyg-image-wrap {
   margin: 12px 0;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .wysiwyg-image-figure {
@@ -803,6 +819,8 @@
 
 .wysiwyg-card-stage {
   position: relative;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .wysiwyg-card-bar {
@@ -895,6 +913,8 @@
   background: var(--bg-paper);
   font-size: var(--type-body);
   line-height: 1.65;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .wysiwyg-card-convert-preview > :first-child { margin-top: 0; }

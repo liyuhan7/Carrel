@@ -474,7 +474,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         spellcheck: 'false'
       },
       handleDOMEvents: {
-        // Ensure DOM caret syncs when returning focus from outside the editor.
+        // Clear any selection outside the editor so the browser anchors the new caret/drag cleanly.
         mousedown: (view, event) => {
           if (event.button !== 0) return false
           if (event.target instanceof Element && event.target.closest('[contenteditable="false"], button, input, textarea, select, a')) {
@@ -484,10 +484,7 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
           const outsideSelection = Boolean(
             domSel && domSel.rangeCount > 0 && (!domSel.anchorNode || !view.dom.contains(domSel.anchorNode))
           )
-          if (!outsideSelection && view.hasFocus()) return false
-          queueMicrotask(() => {
-            if (!view.isDestroyed) view.focus()
-          })
+          if (outsideSelection) domSel?.removeAllRanges()
           return false
         }
       },
@@ -967,10 +964,24 @@ export const WysiwygEditor = forwardRef<WysiwygHandle, WysiwygEditorProps>(funct
         target.firstElementChild === editor.view.dom
       ))
     if (!isCanvas) return
+    const editorRect = editor.view.dom.getBoundingClientRect()
+    // Ignore clicks above the editor body (e.g. top paper padding near the title).
+    if (event.clientY < editorRect.top) return
     event.preventDefault()
     const domSel = window.getSelection()
     if (domSel && domSel.rangeCount > 0 && (!domSel.anchorNode || !editor.view.dom.contains(domSel.anchorNode))) {
       domSel.removeAllRanges()
+    }
+    // Clicks in the left/right margin beside content place the caret on that line
+    // instead of jumping to the end of the document.
+    if (event.clientY <= editorRect.bottom) {
+      const clampedX = Math.min(Math.max(event.clientX, editorRect.left + 4), Math.max(editorRect.left + 4, editorRect.right - 4))
+      const hit = editor.view.posAtCoords({ left: clampedX, top: event.clientY })
+      if (hit) {
+        editor.commands.setTextSelection(hit.pos)
+        editor.view.focus()
+      }
+      return
     }
     const doc = editor.state.doc
     const last = doc.lastChild

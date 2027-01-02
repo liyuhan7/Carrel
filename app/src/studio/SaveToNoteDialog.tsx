@@ -74,6 +74,7 @@ export function SaveToNoteDialog ({
   const [includeAnswer, setIncludeAnswer] = useState(Boolean(question && hasQuestionUserAnswer(question)))
   const [includeExplanation, setIncludeExplanation] = useState(true)
   const [includeChat, setIncludeChat] = useState(chat.length > 0)
+  const [includeSource, setIncludeSource] = useState(true)
 
   const assembled = useMemo(() => {
     if (mode === 'quiz' && question) {
@@ -111,7 +112,7 @@ export function SaveToNoteDialog ({
         newNote: creating ? { title: newTitle.trim(), courseId: newCourse } : undefined,
         operationId,
         content: content.trim(),
-        source: sourceAvailable ? source : undefined
+        source: sourceAvailable && includeSource ? source : undefined
       })
     } catch (err) {
       pending.current = false
@@ -196,12 +197,24 @@ export function SaveToNoteDialog ({
 
         {error && <p className="quiz-chat-error" role="alert">{error}</p>}
         {source && !(source.kind === 'note' && source.id === target) ? (
-          <div className="save-note-source">
-            <IconSource size={12} />
-            <span>{sourceAvailable
-              ? `附带来源：${source.title}${source.page ? ` · 第 ${source.page} 页` : ''}`
-              : `来源「${source.title}」已移除，将仅写入内容。`}</span>
-          </div>
+          sourceAvailable ? (
+            <label className="save-note-source save-note-check">
+              <input
+                type="checkbox"
+                checked={includeSource}
+                onChange={(e) => setIncludeSource(e.target.checked)}
+              />
+              <IconSource size={12} />
+              <span>{includeSource
+                ? `附带来源：${source.title}${source.page ? ` · 第 ${source.page} 页` : ''}`
+                : '不插入来源'}</span>
+            </label>
+          ) : (
+            <div className="save-note-source">
+              <IconSource size={12} />
+              <span>{`来源「${source.title}」已移除，将仅写入内容。`}</span>
+            </div>
+          )
         ) : null}
       </div>
     </ActionDialog>

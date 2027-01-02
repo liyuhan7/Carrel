@@ -1,7 +1,7 @@
 {
   "name": "carrel",
   "productName": "Carrel",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Carrel — 本地优先的 AI 学习工作空间",
   "type": "module",
